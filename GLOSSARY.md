@@ -52,6 +52,10 @@ _Avoid_: Clone, replica, cache
 A file in a Checkout that ibx won't copy to a Machine until a person allows it there, such as `.env`.
 _Avoid_: Secret, ignored file, excluded file
 
+**Project Secret**:
+A named value, such as a database address, that a person enters once and ibx gives to Runs on the Machines they allow.
+_Avoid_: Credential, environment variable, token
+
 **Run**:
 One command that ibx executes for one Checkout, with its output, exit code and changed files.
 _Avoid_: Job, task, build
