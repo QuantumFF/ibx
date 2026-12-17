@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Every check CI runs. Pass --fix to format the code first.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+if [[ ${1:-} == --fix ]]; then
+  golangci-lint fmt
+fi
+
+step() { echo "== $*"; "$@"; }
+
+step golangci-lint fmt --diff
+step golangci-lint run
+step go mod tidy -diff
+step go test -race ./...
+for arch in amd64 arm64; do
+  step env CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -o "bin/ibx-linux-$arch" ./cmd/ibx
+done
+step shellcheck scripts/*
+step actionlint

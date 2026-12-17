@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Prepares a new worktree of this repo. T3 Code (the ibx project's setup script) runs it when it
+# makes a worktree. It sets up the checkout it lives in, and is safe to run again.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+if ! command -v mise >/dev/null; then
+  echo "setup-worktree: mise is not installed; install the tools in mise.toml by hand" >&2
+  exit 1
+fi
+
+mise trust --quiet
+mise install --quiet
+mise exec -- go mod download
