@@ -2,6 +2,12 @@
 
 Runs heavy commands from coding agents on a pool of the user's own machines and balances the load between them. A complete rewrite of the Bash version in `~/repos/playground/ibx-cachyos-offload`, which stays in use until this one replaces it.
 
+## Checks
+
+Run `scripts/check` before each commit. CI runs the same script.
+
+Build into `bin/`. Agents on the maintainer's computer depend on the Bash version, which owns `~/.local/bin/ibx`, `~/.config/ibx` and `~/.local/state/ibx`, so give development builds and tests their own folders.
+
 ## Agent skills
 
 ### Issue tracker
