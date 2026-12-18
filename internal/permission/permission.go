@@ -96,3 +96,9 @@ func (s Store) update(change func([]Permission) []Permission) error {
 	}
 	return os.Rename(partial, s.path)
 }
+
+func (s Store) WithdrawMachine(machine string) error {
+	return s.update(func(list []Permission) []Permission {
+		return slices.DeleteFunc(list, func(p Permission) bool { return p.Machine == machine })
+	})
+}

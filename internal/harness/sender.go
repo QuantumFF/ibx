@@ -138,3 +138,14 @@ func (s *Sender) Git(t testing.TB, dir string, args ...string) string {
 	}
 	return string(out)
 }
+
+func (s *Sender) AddMachine(t testing.TB, ibx string, m *Machine) {
+	t.Helper()
+	term := StartInTerminal(t, s.Command(ibx, "machine", "add", m.Name))
+	term.WaitFor(t, "[y/N]")
+	term.Type(t, "y\n")
+	exit, output, err := term.Wait()
+	if err != nil || exit != 0 {
+		t.Fatalf("ibx machine add %s exited %d: %v\n%s", m.Name, exit, err, output)
+	}
+}

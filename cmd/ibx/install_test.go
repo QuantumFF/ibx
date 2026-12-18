@@ -42,8 +42,9 @@ func (o *oneMachine) runFrom(t *testing.T, ibx, command string) (int, string, st
 	return run(t, cmd)
 }
 
-func TestAMachineGetsTheHelperOnFirstUse(t *testing.T) {
+func TestAMachineWithoutTheHelperGetsItBackOnTheNextRun(t *testing.T) {
 	o := newOneMachine(t)
+	o.machine.Exec(t, "rm -rf "+machineHelpers)
 	name := helperName(t, o.ibx)
 
 	if exit, stdout, stderr := o.ibxRun(t, "echo hello"); exit != 0 || stdout != "hello\n" {
@@ -134,6 +135,7 @@ func TestHelpersNoRunUsesAreDeleted(t *testing.T) {
 
 func TestAnInterruptedUploadLeavesNoHelper(t *testing.T) {
 	o := newOneMachine(t)
+	o.machine.Exec(t, "rm -rf "+machineHelpers)
 	o.sender.LimitSSHInput(t, 1<<20)
 
 	if exit, out, errOut := o.ibxRun(t, "echo hello"); exit != ibxFailure {
