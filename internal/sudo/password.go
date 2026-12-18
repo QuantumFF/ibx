@@ -27,7 +27,7 @@ func Keyring(name string) keyring.Keyring {
 }
 
 func NeedsPassword(m remote.Machine) (bool, error) {
-	cmd := m.Command("sudo -n true")
+	cmd := m.Command("sudo -k -n true")
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	err := cmd.Run()
@@ -44,7 +44,7 @@ func NeedsPassword(m remote.Machine) (bool, error) {
 }
 
 func works(m remote.Machine, password string) (bool, error) {
-	cmd := m.Command("sudo -k; sudo -S -p '' -v")
+	cmd := m.Command("sudo -k -S -p '' true")
 	cmd.Stdin = strings.NewReader(password + "\n")
 	var stderr strings.Builder
 	cmd.Stderr = &stderr

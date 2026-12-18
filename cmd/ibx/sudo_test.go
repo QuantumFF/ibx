@@ -260,3 +260,22 @@ func TestOnlyTheApprovedSudoCommandsGetThePassword(t *testing.T) {
 	}
 	assertNoPasswordAnywhere(t, p)
 }
+
+func TestACachedSudoCredentialDoesntStandInForThePassword(t *testing.T) {
+	t.Parallel()
+	p := newSetupPool(t, 1, map[string]string{"deps.lock": "one\n"})
+	m := p.machines[0]
+	m.RequireSudoPassword(t, sudoPassword)
+	m.ExecAsRoot(t, "echo 'Defaults timestamp_type=global' > /etc/sudoers.d/global-cache && chmod 440 /etc/sudoers.d/global-cache")
+	m.Exec(t, "echo "+sudoPassword+" | sudo -S -p '' -v")
+	p.sender.UseKeyring(harness.StartKeyring(t))
+	p.save(t, p.checkout, sudoScript)
+	p.ibxIn(t, p.checkout, "", "run", "true")
+
+	p.approveSudo(t, p.waitingSudo(t), sudoAnswers{approve: "y", password: sudoPassword, save: "y"})
+	m.Exec(t, "echo "+sudoPassword+" | sudo -S -p '' -v")
+	p.mustRun(t, p.checkout, "true")
+	if got := m.ExecAsRoot(t, "cat /root/ran-as"); got != "0\n" {
+		t.Errorf("the approved sudo command ran as %q, want root", got)
+	}
+}
