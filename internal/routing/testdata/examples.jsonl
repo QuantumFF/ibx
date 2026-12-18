@@ -46,6 +46,18 @@
 {"command": "pnpm build && pnpm publish", "expected": "advice"}
 {"command": "git fetch && go test ./...", "expected": "advice"}
 {"command": "git branch -D old && pnpm test", "expected": "advice"}
+{"command": "git update-index --assume-unchanged config.json && pnpm test", "expected": "advice"}
+{"command": "git update-index --refresh; go test ./...", "expected": "advice"}
+{"command": "git read-tree HEAD && go test ./...", "expected": "advice"}
+{"command": "git checkout-index -a -f && pnpm test", "expected": "advice"}
+{"command": "git symbolic-ref HEAD refs/heads/main && pnpm test", "expected": "advice"}
+{"command": "git tag v1.2.0 && pnpm test", "expected": "advice"}
+{"command": "go test ./... && git cherry-pick abc123", "expected": "advice"}
+{"command": "git submodule update --init && pnpm build", "expected": "advice"}
+{"command": "git stage -A && pnpm test", "expected": "advice"}
+{"command": "git symbolic-ref HEAD && pnpm test", "expected": "send"}
+{"command": "git tag --list && pnpm test", "expected": "send"}
+{"command": "git update-index --assume-unchanged config.json", "expected": "local"}
 {"command": "git branch && pnpm test", "expected": "send"}
 {"command": "git stash list && pnpm test", "expected": "send"}
 {"command": "git worktree list; pnpm test", "expected": "send"}

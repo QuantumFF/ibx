@@ -22,7 +22,8 @@ var registryCommands = []string{"publish", "unpublish", "login", "logout", "addu
 var gitChanges = []string{
 	"commit", "checkout", "switch", "rebase", "merge", "reset", "add", "rm", "mv", "restore",
 	"cherry-pick", "revert", "clean", "am", "apply", "init", "gc", "prune", "update-ref",
-	"filter-branch", "bisect", "pull", "push", "clone",
+	"filter-branch", "bisect", "pull", "push", "clone", "stage", "update-index", "read-tree",
+	"checkout-index", "replace", "pack-refs", "repack", "fast-import", "maintenance",
 }
 
 var gitLogins = []string{"fetch", "ls-remote"}
@@ -95,6 +96,8 @@ func gitSubcommandChanges(sub string, rest []string) bool {
 		return configWrites(rest)
 	case "branch", "tag":
 		return refWrites(rest)
+	case "symbolic-ref":
+		return symbolicRefWrites(rest)
 	}
 	return false
 }
@@ -135,4 +138,17 @@ func refWrites(args []string) bool {
 		}
 	}
 	return positional && !listing
+}
+
+func symbolicRefWrites(args []string) bool {
+	positional := 0
+	for _, a := range args {
+		switch {
+		case a == "-d" || a == "--delete":
+			return true
+		case !strings.HasPrefix(a, "-"):
+			positional++
+		}
+	}
+	return positional >= 2
 }
