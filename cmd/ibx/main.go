@@ -15,7 +15,7 @@ import (
 
 var version = dirs.DevelopmentVersion
 
-const usage = "usage: ibx run COMMAND | ibx serve PORT COMMAND | ibx runs | ibx stop RUN | ibx machine add NAME | ibx machine list | ibx log | ibx dirs | ibx settings | ibx project on|off|status|save | ibx approvals | ibx approve NAME | ibx permission allow|withdraw MACHINE | ibx permission list | ibx route | ibx routing on|off|status|replay | ibx version"
+const usage = "usage: ibx run COMMAND | ibx serve PORT COMMAND | ibx runs | ibx stop RUN | ibx machine add NAME | ibx machine list | ibx log | ibx dirs | ibx settings | ibx project on|off|status|save | ibx approvals | ibx approve NAME | ibx permission allow|withdraw MACHINE | ibx permission list | ibx route | ibx routing on|off|status|replay | ibx hook AGENT [install|remove] | ibx version"
 
 func main() {
 	args := os.Args[1:]
@@ -84,6 +84,10 @@ func main() {
 		}
 	case len(args) == 1 && args[0] == "route":
 		if err := routeCommand(); err != nil {
+			report.Fail(err.Error())
+		}
+	case len(args) >= 2 && args[0] == "hook":
+		if err := hookCommand(args[1:]); err != nil {
 			report.Fail(err.Error())
 		}
 	case len(args) >= 1 && args[0] == "routing":
