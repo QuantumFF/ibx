@@ -4,7 +4,7 @@ Before each new Run, the Sender asks every Machine in the Pool for its state and
 
 ## What a Machine reports
 
-The helper answers a report request ([ADR 0009](0009-the-sender-talks-to-the-helper-in-frames.md)) with its operating system and processor type, its core count, the 1-minute load average, its memory, its unfinished Runs from every Sender, and its settings, Paused and the Run limit among them ([ADR 0034](0034-machine-settings-change-through-the-helper.md)). The readings come from `internal/readings` ([ADR 0020](0020-machine-readings-come-from-one-place.md)), so a test build can set them.
+The helper answers a report request ([ADR 0009](0009-the-sender-talks-to-the-helper-in-frames.md)) with its operating system and processor type, its core count, the 1-minute load average, its memory, its unfinished Runs from every Sender and the reservations for Runs about to start ([ADR 0036](0036-the-helper-reserves-room-when-the-sender-chooses-it.md)), and its settings, Paused and the Run limit among them ([ADR 0034](0034-machine-settings-change-through-the-helper.md)). The readings come from `internal/readings` ([ADR 0020](0020-machine-readings-come-from-one-place.md)), so a test build can set them.
 
 The operating system and processor type are the helper's own `GOOS` and `GOARCH`. The helper is built for the Machine's processor, so they match the Machine.
 

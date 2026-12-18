@@ -13,11 +13,12 @@ type Report struct {
 	Load     float64         `json:"load"`
 	Memory   readings.Memory `json:"memory"`
 	Runs     []RunInfo       `json:"runs"`
+	Reserved int             `json:"reserved"`
 	Settings Settings        `json:"settings"`
 }
 
 func (r Report) Going() int {
-	return unfinished(r.Runs)
+	return unfinished(r.Runs) + r.Reserved
 }
 
 func unfinished(runs []RunInfo) int {
@@ -45,6 +46,9 @@ func report(state string) (Report, error) {
 		return r, err
 	}
 	if r.Runs, err = listRuns(state); err != nil {
+		return r, err
+	}
+	if r.Reserved, err = reservations(state, ""); err != nil {
 		return r, err
 	}
 	if r.Settings, err = loadMachineSettings(state); err != nil {

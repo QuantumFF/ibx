@@ -12,7 +12,7 @@ A change rewrites only the keys it names and keeps every other key in the file, 
 
 ## Refusing a Run
 
-A Machine that is Paused, or already has as many unfinished Runs as its Run limit, refuses to start a Run with a message saying why, which the Sender reports with exit code 125. Starting holds `start.lock` from the count until the supervisor is ready, so two Senders can't both take the last place. Attaching to a Run, Rejoin and stopping still work on a Paused or full Machine.
+A Machine that is Paused, or already has as many unfinished Runs and reservations ([ADR 0036](0036-the-helper-reserves-room-when-the-sender-chooses-it.md)) as its Run limit, refuses to start a Run with a message saying why, which the Sender reports with exit code 125. Starting holds `start.lock` from the count until the supervisor is ready, so two Senders can't both take the last place. Attaching to a Run, Rejoin and stopping still work on a Paused or full Machine.
 
 ## An offline Machine
 

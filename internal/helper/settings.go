@@ -207,26 +207,36 @@ func lockFile(path string) (func(), error) {
 	return func() { _ = f.Close() }, nil
 }
 
-func refuseNewRun(state string) error {
-	s, err := loadMachineSettings(state)
+func refuseNewRun(state, run string) error {
+	refused, err := newRunRefusal(state, run)
 	if err != nil {
 		return err
 	}
-	if s.Paused {
-		return errors.New("this Machine is Paused, so it takes no new Runs; `ibx machine resume` lets it take them again")
-	}
-	if s.RunLimit == 0 {
-		return nil
-	}
-	runs, err := listRuns(state)
-	if err != nil {
-		return err
-	}
-	going := unfinished(runs)
-	if going >= s.RunLimit {
-		return fmt.Errorf("this Machine has %s going, its limit of %s, so it takes no more until one ends", runCount(going), runCount(s.RunLimit))
+	if refused != "" {
+		return errors.New(refused)
 	}
 	return nil
+}
+
+func newRunRefusal(state, run string) (string, error) {
+	s, err := loadMachineSettings(state)
+	if err != nil {
+		return "", err
+	}
+	if s.Paused {
+		return "this Machine is Paused, so it takes no new Runs; `ibx machine resume` lets it take them again", nil
+	}
+	if s.RunLimit == 0 {
+		return "", nil
+	}
+	going, err := goingExcept(state, run)
+	if err != nil {
+		return "", err
+	}
+	if going >= s.RunLimit {
+		return fmt.Sprintf("this Machine has %s going, its limit of %s, so it takes no more until one ends", runCount(going), runCount(s.RunLimit)), nil
+	}
+	return "", nil
 }
 
 func runCount(n int) string {
