@@ -26,6 +26,8 @@ Each entry is a file in `queue/` in the Machine's state folder, named for the Ru
 
 The order number is the arrival time in nanoseconds. A Run that is not in a Machine's Queue counts every entry as ahead of it, and a Run in it counts the entries with a lower number. The Runs ahead count as unfinished Runs, in the Sender's choice and when the helper decides whether to refuse a reservation. So when a Machine gets room, only the first Run in its Queue can take it, and a Run that arrives later goes behind the waiting ones even if it never waited. A successful reservation removes the Run's entry, and so does starting the Run.
 
+A short Run skips the Queues and counts nothing ahead of it ([ADR 0045](0045-short-runs-skip-the-queue-and-memory-needs-come-from-the-log.md)).
+
 A Run waits in several Queues at once and takes whichever Machine has room for it first. It leaves the others when it stops waiting. Each Machine orders its own Queue, and a Run first in one may be third in another.
 
 ## The wait limit and the status line

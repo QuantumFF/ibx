@@ -99,10 +99,15 @@ func execute(req Request, entry *runlog.Entry, values map[string]string, stdout,
 	}
 	entry.Timing = &runlog.Timing{}
 	command := loaded.Settings.ForCommand(req.Command)
-	r := &remoteRun{secrets: values, command: command, scripts: scripts, id: entry.Run, req: req, entry: entry, checkout: checkout, same: same, returned: loaded.Settings.Returned, withheld: loaded.Settings.Withheld, stdout: stdout, stderr: stderr,
+	earlier, err := runlog.Read(req.Dirs.State, runlog.Filter{Project: checkout.ProjectID, Command: req.Command})
+	if err != nil {
+		return 0, err
+	}
+	est := estimateNeeds(loaded.Settings, req.Command, earlier)
+	r := &remoteRun{short: est.short, secrets: values, command: command, scripts: scripts, id: entry.Run, req: req, entry: entry, checkout: checkout, same: same, returned: loaded.Settings.Returned, withheld: loaded.Settings.Withheld, stdout: stdout, stderr: stderr,
 		repeatable: loaded.Settings.Repeatable(req.Command),
 		waitLimit:  loaded.Settings.Wait(),
-		needs:      chooser.Needs{OS: loaded.Settings.OS, Arch: loaded.Settings.Arch, Memory: uint64(loaded.Settings.Memory), Permission: command.NeedsPermission()}}
+		needs:      chooser.Needs{OS: loaded.Settings.OS, Arch: loaded.Settings.Arch, Memory: est.memory, Short: est.short != "", Permission: command.NeedsPermission()}}
 	if code, rejoined, err := r.rejoin(pool); rejoined || err != nil {
 		return code, err
 	}
@@ -111,6 +116,7 @@ func execute(req Request, entry *runlog.Entry, values map[string]string, stdout,
 
 type remoteRun struct {
 	command    settings.Command
+	short      string
 	secrets    map[string]string
 	id         string
 	req        Request
@@ -310,6 +316,7 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 
 func (r *remoteRun) finish(m remote.Machine, target checkoutsync.Target, result helper.Result) (int, error) {
 	id := r.entry.Run
+	r.entry.Memory = result.PeakMemory
 	switch result.Ending {
 	case helper.Stopped:
 		report.Say("the Run " + id + " was stopped with `ibx stop`")

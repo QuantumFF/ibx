@@ -47,6 +47,7 @@ type Request struct {
 	Helpers    string            `json:"helpers,omitempty"`
 	Settings   []SettingChange   `json:"settings,omitempty"`
 	Seen       int               `json:"seen,omitempty"`
+	Short      bool              `json:"short,omitempty"`
 	Setup      *SetupMark        `json:"setup,omitempty"`
 	Setups     []string          `json:"setups,omitempty"`
 	Sender     bool              `json:"sender,omitempty"`
@@ -77,6 +78,7 @@ type Result struct {
 	Forgotten       []string      `json:"forgotten,omitempty"`
 	Tidying         string        `json:"tidying,omitempty"`
 	Program         string        `json:"program,omitempty"`
+	PeakMemory      uint64        `json:"peak_memory,omitempty"`
 }
 
 type StopResult struct {

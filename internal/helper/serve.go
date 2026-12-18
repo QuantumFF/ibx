@@ -107,7 +107,7 @@ func serve(req Request, input *bufio.Reader, frames frameWriter) error {
 		}
 		return reply(frames, settings)
 	case OpReserve:
-		r, err := reserveRoom(req.State, req.Run, req.Seen)
+		r, err := reserveRoom(req.State, req.Run, req.Seen, req.Short)
 		if err != nil {
 			return err
 		}

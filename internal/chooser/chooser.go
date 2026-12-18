@@ -31,7 +31,17 @@ type Needs struct {
 	Arch          string
 	Memory        uint64
 	PastWaitLimit bool
+	Short         bool
 	Permission    bool
+}
+
+const DefaultMemory = 1 << 30
+
+func (n Needs) MemoryOn(m Machine) uint64 {
+	if n.Memory > 0 {
+		return n.Memory
+	}
+	return min(DefaultMemory, m.MemoryTotal/2)
 }
 
 type Machine struct {
@@ -168,8 +178,8 @@ func excluded(needs Needs, m Machine) (string, exclusion) {
 		return "can't take this Project's Runs: " + m.SetupFailed, never
 	case m.Paused:
 		return "is Paused", never
-	case m.MemoryTotal < needs.Memory:
-		return fmt.Sprintf("has %s of memory in all, and the Run needs %s", gib(m.MemoryTotal), gib(needs.Memory)), never
+	case m.MemoryTotal < needs.MemoryOn(m):
+		return fmt.Sprintf("has %s of memory in all, and the Run needs %s", size(m.MemoryTotal), size(needs.MemoryOn(m))), never
 	case m.OnlyWhenIdle && m.InUse:
 		return "is in use, and only_when_idle keeps Runs away until it has been idle for 10 minutes", notNow
 	case m.OnlyWhenPluggedIn && m.OnBattery:
@@ -181,9 +191,9 @@ func excluded(needs Needs, m Machine) (string, exclusion) {
 			", and not_while_running keeps Runs away while they run", notNow
 	case m.RunLimit > 0 && m.Runs+m.Ahead >= m.RunLimit:
 		return fmt.Sprintf("is full, with %s and a limit of %s", going(m), runs(m.RunLimit)), isFull
-	case m.MemoryAvailable < needs.Memory:
-		return fmt.Sprintf("has %s of memory free, and the Run needs %s", gib(m.MemoryAvailable), gib(needs.Memory)), notNow
-	case !needs.PastWaitLimit && m.Runs+m.Ahead >= m.Cores:
+	case m.MemoryAvailable < needs.MemoryOn(m):
+		return fmt.Sprintf("has %s of memory free, and the Run needs %s", size(m.MemoryAvailable), size(needs.MemoryOn(m))), notNow
+	case !needs.PastWaitLimit && !needs.Short && m.Runs+m.Ahead >= m.Cores:
 		return fmt.Sprintf("is full, with %s on %d cores", going(m), m.Cores), isFull
 	}
 	return "", never
@@ -211,14 +221,17 @@ func freeCores(m Machine) float64 {
 }
 
 func room(c candidate) string {
-	return fmt.Sprintf("%s of %d cores and %s of memory free", number(max(0, c.free)), c.Cores, gib(c.MemoryAvailable))
+	return fmt.Sprintf("%s of %d cores and %s of memory free", number(max(0, c.free)), c.Cores, size(c.MemoryAvailable))
 }
 
 func number(f float64) string {
 	return strconv.FormatFloat(float64(int64(f*10+0.5))/10, 'f', -1, 64)
 }
 
-func gib(bytes uint64) string {
+func size(bytes uint64) string {
+	if bytes < 1<<30 {
+		return strconv.FormatUint(bytes>>20, 10) + " MiB"
+	}
 	return number(float64(bytes)/(1<<30)) + " GiB"
 }
 

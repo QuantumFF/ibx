@@ -32,7 +32,7 @@ func reservationOf(state, run string) (string, error) {
 	return filepath.Join(reservationsDir(state), run), nil
 }
 
-func reserveRoom(state, run string, seen int) (Reservation, error) {
+func reserveRoom(state, run string, seen int, short bool) (Reservation, error) {
 	path, err := reservationOf(state, run)
 	if err != nil {
 		return Reservation{}, err
@@ -45,7 +45,7 @@ func reserveRoom(state, run string, seen int) (Reservation, error) {
 		return Reservation{}, err
 	}
 	defer unlock()
-	refused, err := reservationRefusal(state, run, seen)
+	refused, err := reservationRefusal(state, run, seen, short)
 	if err != nil {
 		return Reservation{}, err
 	}
@@ -65,15 +65,14 @@ func reserveRoom(state, run string, seen int) (Reservation, error) {
 	return Reservation{Refused: refused, Report: r}, err
 }
 
-func reservationRefusal(state, run string, seen int) (string, error) {
+func reservationRefusal(state, run string, seen int, short bool) (string, error) {
 	if live, err := reservedFor(state, run); err != nil || live {
 		return "", err
 	}
-	waiting, err := queue(state)
+	ahead, err := aheadOf(state, run, short)
 	if err != nil {
 		return "", err
 	}
-	ahead := Report{Queue: waiting}.Ahead(run)
 	if refused, err := newRunRefusal(state, run, ahead); err != nil || refused != "" {
 		return refused, err
 	}
@@ -145,4 +144,12 @@ func goingExcept(state, except string) (int, error) {
 	}
 	reserved, err := reservations(state, except)
 	return unfinished(runs) + reserved, err
+}
+
+func aheadOf(state, run string, short bool) (int, error) {
+	if short {
+		return 0, nil
+	}
+	waiting, err := queue(state)
+	return Report{Queue: waiting}.Ahead(run), err
 }

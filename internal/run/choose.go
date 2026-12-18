@@ -84,7 +84,7 @@ func (r *remoteRun) askAll(pool []remote.Machine) ([]chooser.Machine, []helper.H
 func (r *remoteRun) reserve(pool []remote.Machine, states []chooser.Machine, helpers []helper.Helper, setups [][]setup.Script) (remote.Machine, helper.Helper, *reserved, chooser.Choice, error) {
 	for range maxChoices {
 		choice := chooser.Choose(r.needs, states)
-		r.entry.Reason = choice.Reason
+		r.entry.Reason = r.shortNote() + choice.Reason
 		if choice.Wait() {
 			return remote.Machine{}, helper.Helper{}, nil, choice, nil
 		}
@@ -93,7 +93,7 @@ func (r *remoteRun) reserve(pool []remote.Machine, states []chooser.Machine, hel
 			return remote.Machine{}, helper.Helper{}, nil, choice, fmt.Errorf("the Chooser chose %s, which isn't in the Pool", choice.Machine)
 		}
 		seen := states[i].Runs + states[i].Ahead
-		reservation, err := helpers[i].Reserve(r.entry.Run, seen)
+		reservation, err := helpers[i].Reserve(r.entry.Run, seen, r.needs.Short)
 		switch {
 		case err != nil:
 			states[i] = chooser.Machine{Name: pool[i].Name, Unreachable: err.Error()}
@@ -107,7 +107,7 @@ func (r *remoteRun) reserve(pool []remote.Machine, states []chooser.Machine, hel
 		default:
 			r.entry.Machine = pool[i].Name
 			r.needed = setups[i]
-			return pool[i], helpers[i], keepReserved(helpers[i], r.entry.Run, seen), choice, nil
+			return pool[i], helpers[i], keepReserved(helpers[i], r.entry.Run, seen, r.needs.Short), choice, nil
 		}
 	}
 	return remote.Machine{}, helper.Helper{}, nil, chooser.Choice{}, fmt.Errorf("the Machines took other Runs each of the %d times ibx chose one; %s", maxChoices, r.entry.Reason)
@@ -152,7 +152,7 @@ func (r *remoteRun) machineState(name string, report helper.Report, mirror choos
 		MemoryTotal:     report.Memory.Total,
 		MemoryAvailable: report.Memory.Available,
 		Runs:            report.Going(),
-		Ahead:           report.Ahead(r.entry.Run),
+		Ahead:           r.ahead(report),
 		Paused:          report.Settings.Paused,
 		RunLimit:        report.Settings.RunLimit,
 		Mirror:          mirror,
@@ -203,7 +203,7 @@ type reserved struct {
 	done   chan struct{}
 }
 
-func keepReserved(h helper.Helper, run string, seen int) *reserved {
+func keepReserved(h helper.Helper, run string, seen int, short bool) *reserved {
 	k := &reserved{helper: h, run: run, stop: make(chan struct{}), done: make(chan struct{})}
 	go func() {
 		defer close(k.done)
@@ -214,7 +214,7 @@ func keepReserved(h helper.Helper, run string, seen int) *reserved {
 			case <-k.stop:
 				return
 			case <-tick.C:
-				_, _ = h.Reserve(run, seen)
+				_, _ = h.Reserve(run, seen, short)
 			}
 		}
 	}()
@@ -233,4 +233,18 @@ func (k *reserved) end() {
 func (k *reserved) release() {
 	k.end()
 	_ = k.helper.Release(k.run)
+}
+
+func (r *remoteRun) ahead(report helper.Report) int {
+	if r.needs.Short {
+		return 0
+	}
+	return report.Ahead(r.entry.Run)
+}
+
+func (r *remoteRun) shortNote() string {
+	if r.short == "" {
+		return ""
+	}
+	return "a short command, since " + r.short + ", so it skips the Queue; "
 }

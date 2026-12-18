@@ -28,6 +28,7 @@ type logEntry struct {
 	ExitCode *int      `json:"exit_code"`
 	Error    string    `json:"error"`
 	Timing   *timing   `json:"timing"`
+	Memory   uint64    `json:"peak_memory"`
 }
 
 type timing struct {

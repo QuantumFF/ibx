@@ -2,6 +2,7 @@ package runlog
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -45,6 +46,7 @@ type Entry struct {
 	ExitCode *int      `json:"exit_code,omitempty"`
 	Error    string    `json:"error,omitempty"`
 	Timing   *Timing   `json:"timing,omitempty"`
+	Memory   uint64    `json:"peak_memory,omitempty"`
 }
 
 type Timing struct {
@@ -67,6 +69,8 @@ func (e Entry) Duration() time.Duration {
 }
 
 type Filter struct {
+	Project  string
+	Command  string
 	Checkout string
 	Since    time.Time
 	Until    time.Time
@@ -75,6 +79,10 @@ type Filter struct {
 
 func (f Filter) matches(e Entry) bool {
 	switch {
+	case f.Project != "" && e.Project != f.Project:
+		return false
+	case f.Command != "" && e.Command != f.Command:
+		return false
 	case f.Checkout != "" && e.Checkout != f.Checkout:
 		return false
 	case !f.Since.IsZero() && e.Start.Before(f.Since):
@@ -147,7 +155,14 @@ func readFile(path string, f Filter, entries *[]Entry) error {
 	defer func() { _ = file.Close() }()
 	scanner := bufio.NewScanner(file)
 	scanner.Buffer(nil, maxSize)
+	quoted, err := json.Marshal(f.Command)
+	if err != nil {
+		return err
+	}
 	for scanner.Scan() {
+		if f.Command != "" && !bytes.Contains(scanner.Bytes(), quoted) {
+			continue
+		}
 		var e Entry
 		if json.Unmarshal(scanner.Bytes(), &e) != nil {
 			continue

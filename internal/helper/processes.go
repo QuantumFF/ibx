@@ -69,3 +69,30 @@ func signalTree(pgid int, signal syscall.Signal) int {
 	}
 	return len(left)
 }
+
+func treeMemory(root int) uint64 {
+	var total uint64
+	for _, pid := range descendants(root) {
+		data, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "statm"))
+		if err != nil {
+			continue
+		}
+		fields := strings.Fields(string(data))
+		if len(fields) < 2 {
+			continue
+		}
+		pages, err := strconv.ParseUint(fields[1], 10, 64)
+		if err == nil {
+			total += pages * uint64(os.Getpagesize())
+		}
+	}
+	return total
+}
+
+func largestReapedChild() uint64 {
+	var usage syscall.Rusage
+	if syscall.Getrusage(syscall.RUSAGE_CHILDREN, &usage) != nil {
+		return 0
+	}
+	return uint64(usage.Maxrss) << 10
+}
