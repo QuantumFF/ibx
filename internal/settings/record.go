@@ -15,10 +15,9 @@ import (
 )
 
 type record struct {
-	On        bool     `json:"on"`
-	Saved     []string `json:"saved,omitempty"`
-	Approved  []string `json:"approved,omitempty"`
-	Checkouts []string `json:"checkouts,omitempty"`
+	On       bool     `json:"on"`
+	Saved    []string `json:"saved,omitempty"`
+	Approved []string `json:"approved,omitempty"`
 }
 
 func recordFile(stateDir string, c project.Checkout) string {

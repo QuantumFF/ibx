@@ -1,21 +1,21 @@
 package settings_test
 
 import (
-	"errors"
 	"testing"
 
+	"github.com/QuantumFF/ibx/internal/known"
+	"github.com/QuantumFF/ibx/internal/project"
 	"github.com/QuantumFF/ibx/internal/settings"
 )
 
-func TestSettingsThatWaitedInACheckoutAreListedWithEveryProjects(t *testing.T) {
+func TestSettingsWaitingInAnyKnownCheckoutAreListed(t *testing.T) {
 	first, second, state := newCheckout(t), newCheckout(t), t.TempDir()
 	editByHand(t, first, "os = \"linux\"\n")
 	editByHand(t, second, "os = \"linux\"\n")
-	if err := settings.RequireTrusted(first, state); !errors.Is(err, settings.ErrWaitingForApproval) {
-		t.Fatalf("first: %v", err)
-	}
-	if err := settings.RequireTrusted(second, state); !errors.Is(err, settings.ErrWaitingForApproval) {
-		t.Fatalf("second: %v", err)
+	for _, c := range []project.Checkout{first, second} {
+		if err := known.Remember(state, c); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	waiting, err := settings.EveryWaitingApproval(state)()
@@ -33,10 +33,10 @@ func TestSettingsThatWaitedInACheckoutAreListedWithEveryProjects(t *testing.T) {
 	}
 }
 
-func TestACheckoutNeverSeenWaitingIsNotListed(t *testing.T) {
+func TestACheckoutIbxDoesntKnowIsNotListed(t *testing.T) {
 	c, state := newCheckout(t), t.TempDir()
 	editByHand(t, c, "os = \"linux\"\n")
 	if waiting, err := settings.EveryWaitingApproval(state)(); err != nil || len(waiting) != 0 {
-		t.Errorf("waiting %+v, %v; want none before ibx looked at the Checkout", waiting, err)
+		t.Errorf("waiting %+v, %v; want none before ibx knew the Checkout", waiting, err)
 	}
 }

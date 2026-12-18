@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/QuantumFF/ibx/internal/approval"
+	"github.com/QuantumFF/ibx/internal/known"
 	"github.com/QuantumFF/ibx/internal/machine"
 	"github.com/QuantumFF/ibx/internal/project"
 	"github.com/QuantumFF/ibx/internal/remote"
@@ -22,6 +23,9 @@ func waitingApprovals() ([]approval.Request, error) {
 	}
 	switch c, err := project.Find(wd); {
 	case err == nil:
+		if err := known.Remember(d.State, c); err != nil {
+			return nil, err
+		}
 		sources = append(sources, settings.WaitingApprovals(c, d.State))
 	case !errors.Is(err, project.ErrNotACheckout):
 		return nil, err

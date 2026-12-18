@@ -1,4 +1,4 @@
-# The dashboard gives approvals only when a terminal started it, and lists every Project's
+# The dashboard gives approvals only when a terminal started it
 
 Story 103 lets a person approve or refuse waiting `sudo` commands and cloned Project settings on the dashboard, so agents aren't blocked for long. The spec allows approvals only from the dashboard or an interactive terminal (story 110). The Approvals page in `internal/dashboard` uses the same list and the same grants as `ibx approve` ([ADR 0024](0024-a-person-approves-project-settings-in-a-terminal.md)).
 
@@ -8,7 +8,7 @@ An agent can run `ibx dashboard` too: it prints the opening link, and a program 
 
 ## Every Project's settings
 
-`ibx approvals` shows the settings of the Checkout it runs in, but the dashboard runs in no Checkout. Each Project's record ([ADR 0016](0016-turning-on-a-project-is-recorded-on-the-sender.md)) therefore keeps the roots of the Checkouts where ibx found its settings waiting. Anything that checks the settings records the Checkout: a Run about to start a Setup Script, `ibx settings`, `ibx project status` and `ibx approvals`. A Checkout that ibx never looked at has nothing that waits on it, since no Run needed its settings. The page reads every record and asks each listed Checkout again, so a Checkout that was deleted or whose settings were approved drops off. Every worktree holding the same file shares one approval, so the list shows it once.
+`ibx approvals` shows the settings of the Checkout it runs in, but the dashboard runs in no Checkout. It asks every Checkout ibx knows on this Sender, the same list the Projects page shows ([ADR 0052](0052-the-projects-page-edits-settings-secrets-and-permissions-through-forms.md)): `internal/known` keeps the roots in `checkouts.json`, and `ibx run`, `ibx project`, `ibx settings`, `ibx approvals` and the other commands that work in a Checkout add it. A Run that waits for its settings has gone through `ibx run`, so its Checkout is known. Listing looks each root up again, so a Checkout that was deleted drops off, and asks each for its settings, so one whose settings were approved drops off too. Every worktree holding the same file shares one approval, so the list shows it once.
 
 Settings approvals were named by the file's hash alone, so two Projects with the same `ibx.toml` would share a name on this page; the name now hashes the Project's ID with it.
 
@@ -23,6 +23,6 @@ In the terminal, refusing leaves the approval waiting. The page does the same by
 ## Considered options
 
 - **A refuse button that removes the approval from the list.** Rejected because the next Run adds a `sudo` command again and settings waiting are worked out from the file, so the approval would come back, and the terminal has no such action.
-- **A separate file listing every Checkout ibx has seen.** Rejected because the Project's record already exists per Project and is where settings approvals are kept.
+- **Keeping the Checkout roots in each Project's record ([ADR 0016](0016-turning-on-a-project-is-recorded-on-the-sender.md)), written when ibx finds settings waiting.** Rejected because the Projects page needs the same list of Checkouts, including those whose settings don't wait, and one list serves both pages.
 - **Reading the Checkouts from the Run log.** Rejected because `ibx settings` and `ibx approvals` write no log entry, and the page would read the whole log every 2 seconds.
 - **Asking for the `sudo` password on a page of its own.** Rejected because a page outside the live stream would let the dashboard stop while the person types.

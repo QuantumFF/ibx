@@ -4,7 +4,7 @@ Story 104 asks that a person edit Project settings, enter and delete Project Sec
 
 ## Which Projects the page lists
 
-The dashboard runs in no Checkout, so `internal/known` keeps the roots of the Checkouts ibx has worked in, in `checkouts.json` in the Sender's state folder. `ibx run`, `ibx project`, `ibx settings`, `ibx secret` and `ibx permission` add the Checkout they run in when it is new. Listing looks each root up again and groups the Checkouts by Project, so a deleted Checkout drops off and a worktree joins its Project. Every change the page makes names a Project or a Checkout from that list, so a request can't make ibx write `ibx.toml` in some other folder.
+The dashboard runs in no Checkout, so `internal/known` keeps the roots of the Checkouts ibx has worked in, in `checkouts.json` in the Sender's state folder. `ibx run`, `ibx project`, `ibx settings`, `ibx approvals`, `ibx approve`, `ibx secret` and `ibx permission` add the Checkout they run in when it is new. The Approvals page lists the settings waiting in the same Checkouts ([ADR 0051](0051-the-dashboard-gives-approvals-only-when-a-terminal-started-it.md)). Listing looks each root up again and groups the Checkouts by Project, so a deleted Checkout drops off and a worktree joins its Project. Every change the page makes names a Project or a Checkout from that list, so a request can't make ibx write `ibx.toml` in some other folder.
 
 ## Settings
 

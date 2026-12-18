@@ -5,11 +5,10 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/QuantumFF/ibx/internal/approval"
+	"github.com/QuantumFF/ibx/internal/known"
 	"github.com/QuantumFF/ibx/internal/project"
 )
 
@@ -75,12 +74,6 @@ func trust(c project.Checkout, stateDir string) (Trust, []byte, error) {
 	case slices.Contains(r.Approved, sum):
 		return Approved, content, nil
 	}
-	if !slices.Contains(r.Checkouts, c.Root) {
-		r.Checkouts = append(r.Checkouts, c.Root)
-		if err := writeRecord(stateDir, c, r); err != nil {
-			return 0, nil, err
-		}
-	}
 	return WaitingForApproval, content, nil
 }
 
@@ -97,19 +90,14 @@ func approve(c project.Checkout, stateDir, sum string) error {
 
 func EveryWaitingApproval(stateDir string) approval.Source {
 	return func() ([]approval.Request, error) {
-		records, err := filepath.Glob(filepath.Join(stateDir, "projects", "*.json"))
+		projects, err := known.Projects(stateDir)
 		if err != nil {
 			return nil, err
 		}
 		var all []approval.Request
-		for _, path := range records {
-			id := strings.TrimSuffix(filepath.Base(path), ".json")
-			r, err := readRecord(stateDir, project.Checkout{ProjectID: id})
-			if err != nil {
-				return nil, err
-			}
-			for _, root := range r.Checkouts {
-				waiting, err := WaitingApprovals(project.Checkout{Root: root, ProjectID: id}, stateDir)()
+		for _, p := range projects {
+			for _, c := range p.Checkouts {
+				waiting, err := WaitingApprovals(c, stateDir)()
 				if err != nil {
 					return nil, err
 				}
