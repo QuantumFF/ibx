@@ -3,15 +3,28 @@ package main
 import (
 	"fmt"
 	"os"
+
+	"github.com/QuantumFF/ibx/internal/dirs"
 )
 
-var version = "dev"
+var version = dirs.DevelopmentVersion
 
 func main() {
-	if len(os.Args) == 2 && os.Args[1] == "version" {
+	switch {
+	case len(os.Args) == 2 && os.Args[1] == "version":
 		fmt.Println("ibx", version)
-		return
+	case len(os.Args) == 2 && os.Args[1] == "dirs":
+		d, err := dirs.Resolve(version, os.Getenv)
+		if err != nil {
+			fail(err.Error())
+		}
+		fmt.Printf("config %s\nstate %s\nmirrors %s\n", d.Config, d.State, d.Mirrors)
+	default:
+		fail("only `ibx version` and `ibx dirs` work so far")
 	}
-	fmt.Fprintln(os.Stderr, "ibx: only `ibx version` works so far")
+}
+
+func fail(message string) {
+	fmt.Fprintln(os.Stderr, "ibx:", message)
 	os.Exit(2)
 }
