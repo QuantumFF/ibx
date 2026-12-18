@@ -480,3 +480,25 @@ func TestAvailability(t *testing.T) {
 		})
 	}
 }
+
+func TestRoomOn(t *testing.T) {
+	tests := []struct {
+		name    string
+		machine chooser.Machine
+		want    chooser.Room
+	}{
+		{"an idle Machine", idle("a"), chooser.RoomFree},
+		{"a full Machine", with(idle("a"), func(m *chooser.Machine) { m.Runs = 8 }), chooser.RoomFull},
+		{"a Machine at its Run limit", with(idle("a"), func(m *chooser.Machine) { m.RunLimit, m.Runs = 1, 1 }), chooser.RoomFull},
+		{"a Machine in use", with(idle("a"), func(m *chooser.Machine) { m.OnlyWhenIdle, m.InUse = true, true }), chooser.RoomLater},
+		{"a Paused Machine", with(idle("a"), func(m *chooser.Machine) { m.Paused = true }), chooser.RoomNone},
+		{"an unreachable Machine", with(idle("a"), func(m *chooser.Machine) { m.Unreachable = "ssh: timed out" }), chooser.RoomNone},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := chooser.RoomOn(tt.machine); got != tt.want {
+				t.Errorf("RoomOn() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

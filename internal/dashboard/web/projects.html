@@ -44,7 +44,7 @@
 <label for="settings-{{$p}}-{{$c}}">Project settings in <code>{{.Root}}</code></label>
 <p class="meta" id="trust-{{$p}}-{{$c}}">{{.Trust}}{{with .Problem}}. {{.}}{{end}}</p>
 <textarea id="settings-{{$p}}-{{$c}}" name="settings" rows="12" spellcheck="false" aria-describedby="trust-{{$p}}-{{$c}}"{{if eq $data.Invalid .Root}} aria-invalid="true"{{end}}>{{$data.Settings .}}</textarea>
-<button type="submit">Save the settings</button>
+<button type="submit" class="primary">Save the settings</button>
 </form>
 {{end}}{{if not $data.Give}}<p>This dashboard started without an interactive terminal, so it doesn't save Project Secrets. To save one here, start <code>ibx dashboard</code> in an interactive terminal, or run <code>ibx secret set NAME</code> in one inside the Checkout.</p>
 {{else}}<form method="post" action="/projects/secrets/set" class="edit" autocomplete="off">
@@ -55,7 +55,7 @@
 <input id="secret-name-{{$p}}" name="name" required pattern="[A-Za-z_][A-Za-z0-9_]*" spellcheck="false">
 <label for="secret-value-{{$p}}">Value</label>
 <input id="secret-value-{{$p}}" name="value" type="password" required autocomplete="new-password">
-<button type="submit">Save the Project Secret</button>
+<button type="submit" class="primary">Save the Project Secret</button>
 </form>
 {{end}}</section>
 {{end}}{{end}}{{end}}

@@ -36,7 +36,7 @@ func logFilter(q url.Values, limit int, now time.Time) (runlog.Filter, error) {
 }
 
 type runsView struct {
-	Found []runlog.Entry
+	Found []loggedRun
 	Error string
 }
 
@@ -49,8 +49,11 @@ func searchRuns(ops Operations, q url.Values) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	slices.Reverse(entries)
-	return runsView{Found: entries}, nil
+	v := runsView{Found: make([]loggedRun, len(entries))}
+	for i, e := range entries {
+		v.Found[len(entries)-1-i] = logged(e)
+	}
+	return v, nil
 }
 
 type runsChoices struct {
@@ -82,7 +85,7 @@ type runView struct {
 	ID          string
 	Output      run.Output
 	OutputError string
-	Logged      *runlog.Entry
+	Logged      *loggedRun
 }
 
 func (v runView) Running() bool {
@@ -103,7 +106,8 @@ func loadRun(ops Operations, q url.Values) (any, error) {
 	}
 	for i := len(entries) - 1; i >= 0; i-- {
 		if entries[i].Run == v.ID {
-			v.Logged = &entries[i]
+			l := logged(entries[i])
+			v.Logged = &l
 			break
 		}
 	}
