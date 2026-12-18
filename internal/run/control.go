@@ -186,6 +186,7 @@ type MachineStatus struct {
 	Sender  bool           `json:"sender"`
 	Reached bool           `json:"reached"`
 	State   string         `json:"state"`
+	Room    chooser.Room   `json:"room"`
 	Report  *helper.Report `json:"report,omitempty"`
 }
 
@@ -207,13 +208,15 @@ func Status(d dirs.Dirs) ([]MachineStatus, error) {
 	statuses := make([]MachineStatus, len(answers))
 	for i, a := range answers {
 		s := MachineStatus{Name: a.machine.Name, Sender: a.machine.Here}
+		var m chooser.Machine
 		if a.err != nil {
-			s.State = chooser.Availability(refused(a.machine.Name, a.err))
+			m = refused(a.machine.Name, a.err)
 		} else {
 			r := reports[a.machine.Name]
 			s.Reached, s.Report = true, &r
-			s.State = chooser.Availability(chooserMachine(a.machine.Name, r, r.Ahead(""), chooser.MirrorMissing))
+			m = chooserMachine(a.machine.Name, r, r.Ahead(""), chooser.MirrorMissing)
 		}
+		s.State, s.Room = chooser.Availability(m), chooser.RoomOn(m)
 		statuses[i] = s
 	}
 	return statuses, nil

@@ -20,22 +20,17 @@
 <p><label for="until">Started before</label>
 <input id="until" name="until" type="text" value="{{$.Query.Get "until"}}" aria-describedby="when-hint"></p>
 <p id="when-hint" class="hint">A time ago such as <code>2h</code>, a date such as <code>2026-12-18</code>, or a time such as <code>2026-12-18T14:00</code></p>
-<p><button type="submit">Search</button></p>
+<p><button type="submit" class="primary">Search</button></p>
 </form>
 {{end}}{{end}}
 {{define "live"}}{{with .Data}}
-<section aria-labelledby="found-heading">
-<h2 id="found-heading">Found Runs</h2>
+<section id="found" class="card" aria-labelledby="found-heading">
+<div class="section-head"><h2 id="found-heading">Found Runs</h2>{{if .Found}}<p class="meta">{{len .Found}} shown, newest first</p>{{end}}</div>
 {{with .Error}}<p role="alert">{{.}}</p>
-{{else}}{{if .Found}}<ul class="runs">
-{{range .Found}}<li data-logged="{{.Run}}">
-{{if .Run}}<a href="/run?id={{.Run}}"><code data-command>{{.Command}}</code></a>{{else}}<code data-command>{{.Command}}</code>{{end}}
-<p class="meta">{{when .Start}} {{if eq .Kind "local"}}here{{else}}on {{.Machine}}{{end}}, took {{took .}}, {{exit .}}</p>
-{{with .Checkout}}<p class="meta">in {{.}}</p>{{end}}
-{{with .Reason}}<p data-reason>Why there: {{.}}</p>{{end}}
-{{with .Error}}<p>ibx: {{.}}</p>{{end}}
-</li>
+{{else}}{{if .Found}}{{template "phase-legend"}}
+<ul class="run-list">
+{{range .Found}}{{template "logged" .}}
 {{end}}</ul>
-{{else}}<p>No Runs in the log match.</p>
+{{else}}<p class="empty">No Runs in the log match.</p>
 {{end}}{{end}}</section>
 {{end}}{{end}}

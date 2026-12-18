@@ -242,6 +242,28 @@ func runs(n int) string {
 	return strconv.Itoa(n) + " Runs"
 }
 
+type Room string
+
+const (
+	RoomFree  Room = "free"
+	RoomFull  Room = "full"
+	RoomLater Room = "later"
+	RoomNone  Room = "none"
+)
+
+func RoomOn(m Machine) Room {
+	why, kind := excluded(Needs{}, m)
+	switch {
+	case why == "":
+		return RoomFree
+	case kind == isFull:
+		return RoomFull
+	case kind == notNow:
+		return RoomLater
+	}
+	return RoomNone
+}
+
 func Availability(m Machine) string {
 	if why, _ := excluded(Needs{}, m); why != "" {
 		return m.Name + " " + why

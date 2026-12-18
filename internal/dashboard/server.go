@@ -158,6 +158,9 @@ func (s *Server) show(w http.ResponseWriter, p *page, query url.Values, still an
 	if err == nil && still == nil && p.still != nil {
 		v.Still, err = p.still(s.ops, query)
 	}
+	if err == nil && p.tools != nil {
+		v.Tools, err = p.tools(s.ops, query)
+	}
 	var body []byte
 	if err == nil {
 		body, err = p.execute("layout.html", v)

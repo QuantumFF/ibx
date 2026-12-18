@@ -1,45 +1,225 @@
-{{define "live"}}{{with .Data}}
-<section aria-labelledby="machines-heading">
-<h2 id="machines-heading">Machines</h2>
-{{if not .Machines}}<p>The Pool has no Machines. Add one with <code>ibx machine add NAME</code> in a terminal.</p>{{end}}
-<ul class="cards">
-{{range .Machines}}<li class="card" data-machine="{{.Name}}">
-<h3>{{.Name}}{{if .Sender}} <span class="tag">this computer</span>{{end}}</h3>
-<p data-state>{{.State}}</p>
-{{with .Load}}<p data-load>{{.}}</p>
-{{end}}{{if .Current}}<h4>Current Runs</h4>
-<ul class="runs">
+{{define "head"}}<meta name="ui-components" content="meter tooltip">
+{{end}}
+
+{{define "tools"}}{{with .Tools}}<nav class="segmented" aria-label="Period">
+{{range .Periods}}<a href="/?period={{.Name}}"{{if eq .Name $.Tools.Period.Name}} aria-current="true"{{end}}>{{.Label}}</a>
+{{end}}</nav>{{end}}{{end}}
+
+{{define "info"}}<ui-tooltip>
+<ui-tooltip-trigger><button type="button" id="{{.ID}}" class="info" aria-label="About {{.Name}}">{{template "icon" "info"}}</button></ui-tooltip-trigger>
+<ui-tooltip-content>{{.Text}}</ui-tooltip-content>
+</ui-tooltip>{{end}}
+
+{{define "share"}}<li class="share">
+<ui-meter value="{{.Percent}}" class="meter">
+<ui-meter-label>{{.Name}}</ui-meter-label>
+<span class="meter-text">{{.Runs}} {{if eq .Runs 1}}Run{{else}}Runs{{end}} · {{.Percent}}%</span>
+<ui-meter-track><ui-meter-indicator></ui-meter-indicator></ui-meter-track>
+</ui-meter>
+<p class="meta">{{if .Failed}}<span class="outcome" data-tone="failed">{{.Failed}} failed</span> · {{end}}median {{span .Median}} · last {{ago .Last}}</p>
+</li>{{end}}
+
+{{define "live"}}{{with .Data}}{{$period := .Period}}
+{{if or .Approvals .ApprovalsError .QueueError (and .Machines (not .Taking))}}<div id="attention" class="callouts span-12">
+{{if .Approvals}}<p class="callout" data-tone="warn">{{template "icon" "shield-check"}}<span><strong>{{.Approvals}} {{if eq .Approvals 1}}approval waits{{else}}approvals wait{{end}} for you.</strong> Runs that need {{if eq .Approvals 1}}it{{else}}them{{end}} wait until a person answers. <a id="review-approvals" href="/approvals">Review the approvals</a></span></p>
+{{end}}{{with .ApprovalsError}}<p class="callout" data-tone="bad">{{template "icon" "triangle-alert"}}<span>ibx couldn't read what waits for approval: {{.}}</span></p>
+{{end}}{{with .QueueError}}<p class="callout" data-tone="bad" role="alert">{{template "icon" "wifi-off"}}<span>Not every Machine answered: {{.}}</span></p>
+{{end}}{{if and .Machines (not .Taking)}}<p class="callout" data-tone="warn">{{template "icon" "hourglass"}}<span>No Machine has room for a new Run right now. Each Machine's card says why.</span></p>
+{{end}}</div>
+{{end}}<section id="stats" class="span-12" aria-labelledby="stats-heading">
+<h2 id="stats-heading" class="visually-hidden">At a glance</h2>
+<ul class="stat-grid">
+<li class="card stat" data-stat="going">
+<div class="stat-head">{{template "icon" "activity"}}<h3>Running now</h3></div>
+<p class="stat-value">{{.Going}}</p>
+<p class="stat-note">on {{.Busy}} of {{len .Machines}} {{if eq (len .Machines) 1}}Machine{{else}}Machines{{end}}</p>
+</li>
+<li class="card stat" data-stat="waiting">
+<div class="stat-head">{{template "icon" "hourglass"}}<h3>Waiting</h3>{{template "info" (hint "about-waiting" "Waiting" "Runs in the Queue of a Machine that is full. A Run that waits for several Machines counts once.")}}</div>
+<p class="stat-value">{{if and .QueueError (not .Queue)}}–{{else}}{{.Waiting}}{{if .QueueError}}<span class="stat-of">+</span>{{end}}{{end}}</p>
+<p class="stat-note">{{if .Queue}}the oldest since {{clock .Oldest}}, {{ago .Oldest}}{{else if .QueueError}}not every Machine answered, so ibx can't count them{{else}}Nothing waits{{end}}</p>
+</li>
+<li class="card stat" data-stat="taking">
+<div class="stat-head">{{template "icon" "server"}}<h3>Taking Runs</h3>{{template "info" (hint "about-taking" "Taking Runs" "Machines with room for a Run that needs nothing in particular, as the Chooser sees them now.")}}</div>
+<p class="stat-value">{{.Taking}}<span class="stat-of">/{{len .Machines}}</span></p>
+<p class="stat-note">{{.Reached}} answered{{if .Paused}}, {{.Paused}} Paused{{end}}</p>
+</li>
+<li class="card stat" data-stat="cores">
+<div class="stat-head">{{template "icon" "cpu"}}<h3>Free cores</h3>{{template "info" (hint "about-cores" "Free cores" "Cores minus the load or the Runs going, whichever is higher, summed over the Machines that answered.")}}</div>
+<p class="stat-value">{{.FreeCores}}<span class="stat-of">/{{.AllCores}}</span></p>
+<p class="stat-note">across the Pool</p>
+</li>
+<li class="card stat" data-stat="runs">
+<div class="stat-head">{{template "icon" "zap"}}<h3>Runs</h3></div>
+<p class="stat-value">{{.Totals.Runs}}</p>
+<p class="stat-note"><span class="trend" data-tone="{{if gt .Totals.Change 0}}up{{else if lt .Totals.Change 0}}down{{else}}flat{{end}}">{{if gt .Totals.Change 0}}{{template "icon" "trending-up"}}{{else if lt .Totals.Change 0}}{{template "icon" "trending-down"}}{{end}}{{signed .Totals.Change}}</span> in the last {{$period.Label}}, against the {{$period.Label}} before{{if .Totals.KeptHere}}; {{.Totals.KeptHere}} kept here{{end}}</p>
+</li>
+<li class="card stat" data-stat="succeeded">
+<div class="stat-head">{{template "icon" "circle-check"}}<h3>Succeeded</h3></div>
+<p class="stat-value">{{if .Totals.Runs}}{{.Totals.SuccessRate}}<span class="stat-of">%</span>{{else}}–{{end}}</p>
+<p class="stat-note">{{if or .Totals.Failed .Totals.Broke}}<span class="outcome" data-tone="failed">{{.Totals.Failed}} failed</span>{{if .Totals.Broke}}, <span class="outcome" data-tone="broke">{{.Totals.Broke}} ibx errors</span>{{end}}{{else}}No failures{{end}}{{if .Totals.Lost}}, {{.Totals.Lost}} lost{{end}}</p>
+</li>
+<li class="card stat" data-stat="median">
+<div class="stat-head">{{template "icon" "timer"}}<h3>Median Run</h3></div>
+<p class="stat-value">{{if .Totals.Runs}}{{span .Totals.Median}}{{else}}–{{end}}</p>
+<p class="stat-note">{{if .Totals.Runs}}the slowest took {{span .Totals.Slowest}}{{else}}No Runs yet{{end}}</p>
+</li>
+<li class="card stat" data-stat="overhead">
+<div class="stat-head">{{template "icon" "gauge"}}<h3>ibx overhead</h3>{{template "info" (hint "about-overhead" "ibx overhead" "Connecting over SSH, sending files and bringing changed files back, as a share of the time of the Runs ibx timed.")}}</div>
+<p class="stat-value">{{if .Totals.Timed}}{{.Totals.OverheadShare}}<span class="stat-of">%</span>{{else}}–{{end}}</p>
+<p class="stat-note">{{if .Totals.Timed}}{{span .Totals.OverheadEach}} a Run{{if .Totals.Waited}}, {{span .Totals.Waited}} queued in all{{end}}{{else}}No timed Runs yet{{end}}</p>
+</li>
+</ul>
+</section>
+<section id="machines" class="span-12" aria-labelledby="machines-heading">
+<div class="section-head"><h2 id="machines-heading">Machines</h2><a id="machine-settings" class="section-link" href="/machines">Settings</a></div>
+{{if not .Machines}}<p class="empty">The Pool has no Machines. Add one on the <a id="add-machine" href="/machines">Machines page</a>, or with <code>ibx machine add NAME</code> in a terminal.</p>
+{{end}}<ul class="cards machine-grid">
+{{range .Machines}}{{$m := .}}<li class="card machine" data-machine="{{.Name}}">
+<div class="machine-head">
+<span class="status-dot" data-tone="{{.Badge.Tone}}" aria-hidden="true"></span>
+<h3>{{.Name}}</h3>
+{{if .Sender}}<span class="badge">this computer</span>{{end}}
+<span class="badge" data-tone="{{.Badge.Tone}}">{{.Badge.Label}}</span>
+</div>
+<p class="machine-state" data-state>{{.State}}</p>
+{{with .Report}}<div class="meters">
+<ui-meter value="{{$m.LoadPercent}}" class="meter"{{if ge $m.LoadPercent 85}} data-level="high"{{end}}>
+<ui-meter-label>Load</ui-meter-label>
+<span class="meter-text">{{printf "%.1f" .Load}} on {{.Cores}} cores</span>
+<ui-meter-track><ui-meter-indicator></ui-meter-indicator></ui-meter-track>
+</ui-meter>
+<ui-meter value="{{$m.MemoryPercent}}" class="meter"{{if ge $m.MemoryPercent 85}} data-level="high"{{end}}>
+<ui-meter-label>Memory</ui-meter-label>
+<span class="meter-text">{{size $m.MemoryUsed}} of {{size .Memory.Total}} used</span>
+<ui-meter-track><ui-meter-indicator></ui-meter-indicator></ui-meter-track>
+</ui-meter>
+<ui-meter value="{{$m.SlotsPercent}}" class="meter"{{if ge $m.SlotsPercent 100}} data-level="high"{{end}}>
+<ui-meter-label>Runs</ui-meter-label>
+<span class="meter-text">{{$m.Going}} of {{$m.Slots}}{{if .Settings.RunLimit}} allowed{{else}} cores{{end}}</span>
+<ui-meter-track><ui-meter-indicator></ui-meter-indicator></ui-meter-track>
+</ui-meter>
+</div>
+{{end}}{{with .Load}}<p class="machine-load" data-load>{{.}}</p>
+{{end}}{{with .Report}}<dl class="facts">
+<div><dt>System</dt><dd>{{.OS}} {{.Arch}}</dd></div>
+<div><dt>Power</dt><dd>{{if .Power.Battery}}{{if .Power.Plugged}}{{template "icon" "battery-charging"}}plugged in{{else}}{{template "icon" "battery-medium"}}on battery{{end}}{{else}}{{template "icon" "plug"}}no battery{{end}}</dd></div>
+<div><dt>In use</dt><dd>{{if .InUse}}{{template "icon" "user"}}someone is using it{{else}}idle{{end}}</dd></div>
+<div><dt>Runs, last {{$period.Label}}</dt><dd>{{$m.Stats.Runs}}{{if $m.Stats.Failed}}, <span class="outcome" data-tone="failed">{{$m.Stats.Failed}} failed</span>{{end}}</dd></div>
+<div><dt>Median Run</dt><dd>{{if $m.Stats.Runs}}{{span $m.Stats.Median}}{{else}}–{{end}}</dd></div>
+</dl>
+{{if or $m.Rules .Running .Settings.Paused}}<p class="chips">{{if .Settings.Paused}}<span class="chip" data-tone="idle">{{template "icon" "pause"}}Paused</span>{{end}}{{range $m.Rules}}<span class="chip mono">{{.}}</span>{{end}}{{range .Running}}<span class="chip" data-tone="warn">{{template "icon" "monitor"}}{{.}} is running</span>{{end}}</p>
+{{end}}{{end}}{{if .Current}}<h4 class="sub">Current Runs</h4>
+<ul class="current">
 {{range .Current}}<li data-run="{{.Run}}">
 <code data-command>{{.Command}}</code>
-<p class="meta"><a href="/run?id={{.Run}}">Run {{.Run}}</a>{{with .From}} from {{.}}{{end}}</p>
-{{with .Reason}}<p data-reason>Why here: {{.}}</p>{{end}}
+<p class="meta"><a id="current-{{.Run}}" href="/run?id={{.Run}}">Run {{.Run}}</a>{{with .From}} from {{.}}{{end}}{{with .SetupFor}}, the Setup Script for {{.}}{{end}}</p>
+{{with .Reason}}<p class="reason" data-reason>Why here: {{.}}</p>{{end}}
 </li>
 {{end}}</ul>
-{{else if .Reached}}<p>No Runs now.</p>
+{{else if .Reached}}<p class="quiet">No Runs now.</p>
 {{end}}</li>
 {{end}}</ul>
 </section>
-<section aria-labelledby="queue-heading">
-<h2 id="queue-heading">Queue</h2>
-{{with .QueueError}}<p role="alert">Not every Machine answered: {{.}}</p>{{end}}
-{{if .Queue}}<ol class="runs">
+<section id="activity" class="card span-8" aria-labelledby="activity-heading">
+<div class="section-head"><h2 id="activity-heading">Runs per {{.Activity.Every}}</h2>
+<ul class="legend" aria-label="Colours"><li><span class="swatch dot-ok"></span>Succeeded</li><li><span class="swatch dot-bad"></span>Failed</li></ul></div>
+<p class="meta" id="activity-summary">Since {{when .Activity.Since}}: {{.Totals.Runs}} {{if eq .Totals.Runs 1}}Run{{else}}Runs{{end}}, at most {{.Activity.Busiest}} per {{.Activity.Every}}{{if gt .Activity.PerDot 1}}. Each dot is up to {{.Activity.PerDot}} Runs{{end}}.</p>
+<div class="dot-chart">
+<div class="y-axis" aria-hidden="true"><span>{{.Activity.Top}}</span><span>0</span></div>
+<svg class="dots" viewBox="0 0 {{len .Activity.Columns}} {{.Activity.Rows}}" role="img" aria-labelledby="activity-heading activity-summary">{{range .Activity.Columns}}{{range .Dots}}<rect class="dot-{{.Tone}}" x="{{.X}}" y="{{.Y}}" width="0.7" height="0.7" rx="0.2"></rect>{{end}}{{end}}</svg>
+<p class="x-axis" aria-hidden="true">{{range .Activity.Labels}}<span>{{.}}</span>{{end}}</p>
+</div>
+{{if .Totals.Runs}}<table class="visually-hidden">
+<caption>Runs per {{.Activity.Every}}</caption>
+<thead><tr><th scope="col">From</th><th scope="col">Succeeded</th><th scope="col">Failed</th></tr></thead>
+<tbody>{{range .Activity.Columns}}{{if .Runs}}<tr><th scope="row">{{when .Start}}</th><td>{{.Succeeded}}</td><td>{{.Failed}}</td></tr>{{end}}{{end}}</tbody>
+</table>{{end}}
+</section>
+<section id="queue" class="card span-4" aria-labelledby="queue-heading">
+<div class="section-head"><h2 id="queue-heading">Queue</h2><a id="reorder-queue" class="section-link" href="/queue">Reorder</a></div>
+{{if .Queue}}<ol class="queue-list">
 {{range .Queue}}<li data-queued="{{.Run}}">
+<span class="position" aria-hidden="true">{{.Position}}</span>
+<div>
 <code>{{.Command}}</code>
 <p class="meta">Run {{.Run}}, number {{.Position}} for {{.Machine}}, from {{.From}}, waiting since {{when .Since}}</p>
+<p class="reason">Why it waits: {{.Reason}}</p>
+</div>
 </li>
 {{end}}</ol>
-{{else}}<p>No Runs are waiting.</p>
+{{else if .QueueError}}<p class="empty">ibx can't tell what waits while a Machine doesn't answer.</p>
+{{else}}<p class="empty">{{template "icon" "circle-check"}}No Runs are waiting.</p>
 {{end}}</section>
-<section aria-labelledby="recent-heading">
-<h2 id="recent-heading">Recent Runs</h2>
-{{if .Recent}}<ul class="runs">
-{{range .Recent}}<li data-logged="{{.Run}}">
-{{if .Run}}<a href="/run?id={{.Run}}"><code>{{.Command}}</code></a>{{else}}<code>{{.Command}}</code>{{end}}
-<p class="meta">{{when .Start}} on {{.Machine}}, took {{took .}}, {{exit .}}</p>
-{{with .Reason}}<p data-reason>Why there: {{.}}</p>{{end}}
-{{with .Error}}<p>ibx: {{.}}</p>{{end}}
+<section id="recent" class="card span-8" aria-labelledby="recent-heading">
+<div class="section-head"><h2 id="recent-heading">Recent Runs</h2><a id="search-log" class="section-link" href="/runs">Search the log</a></div>
+{{if .Recent}}{{template "phase-legend"}}
+<ul class="run-list">
+{{range .Recent}}{{template "logged" .}}
+{{end}}</ul>
+{{else}}<p class="empty">No Runs yet.</p>
+{{end}}</section>
+<section id="failures" class="card span-4" aria-labelledby="failures-heading">
+<div class="section-head"><h2 id="failures-heading">Failures, last {{$period.Label}}</h2><a id="all-failures" class="section-link" href="/runs?exit=failed">All of them</a></div>
+{{if .Failures}}<ul class="failure-list">
+{{range .Failures}}<li>
+<span class="status-dot" data-tone="{{.Outcome}}" aria-hidden="true"></span>
+<div>
+<p class="run-command">{{if .Run}}<a id="failure-{{.Run}}-{{.Start.UnixNano}}" href="/run?id={{.Run}}"><code>{{.Command}}</code></a>{{else}}<code>{{.Command}}</code>{{end}}</p>
+<p class="meta"><span class="outcome" data-tone="{{.Outcome}}">{{exit .Entry}}</span> on {{.Machine}}, {{ago .Start}}</p>
+{{with .Error}}<p class="error">ibx: {{.}}</p>{{end}}
+</div>
 </li>
 {{end}}</ul>
-{{else}}<p>No Runs yet.</p>
+{{else}}<p class="empty">{{template "icon" "circle-check"}}No failures.</p>
+{{end}}</section>
+<section id="by-machine" class="card span-4" aria-labelledby="by-machine-heading">
+<div class="section-head"><h2 id="by-machine-heading">By Machine</h2></div>
+{{if .ByMachine}}<ul class="shares">
+{{range .ByMachine}}{{template "share" .}}
+{{end}}</ul>
+{{else}}<p class="empty">No Runs in the last {{$period.Label}}.</p>
+{{end}}</section>
+<section id="by-project" class="card span-4" aria-labelledby="by-project-heading">
+<div class="section-head"><h2 id="by-project-heading">By Project</h2></div>
+{{if .ByProject}}<ul class="shares">
+{{range .ByProject}}{{template "share" .}}
+{{end}}</ul>
+{{else}}<p class="empty">No Runs in the last {{$period.Label}}.</p>
+{{end}}</section>
+<section id="by-agent" class="card span-4" aria-labelledby="by-agent-heading">
+<div class="section-head"><h2 id="by-agent-heading">By agent</h2></div>
+{{if .ByAgent}}<ul class="shares">
+{{range .ByAgent}}{{template "share" .}}
+{{end}}</ul>
+{{else}}<p class="empty">No Runs in the last {{$period.Label}}.</p>
+{{end}}</section>
+<section id="commands" class="card span-8" aria-labelledby="commands-heading">
+<div class="section-head"><h2 id="commands-heading">Commands run most</h2></div>
+{{if .Commands}}<ol class="command-list">
+{{range .Commands}}<li>
+<code>{{.Name}}</code>
+<dl class="numbers">
+<div><dt>Runs</dt><dd>{{.Runs}}</dd></div>
+<div><dt>Failed</dt><dd>{{if .Failed}}<span class="outcome" data-tone="failed">{{.FailedPercent}}%</span>{{else}}0%{{end}}</dd></div>
+<div><dt>Median</dt><dd>{{span .Median}}</dd></div>
+<div><dt>Last</dt><dd>{{ago .Last}}</dd></div>
+</dl>
+</li>
+{{end}}</ol>
+{{else}}<p class="empty">No Runs in the last {{$period.Label}}.</p>
+{{end}}</section>
+<section id="phases" class="card span-4" aria-labelledby="phases-heading">
+<div class="section-head"><h2 id="phases-heading">Where Run time goes</h2>{{template "info" (hint "about-phases" "Where Run time goes" "The time of every timed Run in the period, split into the steps ibx takes.")}}</div>
+{{if .Phases}}<ul class="shares">
+{{range .Phases}}<li class="share">
+<ui-meter value="{{.Percent}}" class="meter" data-phase="{{.Tone}}">
+<ui-meter-label>{{.Name}}</ui-meter-label>
+<span class="meter-text">{{span .Took}} · {{.Percent}}%</span>
+<ui-meter-track><ui-meter-indicator></ui-meter-indicator></ui-meter-track>
+</ui-meter>
+</li>
+{{end}}</ul>
+{{else}}<p class="empty">No timed Runs in the last {{$period.Label}}.</p>
 {{end}}</section>
 {{end}}{{end}}

@@ -19,12 +19,12 @@
 <a href="/machines">Keep {{.Name}}</a>
 </form>
 </section>
-{{end}}<section aria-labelledby="add-heading">
+{{end}}<section aria-labelledby="add-heading" class="panel">
 <h2 id="add-heading">Add a Machine</h2>
 <form method="post" action="/machines" class="actions">
 <label for="add-name">SSH name</label>
 <input id="add-name" name="machine" required autocomplete="off" spellcheck="false" aria-describedby="add-hint"{{if .Suggestions.Machines}} list="suggested"{{end}}>
-<button type="submit" name="action" value="check" id="check-add">Check it</button>
+<button type="submit" name="action" value="check" id="check-add" class="primary">Check it</button>
 </form>
 <p id="add-hint" class="meta">ibx connects over SSH, checks the Machine and shows what it will install. Nothing is installed until you agree.</p>
 {{with .Suggestions.Machines}}<datalist id="suggested">
@@ -49,7 +49,7 @@
 <h2 id="pool-heading">In the Pool</h2>
 <ul class="cards">
 {{range .Data}}{{$m := .Name}}<li class="card" data-machine="{{.Name}}">
-<h3>{{.Name}}{{if .Sender}} <span class="tag">this computer</span>{{end}}</h3>
+<h3>{{.Name}}{{if .Sender}} <span class="badge">this computer</span>{{end}}</h3>
 {{if .Unchangeable}}<p data-unchangeable>These settings can't be shown or changed now: {{.Unchangeable}}</p>
 {{else}}<p data-paused>{{if .Settings.Paused}}Paused: takes no new Runs.{{else}}Takes Runs.{{end}}</p>
 <form method="post" action="/machines" class="actions">

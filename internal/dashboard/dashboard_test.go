@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/QuantumFF/ibx/internal/approval"
+	"github.com/QuantumFF/ibx/internal/chooser"
 	"github.com/QuantumFF/ibx/internal/dashboard"
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/machine"
@@ -29,6 +30,7 @@ func (pool) Machines() ([]run.MachineStatus, error) {
 	return []run.MachineStatus{{
 		Name:    "desk",
 		Reached: true,
+		Room:    chooser.RoomFree,
 		State:   "desk can take Runs, with 7 of 8 cores and 14 GiB of memory free",
 		Report: &helper.Report{Cores: 8, Load: 1, Memory: readings.Memory{Total: 16 << 30, Available: 14 << 30}, Runs: []helper.RunInfo{
 			{Run: "r1", Command: "make test", From: "laptop", Reason: "desk had the most free room"},
@@ -346,5 +348,46 @@ func TestTheServerStopsWhenNobodyOpensTheLink(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the server still runs though nobody opened the link")
+	}
+}
+
+type busyPool struct {
+	pool
+}
+
+func (busyPool) Approvals() ([]approval.Request, error) {
+	return []approval.Request{{ID: "sudo-1"}}, nil
+}
+
+func (busyPool) Log(runlog.Filter) ([]runlog.Entry, error) {
+	start := time.Now().Add(-time.Hour)
+	ok, bad := 0, 2
+	return []runlog.Entry{
+		{Kind: runlog.KindRun, Run: "a1", Start: start, End: start.Add(4 * time.Second), Command: "make test", Machine: "desk", Agent: "claude", ExitCode: &ok,
+			Timing: &runlog.Timing{Connect: 100, Push: 300, Command: 3500, Return: 100}},
+		{Kind: runlog.KindRun, Run: "a2", Start: start.Add(time.Minute), End: start.Add(time.Minute + 2*time.Second), Command: "make lint", Machine: "desk", ExitCode: &bad},
+	}, nil
+}
+
+func TestThePoolPageSummarisesThePoolAndTheLog(t *testing.T) {
+	s := open(t, busyPool{}, defaults())
+	body := s.page(t, "/")
+	for _, want := range []string{
+		"1 approval waits for you.",
+		`<ui-meter value="13"`,
+		`data-stat="succeeded"`, `<p class="stat-value">50<span class="stat-of">%</span></p>`,
+		"1 failed",
+		`<a href="/?period=24h" aria-current="true">24 hours</a>`,
+		"make lint", "exit code 2",
+		"Where the time went: Connecting 0.1 s, Sending files 0.3 s, The command 3.5 s, Bringing files back 0.1 s",
+		"claude",
+		`<span class="badge" data-tone="ok">Taking Runs</span>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the Pool page doesn't hold %q\n%s", want, body)
+		}
+	}
+	if week := s.page(t, "/?period=7d"); !strings.Contains(week, `<a href="/?period=7d" aria-current="true">7 days</a>`) || !strings.Contains(week, "Runs per 4 hours") {
+		t.Errorf("the 7 day period isn't chosen\n%s", week)
 	}
 }
