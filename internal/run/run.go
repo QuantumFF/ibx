@@ -25,6 +25,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/remote"
 	"github.com/QuantumFF/ibx/internal/report"
 	"github.com/QuantumFF/ibx/internal/runlog"
+	"github.com/QuantumFF/ibx/internal/sandbox"
 	"github.com/QuantumFF/ibx/internal/settings"
 	"github.com/QuantumFF/ibx/internal/terminal"
 	"github.com/QuantumFF/ibx/internal/withheld"
@@ -36,6 +37,10 @@ type Request struct {
 	Agent   string
 	Port    int
 	Dirs    dirs.Dirs
+}
+
+func handBack(req Request, why string) error {
+	return fmt.Errorf("%s, so this command would run on this computer. ibx runs outside the sandbox of %s, so it runs that agent's commands only on Machines, never here. Run the command again without ibx, so that it runs in your sandbox: %s", why, req.Agent, req.Command)
 }
 
 func Execute(req Request, stdout, stderr io.Writer) (code int, err error) {
@@ -66,6 +71,13 @@ func Execute(req Request, stdout, stderr io.Writer) (code int, err error) {
 func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, error) {
 	checkout, err := project.Find(req.Dir)
 	if errors.Is(err, project.ErrNotACheckout) {
+		left, err := sandbox.Left(req.Dirs.State, req.Agent)
+		if err != nil {
+			return 0, err
+		}
+		if left {
+			return 0, handBack(req, req.Dir+" is not inside a git repository")
+		}
 		entry.Kind = runlog.KindLocal
 		entry.Reason = "not inside a git repository"
 		report.Say(req.Dir + " is not inside a git repository, so this command ran here")
