@@ -1,0 +1,89 @@
+package harness
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+type Sender struct {
+	Home string
+	Env  []string
+	bin  string
+}
+
+func NewSender(t testing.TB, machines ...*Machine) *Sender {
+	t.Helper()
+	root := t.TempDir()
+	home := filepath.Join(root, "home")
+	bin := filepath.Join(root, "bin")
+	for _, dir := range []string{filepath.Join(home, ".ssh"), bin} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var config strings.Builder
+	for _, m := range machines {
+		config.WriteString(m.sshConfig())
+	}
+	configPath := filepath.Join(home, ".ssh", "config")
+	if err := os.WriteFile(configPath, []byte(config.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	realSSH, err := exec.LookPath("ssh")
+	if err != nil {
+		t.Fatalf("container tests need an ssh client on PATH: %v", err)
+	}
+	wrapper := "#!/bin/sh\nexec " + shellQuote(realSSH) + " -F " + shellQuote(configPath) + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(wrapper), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	env := []string{
+		"HOME=" + home,
+		"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"),
+		"XDG_CONFIG_HOME=" + filepath.Join(home, ".config"),
+		"XDG_STATE_HOME=" + filepath.Join(home, ".local", "state"),
+		"XDG_CACHE_HOME=" + filepath.Join(home, ".cache"),
+		"XDG_DATA_HOME=" + filepath.Join(home, ".local", "share"),
+	}
+	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		if !overridden(env, name) && !strings.HasPrefix(name, "IBX_") && name != "SSH_AUTH_SOCK" {
+			env = append(env, kv)
+		}
+	}
+	return &Sender{Home: home, Env: env, bin: bin}
+}
+
+func (s *Sender) Command(name string, args ...string) *exec.Cmd {
+	if own := filepath.Join(s.bin, name); !strings.Contains(name, "/") && fileExists(own) {
+		name = own
+	}
+	cmd := exec.Command(name, args...)
+	cmd.Env = s.Env
+	cmd.Dir = s.Home
+	return cmd
+}
+
+func overridden(env []string, name string) bool {
+	for _, kv := range env {
+		if strings.HasPrefix(kv, name+"=") {
+			return true
+		}
+	}
+	return false
+}
+
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
