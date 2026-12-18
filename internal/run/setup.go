@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -16,6 +17,8 @@ import (
 	"github.com/QuantumFF/ibx/internal/runlog"
 	"github.com/QuantumFF/ibx/internal/settings"
 	"github.com/QuantumFF/ibx/internal/setup"
+	"github.com/QuantumFF/ibx/internal/sudo"
+	"github.com/QuantumFF/ibx/internal/terminal"
 )
 
 func (r *remoteRun) setupsFor(records map[string]helper.SetupRecord) ([]setup.Script, string) {
@@ -41,15 +44,17 @@ func (r *remoteRun) setUp(m remote.Machine, h helper.Helper, base helper.Request
 	if err := settings.RequireTrusted(r.checkout, r.req.Dirs.State); err != nil {
 		return fmt.Errorf("%s didn't run on %s, because %w", r.needed[0].Name(), m.Name, err)
 	}
-	for _, s := range r.needed {
-		if err := setup.CheckSudo(s); err != nil {
-			return err
-		}
+	password, err := r.sudoPassword(m)
+	if err != nil {
+		return err
 	}
 	for _, s := range r.needed {
 		report.Say(fmt.Sprintf("running %s on %s, which hasn't run this version of it", s.Name(), m.Name))
 		req := base
 		req.Run, req.Dir, req.Command, req.Setup = newID(), r.checkout.Root, s.Command(), &s.Mark
+		if len(s.Sudo()) > 0 {
+			req.Password = password
+		}
 		var output bytes.Buffer
 		result, err := h.Start(req, &output, &output)
 		if err != nil {
@@ -60,6 +65,23 @@ func (r *remoteRun) setUp(m remote.Machine, h helper.Helper, base helper.Request
 		}
 	}
 	return nil
+}
+
+func (r *remoteRun) sudoPassword(m remote.Machine) (string, error) {
+	var scripts []sudo.Script
+	for _, s := range r.needed {
+		if commands := s.Sudo(); len(commands) > 0 {
+			scripts = append(scripts, sudo.Script{Name: s.Name(), Commands: commands})
+		}
+	}
+	if len(scripts) == 0 {
+		return "", nil
+	}
+	need := sudo.Need{State: r.req.Dirs.State, Keyring: sudo.Keyring(r.req.Dirs.Keyring), Machine: m, Scripts: scripts}
+	if terminal.Is(os.Stdin) {
+		need.Prompt = terminal.NewPrompt(os.Stdin, r.stderr)
+	}
+	return sudo.Prepare(need)
 }
 
 func setupFailure(stderr io.Writer, machine string, s setup.Script, result helper.Result, output []byte) error {

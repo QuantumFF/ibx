@@ -17,6 +17,7 @@ type Dirs struct {
 	Helpers string
 	Machine string
 	Sockets string
+	Keyring string
 }
 
 func Resolve(version string, getenv func(string) string) (Dirs, error) {
@@ -38,7 +39,7 @@ func Resolve(version string, getenv func(string) string) (Dirs, error) {
 	if mirrors == "" {
 		mirrors = path.Join(machine, "mirrors")
 	}
-	return Dirs{Config: config, State: state, Mirrors: mirrors, Helpers: path.Join(machine, "helpers"), Machine: machine, Sockets: sockets(getenv("XDG_RUNTIME_DIR"), name)}, nil
+	return Dirs{Config: config, State: state, Mirrors: mirrors, Helpers: path.Join(machine, "helpers"), Machine: machine, Sockets: sockets(getenv("XDG_RUNTIME_DIR"), name), Keyring: name}, nil
 }
 
 func sockets(runtime, name string) string {

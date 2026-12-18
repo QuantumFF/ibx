@@ -6,7 +6,11 @@ import (
 	"testing"
 )
 
-var mayUseSockets = map[string]bool{}
+var mayUseSockets = map[string]bool{
+	"github.com/godbus/dbus/v5": true,
+	"net":                       true,
+	"net/url":                   true,
+}
 
 func TestIbxLinksNoCodeThatOpensNetworkConnections(t *testing.T) {
 	t.Parallel()

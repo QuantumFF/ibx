@@ -178,17 +178,3 @@ func TestASetupScriptFromSettingsIbxDidNotSaveDoesNotRun(t *testing.T) {
 		t.Errorf("the Setup Script from settings nobody approved ran %d times", n)
 	}
 }
-
-func TestASetupScriptWithSudoFailsWithAClearMessage(t *testing.T) {
-	t.Parallel()
-	p := newSetupPool(t, 1, map[string]string{"a.txt": "a\n"})
-	p.save(t, p.checkout, "[setup]\nscript = \"\"\"\necho ran >> ~/project-setups\nsudo apk add nodejs\n\"\"\"\n")
-
-	exit, _, stderr := p.ibxIn(t, p.checkout, "", "run", "true")
-	if exit != ibxFailure || !strings.Contains(stderr, "`sudo apk add nodejs`") || !strings.Contains(stderr, "home folder") {
-		t.Errorf("ibx run exited %d with stderr %q, want %d and a message naming the sudo command", exit, stderr, ibxFailure)
-	}
-	if n := countLines(t, p.machines[0], "~/project-setups"); n != 0 {
-		t.Errorf("the Setup Script with sudo ran %d times", n)
-	}
-}

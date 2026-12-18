@@ -64,6 +64,7 @@ func NewSender(t testing.TB, machines ...*Machine) *Sender {
 		"XDG_STATE_HOME=" + filepath.Join(home, ".local", "state"),
 		"XDG_CACHE_HOME=" + filepath.Join(home, ".cache"),
 		"XDG_DATA_HOME=" + filepath.Join(home, ".local", "share"),
+		"DBUS_SESSION_BUS_ADDRESS=unix:path=" + filepath.Join(root, "no-keyring", "bus"),
 	}
 	for _, kv := range os.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
@@ -204,4 +205,23 @@ func (s *Sender) Know(t testing.TB, m *Machine) {
 	if _, err := f.WriteString(m.sshConfig()); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func (s *Sender) FilesContaining(t testing.TB, secret string) []string {
+	t.Helper()
+	var found []string
+	err := filepath.WalkDir(s.Home, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() {
+			return err
+		}
+		content, err := os.ReadFile(path)
+		if err == nil && strings.Contains(string(content), secret) {
+			found = append(found, path)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return found
 }
