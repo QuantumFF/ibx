@@ -18,18 +18,24 @@ import (
 )
 
 const (
-	KeepUnused   = 14 * 24 * time.Hour
-	MinFreeShare = 0.10
-	recordsDir   = "mirror-records"
+	KeepUnused      = 14 * 24 * time.Hour
+	MinFreeShare    = 0.10
+	recordsDir      = "mirror-records"
+	SetupRecordsDir = "setup"
 )
 
 type Store struct {
 	dir      string
+	setups   string
 	readings readings.Source
 }
 
 func NewStore(stateDir string, r readings.Source) Store {
-	return Store{dir: filepath.Join(stateDir, recordsDir), readings: r}
+	return Store{dir: filepath.Join(stateDir, recordsDir), setups: filepath.Join(stateDir, SetupRecordsDir), readings: r}
+}
+
+func SetupKey(mirror string) string {
+	return "mirror-" + key(mirror)
 }
 
 type record struct {
@@ -153,6 +159,9 @@ func (s Store) delete(mirror string, due func(record) bool) (bool, error) {
 		if err := removeTree(use, keep); err != nil {
 			return false, fmt.Errorf("deleting %s, which the Mirror %s used: %w", use, mirror, err)
 		}
+	}
+	if err := os.Remove(filepath.Join(s.setups, SetupKey(mirror)+".json")); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, err
 	}
 	if err := os.Remove(s.recordPath(mirror)); err != nil {
 		return false, err

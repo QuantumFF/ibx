@@ -164,3 +164,34 @@ func TestDeletingAMirrorKeepsAGitFolderAnotherMirrorUses(t *testing.T) {
 		t.Errorf("the git folder %s is still there after the last Mirror that used it was deleted", git)
 	}
 }
+
+func TestDeletingAMirrorDeletesItsSetupRecord(t *testing.T) {
+	root := t.TempDir()
+	state := filepath.Join(root, "state")
+	m := &machine{now: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), free: 500}
+	store := mirrors.NewStore(state, m)
+	gone, kept := filepath.Join(root, "mirrors", "gone"), filepath.Join(root, "mirrors", "kept")
+	record := func(mirror string) string {
+		return filepath.Join(state, mirrors.SetupRecordsDir, mirrors.SetupKey(mirror)+".json")
+	}
+	for _, mirror := range []string{gone, kept} {
+		use(t, store, m, mirror)
+		if err := os.MkdirAll(filepath.Dir(record(mirror)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(record(mirror), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := store.Tidy(kept, []string{gone}); err != nil {
+		t.Fatal(err)
+	}
+
+	if exists(record(gone)) {
+		t.Errorf("the Setup record of the deleted Mirror %s is still there", gone)
+	}
+	if !exists(record(kept)) {
+		t.Errorf("the Setup record of %s, which wasn't deleted, is gone", kept)
+	}
+}

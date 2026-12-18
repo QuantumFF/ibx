@@ -37,7 +37,7 @@ A git repository that has been turned on for ibx, with its own settings.
 _Avoid_: Repo, workspace
 
 **Setup Script**:
-The saved steps that prepare a Machine, either for one Project or with tools that several Projects share. An agent writes it once and ibx replays it.
+The saved steps that prepare a Machine for a Project. A Project's own Setup Script prepares each of its Mirrors, such as by installing its dependencies; a shared one installs tools that several Projects use, once per Machine. An agent writes it once and ibx replays it.
 _Avoid_: Provisioning, bootstrap, install step
 
 **Checkout**:

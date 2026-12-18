@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/QuantumFF/ibx/internal/checkoutsync"
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/machine"
@@ -118,7 +119,7 @@ func RetrySetups(d dirs.Dirs, dir string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	scripts, err := setup.Scripts(checkout, loaded.Settings.Setup, d.Config)
+	scripts, err := setup.Scripts(checkout, loaded.Settings.Setup, d.Config, checkoutsync.MirrorPath(d.Mirrors, checkout))
 	if err != nil {
 		return err
 	}
