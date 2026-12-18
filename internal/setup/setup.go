@@ -53,7 +53,7 @@ func (s Script) Command(usesSudo bool) (string, error) {
 			return "", err
 		}
 		name := hex.EncodeToString(token)
-		rewritten, err := sudo.Rewrite(s.Text, "ibx_sudo_"+name, "ibx_sudo_last_"+name)
+		rewritten, err := sudo.Rewrite(s.Text, "ibx_sudo_"+name, "ibx_sudo_last_"+name, "ibx_sudo_password_"+name)
 		if err != nil {
 			return "", err
 		}

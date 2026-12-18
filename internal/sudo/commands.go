@@ -1,6 +1,7 @@
 package sudo
 
 import (
+	"cmp"
 	"path"
 	"slices"
 	"strings"
@@ -72,7 +73,12 @@ func Commands(script string) ([]string, error) {
 	return commands, nil
 }
 
-func Rewrite(script, function, last string) (string, error) {
+type edit struct {
+	from, to uint
+	text     string
+}
+
+func Rewrite(script, function, last, password string) (string, error) {
 	file, found, err := parse(script)
 	if err != nil {
 		return "", err
@@ -84,16 +90,27 @@ func Rewrite(script, function, last string) (string, error) {
 		}
 	}
 	final := lastStatement(file, bare)
+	var edits []edit
+	for _, s := range bare {
+		e := edit{from: s.bare.Pos().Offset(), to: s.bare.End().Offset(), text: function}
+		if s.stmt == final && !final.Background {
+			e.text = last
+		}
+		edits = append(edits, e)
+	}
+	if final != nil && final.Background {
+		at := final.Semicolon.Offset() + 1
+		edits = append(edits, edit{from: at, to: at, text: " unset " + password + ";"})
+	}
+	slices.SortFunc(edits, func(a, b edit) int {
+		return cmp.Compare(a.from, b.from)
+	})
 	var b strings.Builder
 	var at uint
-	for _, s := range bare {
-		b.WriteString(script[at:s.bare.Pos().Offset()])
-		if s.stmt == final {
-			b.WriteString(last)
-		} else {
-			b.WriteString(function)
-		}
-		at = s.bare.End().Offset()
+	for _, e := range edits {
+		b.WriteString(script[at:e.from])
+		b.WriteString(e.text)
+		at = e.to
 	}
 	b.WriteString(script[at:])
 	return b.String(), nil
@@ -108,7 +125,7 @@ func lastStatement(file *syntax.File, bare []statement) *syntax.Stmt {
 		}
 		last = max(last, i)
 	}
-	if last < 0 || file.Stmts[last].Background || file.Stmts[last].Coprocess {
+	if last < 0 || file.Stmts[last].Coprocess {
 		return nil
 	}
 	return file.Stmts[last]
