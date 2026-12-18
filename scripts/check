@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Every check CI runs. Pass --fix to format the code first.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

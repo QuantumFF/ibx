@@ -8,7 +8,6 @@ import (
 	"testing"
 )
 
-// build compiles ibx once for a test, so tests run the same program a person does.
 func build(t *testing.T) string {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "ibx")

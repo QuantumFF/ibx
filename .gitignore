@@ -1,2 +1,5 @@
 /bin/
 mise.local.toml
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/worktrees/
