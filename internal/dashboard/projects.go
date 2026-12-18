@@ -6,7 +6,10 @@ import (
 	"strings"
 )
 
-const settingsLimit = 1 << 20
+const (
+	projectsPath  = "/projects"
+	settingsLimit = 1 << 20
+)
 
 type projectsView struct {
 	Projects []ProjectState
@@ -21,7 +24,7 @@ func (v projectsView) Settings(c CheckoutState) string {
 	return c.Settings
 }
 
-func loadProjects(ops Operations) (any, error) {
+func loadProjects(ops Operations, _ url.Values) (any, error) {
 	projects, err := ops.Projects()
 	return projectsView{Projects: projects}, err
 }
@@ -51,7 +54,7 @@ func (s *Server) projectRoutes(mux *http.ServeMux) {
 		},
 	}
 	for path, do := range actions {
-		mux.HandleFunc("POST /projects/"+path, func(w http.ResponseWriter, r *http.Request) {
+		mux.HandleFunc("POST "+projectsPath+"/"+path, func(w http.ResponseWriter, r *http.Request) {
 			s.act(w, r, do)
 		})
 	}
@@ -65,18 +68,17 @@ func (s *Server) act(w http.ResponseWriter, r *http.Request, do action) {
 	}
 	message, err := do(s.ops, r.PostForm)
 	if err == nil {
-		http.Redirect(w, r, "/projects?"+url.Values{"notice": {message}}.Encode(), http.StatusSeeOther)
+		s.done(w, r, projectsPath, nil, message)
 		return
 	}
-	p := s.page("/projects")
 	projects, loadErr := s.ops.Projects()
 	if loadErr != nil {
 		http.Error(w, loadErr.Error(), http.StatusInternalServerError)
 		return
 	}
-	data := projectsView{Projects: projects}
+	still := projectsView{Projects: projects}
 	if r.PostForm.Has("settings") {
-		data.Invalid, data.Draft = r.PostForm.Get("checkout"), strings.ReplaceAll(r.PostForm.Get("settings"), "\r\n", "\n")
+		still.Invalid, still.Draft = r.PostForm.Get("checkout"), strings.ReplaceAll(r.PostForm.Get("settings"), "\r\n", "\n")
 	}
-	s.writePage(w, view{Page: p, Pages: s.pages, Data: data, Notice: &notice{Text: err.Error(), Problem: true}}, http.StatusUnprocessableEntity)
+	s.show(w, s.page(projectsPath), nil, still, problem(err), http.StatusUnprocessableEntity)
 }

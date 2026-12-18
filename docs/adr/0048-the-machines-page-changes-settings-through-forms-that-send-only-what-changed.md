@@ -18,9 +18,7 @@ Checking a Machine shows `Report.Describe`, the same text as the terminal, with 
 
 ## What the page draws outside the live block
 
-The result of an action and the check or confirmation are drawn by the POST's answer, which the live block's next update would wipe. The layout therefore has a `fixed` block above the live one, which the stream never redraws. A page sets `fixed` in `newPages` to load it on a plain GET; the Machines page loads its suggestions there, so `tailscale status` doesn't run on every update.
-
-The live block is redrawn every 2 seconds while the person types. The script remembers the value of each field the person has changed, by its `id`, and puts it back after each update until a form is sent.
+The result of an action goes in the status line, and the check or confirmation in the page's `still` block ([ADR 0046](0046-the-dashboard-answers-only-its-opening-link-and-stops-when-the-page-closes.md)), both drawn by the POST's answer, which the live block's next update would otherwise wipe. The Machines page loads its suggestions in `still` too, so `tailscale status` doesn't run on every update. The settings forms stay in the live block, which keeps what the person has typed in them through each update.
 
 ## Considered options
 

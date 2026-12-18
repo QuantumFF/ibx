@@ -17,25 +17,22 @@ import (
 var web embed.FS
 
 type page struct {
-	Path     string
-	Title    string
-	Hidden   bool
-	file     string
-	load     func(Operations) (any, error)
-	query    func(Operations, url.Values) (any, error)
-	fixed    func(Operations) (any, error)
-	controls func(Operations) (any, error)
-	tmpl     *template.Template
+	Path   string
+	Title  string
+	Hidden bool
+	file   string
+	load   func(Operations, url.Values) (any, error)
+	still  func(Operations, url.Values) (any, error)
+	tmpl   *template.Template
 }
 
 type view struct {
-	Page     *page
-	Pages    []*page
-	Data     any
-	Query    url.Values
-	Fixed    any
-	Controls any
-	Notice   *notice
+	Page   *page
+	Pages  []*page
+	Query  url.Values
+	Data   any
+	Still  any
+	Notice *notice
 }
 
 type notice struct {
@@ -43,15 +40,23 @@ type notice struct {
 	Problem bool
 }
 
+func said(text string) *notice {
+	return &notice{Text: text}
+}
+
+func problem(err error) *notice {
+	return &notice{Text: err.Error(), Problem: true}
+}
+
 func newPages() ([]*page, error) {
 	pages := []*page{
 		{Path: "/", Title: "Pool", file: "pool.html", load: loadPool},
-		{Path: machinesPath, Title: "Machines", file: "machines.html", load: loadMachines, fixed: loadAddMachine},
-		{Path: "/runs", Title: "Runs", file: "runs.html", query: searchRuns, controls: runsControls},
-		{Path: "/run", Title: "Run", Hidden: true, file: "run.html", query: loadRun},
+		{Path: machinesPath, Title: "Machines", file: "machines.html", load: loadMachines, still: loadAddMachine},
+		{Path: "/runs", Title: "Runs", file: "runs.html", load: searchRuns, still: runsControls},
+		{Path: "/run", Title: "Run", Hidden: true, file: "run.html", load: loadRun},
 		{Path: "/queue", Title: "Queue", file: "queue.html", load: loadQueue},
-		{Path: "/approvals", Title: "Approvals", file: "approvals.html", load: loadApprovals},
-		{Path: "/projects", Title: "Projects", file: "projects.html", load: loadProjects},
+		{Path: approvalsPath, Title: "Approvals", file: "approvals.html", load: loadApprovals},
+		{Path: projectsPath, Title: "Projects", file: "projects.html", load: loadProjects, still: loadProjects},
 	}
 	funcs := template.FuncMap{"when": when, "took": took, "exit": exit, "join": join}
 	for _, p := range pages {
@@ -72,40 +77,15 @@ func static() fs.FS {
 	return sub
 }
 
-func (p *page) render(ops Operations, pages []*page, block string, query url.Values) ([]byte, error) {
-	var fixed any
-	if p.fixed != nil && block != "live" {
-		var err error
-		if fixed, err = p.fixed(ops); err != nil {
-			return nil, err
-		}
-	}
-	return p.renderWith(ops, pages, block, query, fixed)
-}
-
-func (p *page) renderWith(ops Operations, pages []*page, block string, query url.Values, fixed any) ([]byte, error) {
-	v := view{Page: p, Pages: pages, Query: query, Fixed: fixed}
-	var err error
-	if p.query != nil {
-		v.Data, err = p.query(ops, query)
-	} else {
-		v.Data, err = p.load(ops)
-	}
+func (p *page) live(ops Operations, query url.Values) ([]byte, error) {
+	data, err := p.load(ops, query)
 	if err != nil {
 		return nil, err
 	}
-	if p.controls != nil && block == "layout.html" {
-		if v.Controls, err = p.controls(ops); err != nil {
-			return nil, err
-		}
-	}
-	if text := query.Get("notice"); text != "" {
-		v.Notice = &notice{Text: text}
-	}
-	return p.execute(v, block)
+	return p.execute("live", view{Page: p, Query: query, Data: data})
 }
 
-func (p *page) execute(v view, block string) ([]byte, error) {
+func (p *page) execute(block string, v view) ([]byte, error) {
 	var b bytes.Buffer
 	err := p.tmpl.ExecuteTemplate(&b, block, v)
 	return b.Bytes(), err
@@ -120,7 +100,7 @@ type poolView struct {
 
 const recentRuns = 10
 
-func loadPool(ops Operations) (any, error) {
+func loadPool(ops Operations, _ url.Values) (any, error) {
 	machines, err := ops.Machines()
 	if err != nil {
 		return nil, err

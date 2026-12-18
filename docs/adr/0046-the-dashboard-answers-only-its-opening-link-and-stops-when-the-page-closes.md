@@ -29,6 +29,8 @@ The same stream carries the page's `live` block, rendered on the server every 2 
 
 The layout is a single column of cards that wraps to the width, with a skip link, one `h1` per page, labelled sections and `aria-current` on the navigation.
 
+Above the live block the layout has two parts the stream never redraws. The first is the status line, `#notice`: one polite status region on every page that says what the last action did, or why it failed, with `role="alert"` then. A page draws it from the answer to a form, or from the `notice` parameter of the address that a form's redirect leads to, and the browser focuses it when it holds text after a page load. A form the script sends in place writes its outcome there without a page load. The second is the `still` block, which a page fills by giving `still` in `newPages` and which a page load draws once: a search form, the form for adding a Machine, the settings editors. A form there keeps what the person types while the live block below it changes. A form inside the live block keeps it too: the script remembers the value of each field the person has changed, by its `id`, and puts it back after each update until a form is sent.
+
 ## The same operations as the terminal
 
 `dashboard.Operations` is the small API the pages and the JSON routes under `/api/` use. `dashboard.On` implements it with the functions the terminal commands call: `run.Status`, `run.Queue` and `runlog.Read`. Later pages add methods there, beside the terminal command that calls the same function (story 110).

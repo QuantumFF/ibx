@@ -3,6 +3,7 @@ package dashboard
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 
@@ -18,8 +19,6 @@ const (
 )
 
 type addView struct {
-	Notice       string
-	Problem      string
 	Check        *machine.Report
 	Approvable   bool
 	Confirm      *removal
@@ -32,11 +31,11 @@ type removal struct {
 	Forget bool
 }
 
-func loadMachines(ops Operations) (any, error) {
+func loadMachines(ops Operations, _ url.Values) (any, error) {
 	return ops.MachineSettings()
 }
 
-func loadAddMachine(ops Operations) (any, error) {
+func loadAddMachine(ops Operations, _ url.Values) (any, error) {
 	v := &addView{}
 	suggestions, err := ops.SuggestMachines()
 	if err != nil {
@@ -74,34 +73,35 @@ func (s *Server) manageMachine(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	fixed, _ := loadAddMachine(s.ops)
-	v := fixed.(*addView)
+	still, _ := loadAddMachine(s.ops, nil)
+	v := still.(*addView)
 	name := strings.TrimSpace(r.PostForm.Get("machine"))
 	confirmed := r.PostForm.Get("confirmed") == "yes"
+	var text string
 	var err error
 	switch action := r.PostForm.Get("action"); action {
 	case "settings":
 		changes := changedSettings(r.PostForm)
 		if len(changes) == 0 {
-			v.Notice = "Nothing changed for " + name + "."
+			text = "Nothing changed for " + name + "."
 			break
 		}
 		if _, err = s.ops.ChangeMachine(name, changes...); err == nil {
-			v.Notice = "Saved the settings of " + name + "."
+			text = "Saved the settings of " + name + "."
 		}
 	case "pause", "resume":
 		if _, err = s.ops.ChangeMachine(name, helper.SettingChange{Name: "paused", Value: fmt.Sprint(action == "pause")}); err == nil {
-			v.Notice = map[string]string{"pause": "Paused ", "resume": "Resumed "}[action] + name + "."
+			text = map[string]string{"pause": "Paused ", "resume": "Resumed "}[action] + name + "."
 		}
 	case "check":
 		err = s.checkMachine(v, name)
 	case "add":
-		err = s.addMachine(v, name)
+		text, err = s.addMachine(name)
 	case "decline":
 		if report, ok := s.checks.take(name); ok {
 			s.ops.DeclineMachine(report)
 		}
-		v.Notice = "Nothing installed; " + name + " is not in the Pool."
+		text = "Nothing installed; " + name + " is not in the Pool."
 	case "remove", "forget":
 		forget := action == "forget"
 		if !confirmed {
@@ -109,27 +109,23 @@ func (s *Server) manageMachine(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		if err = s.ops.RemoveMachine(name, forget); err == nil && forget {
-			v.Notice = "Took " + name + " out of the Pool; its Mirrors and helper stay on it."
+			text = "Took " + name + " out of the Pool; its Mirrors and helper stay on it."
 		} else if err == nil {
-			v.Notice = "Removed " + name + " with its Mirrors and helper."
+			text = "Removed " + name + " with its Mirrors and helper."
 		}
 	default:
 		http.Error(w, fmt.Sprintf("the Machines page has no action %q", action), http.StatusBadRequest)
 		return
 	}
+	var n *notice
 	status := http.StatusOK
-	if err != nil {
-		v.Problem = err.Error()
-		status = http.StatusUnprocessableEntity
+	switch {
+	case err != nil:
+		n, status = &notice{Text: strings.TrimSpace(text + " " + err.Error()), Problem: true}, http.StatusUnprocessableEntity
+	case text != "":
+		n = said(text)
 	}
-	body, err := s.page(machinesPath).renderWith(s.ops, s.pages, "layout.html", nil, v)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	_, _ = w.Write(body)
+	s.show(w, s.page(machinesPath), nil, v, n, status)
 }
 
 func (s *Server) checkMachine(v *addView, name string) error {
@@ -147,20 +143,20 @@ func (s *Server) checkMachine(v *addView, name string) error {
 	return nil
 }
 
-func (s *Server) addMachine(v *addView, name string) error {
+func (s *Server) addMachine(name string) (string, error) {
 	report, ok := s.checks.take(name)
 	if !ok {
-		return fmt.Errorf("ibx has no check of %s waiting for approval; check it again", name)
+		return "", fmt.Errorf("ibx has no check of %s waiting for approval; check it again", name)
 	}
 	result, err := s.ops.AddMachine(report)
+	var text string
 	if result.Command != "" {
-		v.Notice = fmt.Sprintf("Test command `%s` on %s printed: %s. ", result.Command, name, result.Output)
+		text = fmt.Sprintf("Test command `%s` on %s printed: %s.", result.Command, name, result.Output)
 	}
 	if err != nil {
-		return err
+		return text, err
 	}
-	v.Notice += "Added " + name + " to the Pool."
-	return nil
+	return strings.TrimSpace(text + " Added " + name + " to the Pool."), nil
 }
 
 func changedSettings(form map[string][]string) []helper.SettingChange {

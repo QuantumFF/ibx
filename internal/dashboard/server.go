@@ -99,7 +99,7 @@ func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 	for _, p := range s.pages {
 		mux.HandleFunc("GET "+exactly(p.Path), func(w http.ResponseWriter, r *http.Request) {
-			s.servePage(w, p, r.URL.Query())
+			s.servePage(w, r, p)
 		})
 	}
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static())))
@@ -129,14 +129,7 @@ func (s *Server) routes() http.Handler {
 		answer(w, output, err)
 	})
 	s.projectRoutes(mux)
-	mux.HandleFunc("POST /run/stop", func(w http.ResponseWriter, r *http.Request) {
-		id := r.PostFormValue("id")
-		if err := s.ops.Stop(id); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
-			return
-		}
-		http.Redirect(w, r, "/run?"+url.Values{"id": {id}}.Encode(), http.StatusSeeOther)
-	})
+	mux.HandleFunc("POST /run/stop", s.stopRun)
 	return mux
 }
 
@@ -147,18 +140,28 @@ func exactly(path string) string {
 	return path
 }
 
-func (s *Server) servePage(w http.ResponseWriter, p *page, query url.Values) {
-	body, err := p.render(s.ops, s.pages, "layout.html", query)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+const noticeParameter = "notice"
+
+func (s *Server) servePage(w http.ResponseWriter, r *http.Request, p *page) {
+	query := r.URL.Query()
+	var n *notice
+	if text := query.Get(noticeParameter); text != "" {
+		n = said(text)
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write(body)
+	s.show(w, p, query, nil, n, http.StatusOK)
 }
 
-func (s *Server) writePage(w http.ResponseWriter, v view, status int) {
-	body, err := v.Page.execute(v, "layout.html")
+func (s *Server) show(w http.ResponseWriter, p *page, query url.Values, still any, n *notice, status int) {
+	v := view{Page: p, Pages: s.pages, Query: query, Still: still, Notice: n}
+	var err error
+	v.Data, err = p.load(s.ops, query)
+	if err == nil && still == nil && p.still != nil {
+		v.Still, err = p.still(s.ops, query)
+	}
+	var body []byte
+	if err == nil {
+		body, err = p.execute("layout.html", v)
+	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -166,6 +169,14 @@ func (s *Server) writePage(w http.ResponseWriter, v view, status int) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_, _ = w.Write(body)
+}
+
+func (s *Server) done(w http.ResponseWriter, r *http.Request, path string, query url.Values, text string) {
+	if query == nil {
+		query = url.Values{}
+	}
+	query.Set(noticeParameter, text)
+	http.Redirect(w, r, path+"?"+query.Encode(), http.StatusSeeOther)
 }
 
 func (s *Server) page(path string) *page {
@@ -192,7 +203,7 @@ func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
 	defer tick.Stop()
 	var last []byte
 	for {
-		live, err := p.render(s.ops, s.pages, "live", query)
+		live, err := p.live(s.ops, query)
 		if err != nil {
 			live = []byte(fmt.Sprintf("<p role=\"alert\">ibx couldn't read the Pool: %s</p>", template.HTMLEscapeString(err.Error())))
 		}

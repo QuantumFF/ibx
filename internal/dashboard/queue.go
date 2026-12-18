@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"github.com/QuantumFF/ibx/internal/run"
@@ -24,7 +25,7 @@ type queuedRun struct {
 	Last bool
 }
 
-func loadQueue(ops Operations) (any, error) {
+func loadQueue(ops Operations, _ url.Values) (any, error) {
 	queued, err := ops.Queue()
 	v := queueView{}
 	if err != nil {
@@ -47,11 +48,11 @@ func loadQueue(ops Operations) (any, error) {
 func (s *Server) moveInQueue(w http.ResponseWriter, r *http.Request) {
 	position, err := strconv.Atoi(r.PostFormValue("position"))
 	if err != nil {
-		http.Error(w, "The position must be a number; the first place in the Queue is 1.", http.StatusBadRequest)
+		s.show(w, s.page("/queue"), nil, nil, &notice{Text: "The position must be a number; the first place in the Queue is 1.", Problem: true}, http.StatusBadRequest)
 		return
 	}
 	if err := s.ops.MoveInQueue(r.PostFormValue("run"), position); err != nil {
-		http.Error(w, err.Error(), http.StatusConflict)
+		s.show(w, s.page("/queue"), nil, nil, problem(err), http.StatusConflict)
 		return
 	}
 	http.Redirect(w, r, "/queue", http.StatusSeeOther)

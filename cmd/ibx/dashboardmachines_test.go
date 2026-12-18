@@ -116,6 +116,23 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 		t.Errorf("pausing said %q, and ibx machine settings printed\n%s", paused, settings())
 	}
 
+	typed := chromedp.ID("setting-" + m.Name + "-not_while_running")
+	if err := chromedp.Do(ctx, chromedp.SetValue(typed, ""), chromedp.SendKeys(typed, "blender")); err != nil {
+		t.Fatal(err)
+	}
+	if exit, _, stderr := run(t, s.sender.Command(s.ibx, "machine", "resume", m.Name)); exit != 0 {
+		t.Fatalf("ibx machine resume exited %d\nstderr %q", exit, stderr)
+	}
+	if err := chromedp.Do(ctx, chromedp.WaitVisible(chromedp.ID("pause-"+m.Name))); err != nil {
+		t.Fatalf("waiting for the page to show the Machine resumed: %v", err)
+	}
+	if kept, err := chromedp.Run(ctx, chromedp.Value(typed)); err != nil || kept != "blender" {
+		t.Errorf("after a live update the field holds %q, want what the person typed: %v", kept, err)
+	}
+	if paused := clickAndWait(t, ctx, "pause-"+m.Name, "#notice"); !strings.Contains(paused, "Paused") {
+		t.Errorf("pausing again said %q", paused)
+	}
+
 	m.Cut(t)
 	offline := chromedp.CSS(card + " [data-unchangeable]")
 	if err := chromedp.Do(ctx, chromedp.WaitVisible(offline)); err != nil {

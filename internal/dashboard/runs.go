@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"net/http"
 	"net/url"
 	"path/filepath"
 	"slices"
@@ -57,7 +58,7 @@ type runsChoices struct {
 	Checkouts []string
 }
 
-func runsControls(ops Operations) (any, error) {
+func runsControls(ops Operations, _ url.Values) (any, error) {
 	entries, err := ops.Log(runlog.Filter{})
 	if err != nil {
 		return nil, err
@@ -107,4 +108,14 @@ func loadRun(ops Operations, q url.Values) (any, error) {
 		}
 	}
 	return v, nil
+}
+
+func (s *Server) stopRun(w http.ResponseWriter, r *http.Request) {
+	id := r.PostFormValue("id")
+	query := url.Values{"id": {id}}
+	if err := s.ops.Stop(id); err != nil {
+		s.show(w, s.page("/run"), query, nil, problem(err), http.StatusBadGateway)
+		return
+	}
+	s.done(w, r, "/run", query, "Stopped the Run "+id+".")
 }

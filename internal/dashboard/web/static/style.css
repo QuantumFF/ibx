@@ -172,18 +172,12 @@ h3 {
 .search input,
 .search select {
   width: 100%;
-  font: inherit;
 }
 
 .hint {
   display: block;
   font-size: 0.9em;
   color: var(--muted);
-}
-
-button {
-  font: inherit;
-  padding: 0.25rem 0.75rem;
 }
 
 .output {
@@ -237,19 +231,29 @@ fieldset {
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
 }
 
-.notice,
-.problem {
+button {
+  padding: 0.25rem 0.75rem;
+}
+
+.notice {
   padding: 0.5rem 1rem;
   border-left: 4px solid var(--accent);
   background: var(--card);
 }
 
-.problem {
+.notice.problem {
   border-left-color: #b91c1c;
+}
+
+.notice:empty {
+  padding: 0;
+  border: 0;
+  margin: 0;
 }
 
 .suggestions {
@@ -291,8 +295,6 @@ select {
 
 .move button {
   min-height: 2.75rem;
-  padding: 0.25rem 0.75rem;
-  font: inherit;
   color: var(--text);
   background: var(--card);
   border: 1px solid var(--line);
@@ -323,7 +325,6 @@ select {
 .edit textarea,
 .edit input:not([type="hidden"]) {
   width: 100%;
-  font: inherit;
   color: var(--text);
   background: var(--card);
   border: 1px solid var(--muted);

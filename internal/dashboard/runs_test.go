@@ -144,7 +144,7 @@ func TestARunsPageShowsItsOutputAndStopsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/run?id=a1" {
+	if to, err := url.Parse(resp.Header.Get("Location")); err != nil || resp.StatusCode != http.StatusSeeOther || to.Path != "/run" || to.Query().Get("id") != "a1" || to.Query().Get("notice") == "" {
 		t.Errorf("stopping answered %d to %q, want a redirect to the Run's page", resp.StatusCode, resp.Header.Get("Location"))
 	}
 	h.mu.Lock()

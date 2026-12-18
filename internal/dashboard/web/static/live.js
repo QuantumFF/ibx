@@ -1,7 +1,7 @@
 "use strict";
 
 const live = document.getElementById("live");
-const announce = document.getElementById("announce");
+const notice = document.getElementById("notice");
 const edited = new Map();
 
 function replaceLive(html) {
@@ -19,18 +19,26 @@ function replaceLive(html) {
   }
 }
 
-if (live && window.EventSource) {
+function say(text, problem) {
+  notice.textContent = text;
+  notice.classList.toggle("problem", problem);
+}
+
+if (live) {
   live.addEventListener("input", (event) => {
     if (event.target.id && "value" in event.target) {
       edited.set(event.target.id, event.target.value);
     }
   });
   live.addEventListener("submit", () => edited.clear());
+}
+
+if (live && window.EventSource) {
   const events = new EventSource("/events?page=" + encodeURIComponent(live.dataset.page) + "&query=" + encodeURIComponent(location.search.slice(1)));
   events.addEventListener("live", (event) => replaceLive(event.data));
 }
 
-if (live && announce) {
+if (live && notice) {
   live.addEventListener("submit", async (event) => {
     const form = event.target;
     if (!form.matches("form[data-in-place]")) {
@@ -42,18 +50,21 @@ if (live && announce) {
     try {
       response = await fetch(form.action, { method: "POST", body: new URLSearchParams(new FormData(form, button)) });
     } catch (error) {
-      announce.textContent = "The dashboard didn't answer: " + error.message;
+      say("The dashboard didn't answer: " + error.message, true);
       return;
     }
-    const text = await response.text();
-    if (!response.ok) {
-      announce.textContent = text.trim();
-      return;
-    }
-    const fresh = new DOMParser().parseFromString(text, "text/html").getElementById("live");
+    const answer = new DOMParser().parseFromString(await response.text(), "text/html");
+    const fresh = answer.getElementById("live");
     if (fresh) {
       replaceLive(fresh.innerHTML);
     }
-    announce.textContent = (button && button.dataset.done) || "";
+    const told = answer.getElementById("notice");
+    if (told && told.textContent.trim()) {
+      say(told.textContent.trim(), !response.ok);
+    } else if (!response.ok) {
+      say(answer.body.textContent.trim(), true);
+    } else {
+      say((button && button.dataset.done) || "", false);
+    }
   });
 }

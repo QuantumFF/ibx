@@ -35,7 +35,7 @@
 {{end}}</section>
 {{end}}{{end}}{{end}}
 
-{{define "still"}}{{with .Data}}{{$data := .}}
+{{define "still"}}{{with .Still}}{{$data := .}}
 {{range $p, $project := .Projects}}<section class="project" aria-labelledby="edit-{{$p}}">
 <h2 id="edit-{{$p}}">Change Project {{.ID}}</h2>
 {{range $c, $checkout := .Checkouts}}<form method="post" action="/projects/settings" class="edit">

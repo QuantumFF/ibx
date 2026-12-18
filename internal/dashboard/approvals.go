@@ -3,11 +3,11 @@ package dashboard
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
 
-	"github.com/QuantumFF/ibx/internal/approval"
 	"github.com/QuantumFF/ibx/internal/sudo"
 )
 
@@ -17,13 +17,11 @@ type desk struct {
 	Operations
 	give      bool
 	mu        sync.Mutex
-	notice    *notice
 	passwords []sudo.PasswordStep
 }
 
 type approvalsView struct {
 	Give      bool
-	Notice    *notice
 	Passwords []sudo.PasswordStep
 	Requests  []shownApproval
 }
@@ -41,7 +39,7 @@ type button struct {
 	Label  string
 }
 
-func loadApprovals(ops Operations) (any, error) {
+func loadApprovals(ops Operations, _ url.Values) (any, error) {
 	requests, err := ops.Approvals()
 	if err != nil {
 		return nil, err
@@ -49,7 +47,7 @@ func loadApprovals(ops Operations) (any, error) {
 	v := approvalsView{}
 	if d, ok := ops.(*desk); ok {
 		d.mu.Lock()
-		v.Give, v.Notice, v.Passwords = d.give, d.notice, slices.Clone(d.passwords)
+		v.Give, v.Passwords = d.give, slices.Clone(d.passwords)
 		d.mu.Unlock()
 	}
 	for _, r := range requests {
@@ -64,12 +62,6 @@ func loadApprovals(ops Operations) (any, error) {
 		v.Requests = append(v.Requests, shown)
 	}
 	return v, nil
-}
-
-func (d *desk) say(text string, alert bool) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.notice = &notice{Text: text, Problem: alert}
 }
 
 func (d *desk) ask(step sudo.PasswordStep) {
@@ -91,69 +83,72 @@ func (d *desk) answered(machine string) {
 	d.passwords = slices.DeleteFunc(d.passwords, func(p sudo.PasswordStep) bool { return p.Machine == machine })
 }
 
-func (d *desk) approve(w http.ResponseWriter, r *http.Request) {
-	if !d.give {
+const approvalsPath = "/approvals"
+
+func (s *Server) approve(w http.ResponseWriter, r *http.Request) {
+	if !s.desk.give {
 		http.Error(w, errListsOnly.Error(), http.StatusForbidden)
 		return
 	}
-	granted, err := d.Approve(r.PathValue("id"), r.PostFormValue("answer"))
-	switch {
-	case err != nil:
-		d.say("Not approved: "+err.Error(), true)
-	case granted.Machine == "":
-		d.say("Approved: "+granted.Summary+".", false)
-	default:
-		d.followUp(granted)
+	granted, err := s.desk.Approve(r.PathValue("id"), r.PostFormValue("answer"))
+	if err != nil {
+		s.show(w, s.page(approvalsPath), nil, nil, &notice{Text: "Not approved: " + err.Error(), Problem: true}, http.StatusUnprocessableEntity)
+		return
 	}
-	http.Redirect(w, r, "/approvals", http.StatusSeeOther)
+	text := "Approved: " + granted.Summary + "."
+	if granted.Machine != "" {
+		next, err := s.desk.followUp(granted.Machine)
+		if err != nil {
+			s.show(w, s.page(approvalsPath), nil, nil, &notice{Text: text + " " + err.Error(), Problem: true}, http.StatusBadGateway)
+			return
+		}
+		text += next
+	}
+	s.done(w, r, approvalsPath, nil, text)
 }
 
-func (d *desk) followUp(granted approval.Request) {
-	next, err := d.AfterApproval(granted.Machine)
-	text := "Approved: " + granted.Summary + "."
+func (d *desk) followUp(machine string) (string, error) {
+	next, err := d.AfterApproval(machine)
 	switch {
 	case err != nil:
-		d.say(text+" "+err.Error(), true)
-		return
+		return "", err
 	case next.Ask != nil:
 		d.ask(*next.Ask)
-		text += " Type the sudo password below."
+		return " Type the sudo password below.", nil
 	case next.Said != "":
-		text += " " + next.Said
+		return " " + next.Said, nil
 	}
-	d.say(text, false)
+	return "", nil
 }
 
-func (d *desk) password(w http.ResponseWriter, r *http.Request) {
-	if !d.give {
+func (s *Server) password(w http.ResponseWriter, r *http.Request) {
+	if !s.desk.give {
 		http.Error(w, errListsOnly.Error(), http.StatusForbidden)
 		return
 	}
 	machine := r.PathValue("machine")
-	if !d.asking(machine) {
+	if !s.desk.asking(machine) {
 		http.Error(w, "Nothing asks for the sudo password of "+machine+" here.", http.StatusNotFound)
 		return
 	}
 	if r.PostFormValue("action") == "skip" {
-		d.answered(machine)
-		d.say("ibx didn't take the sudo password for "+machine+". A Run that needs it asks in an interactive terminal, and `ibx sudo password "+machine+"` saves it.", false)
-		http.Redirect(w, r, "/approvals", http.StatusSeeOther)
+		s.desk.answered(machine)
+		s.done(w, r, approvalsPath, nil, "ibx didn't take the sudo password for "+machine+". A Run that needs it asks in an interactive terminal, and `ibx sudo password "+machine+"` saves it.")
 		return
 	}
-	said, worked, err := d.KeepSudoPassword(machine, r.PostFormValue("password"), r.PostFormValue("save") == "yes")
+	said, worked, err := s.desk.KeepSudoPassword(machine, r.PostFormValue("password"), r.PostFormValue("save") == "yes")
 	switch {
 	case err != nil:
-		d.say(err.Error(), true)
+		s.show(w, s.page(approvalsPath), nil, nil, problem(err), http.StatusBadGateway)
 	case !worked:
-		d.say(said, true)
+		s.show(w, s.page(approvalsPath), nil, nil, &notice{Text: said, Problem: true}, http.StatusUnprocessableEntity)
 	default:
-		d.answered(machine)
-		d.say(said, false)
+		s.desk.answered(machine)
+		s.done(w, r, approvalsPath, nil, said)
 	}
-	http.Redirect(w, r, "/approvals", http.StatusSeeOther)
 }
 
 func (s *Server) approvalRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("POST /approvals/password/{machine}", s.desk.password)
-	mux.HandleFunc("POST /approvals/{id}", s.desk.approve)
+	mux.HandleFunc("POST "+approvalsPath+"/password/{machine}", s.password)
+	mux.HandleFunc("POST "+approvalsPath+"/{id}", s.approve)
 }

@@ -20,9 +20,9 @@ The page lists each Machine of the Pool with whether the Project is allowed ther
 
 ## Forms outside the live block
 
-The live block ([ADR 0046](0046-the-dashboard-answers-only-its-opening-link-and-stops-when-the-page-closes.md)) is replaced whenever its rendering changes, which would throw away what a person is typing. The layout therefore has a second block, `still`, after the live one, which only a page load renders. The Projects page keeps the editors and the secret form there, and the lists with their buttons in the live block, where a button keeps the focus through an update by its `id`.
+The live block ([ADR 0046](0046-the-dashboard-answers-only-its-opening-link-and-stops-when-the-page-closes.md)) is replaced whenever its rendering changes. The Projects page keeps the editors and the secret form in the layout's `still` block above it, which only a page load draws, so a text area keeps its scroll and selection as well as its text, and the lists with their buttons in the live block, where a button keeps the focus through an update by its `id`.
 
-Each form posts to the server, which answers with a redirect to the page and the outcome in the `notice` parameter, shown in a status line above the live block, so a reload doesn't send the form again. A refused change answers with the page itself and the reason as an alert.
+Each form posts to the server, which answers with a redirect to the page and the outcome in the `notice` parameter, shown in the status line, so a reload doesn't send the form again. A refused change answers with the page itself, the reason in the status line as an alert and the person's text still in the editor.
 
 ## Considered options
 

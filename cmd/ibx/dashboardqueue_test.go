@@ -110,7 +110,7 @@ func TestTheDashboardReordersTheQueueByKeyboardAndPointer(t *testing.T) {
 	if focused := focusedID(t, ctx); focused != up {
 		t.Errorf("after moving by keyboard and a live update, the focus is on %q, want %q", focused, up)
 	}
-	if said, err := chromedp.Run(ctx, chromedp.Text(chromedp.ID("announce"))); err != nil || said != "Moved echo third up to number 1" {
+	if said, err := chromedp.Run(ctx, chromedp.Text(chromedp.ID("notice"))); err != nil || said != "Moved echo third up to number 1" {
 		t.Errorf("the page announced %q after the move, want it to say where the Run went: %v", said, err)
 	}
 
