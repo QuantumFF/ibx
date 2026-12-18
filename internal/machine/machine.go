@@ -205,7 +205,7 @@ func deleteScript(d dirs.Dirs) string {
 	mirrorsDir := remote.Quote(d.Mirrors)
 	state := d.Machine
 	targets := []string{mirrorsDir, remote.Quote(d.Helpers)}
-	for _, name := range []string{"mirror-records", "runs", "settings.toml", readings.OverrideFile} {
+	for _, name := range []string{"mirror-records", "runs", "settings.toml", helper.SettingsLockFile, helper.StartLockFile, readings.OverrideFile} {
 		targets = append(targets, remote.Quote(path.Join(state, name)))
 	}
 	return "chmod -R u+w " + mirrorsDir + " 2>/dev/null; rm -rf -- " + strings.Join(targets, " ") +
@@ -226,6 +226,27 @@ func Forget(d dirs.Dirs, name string) error {
 		rejoin.ForgetMachine(d.State, name),
 		permission.Open(d.State).WithdrawMachine(name),
 	)
+}
+
+func Settings(d dirs.Dirs, name string, changes ...helper.SettingChange) (helper.Settings, error) {
+	if err := mustBeInPool(d, name); err != nil {
+		return helper.Settings{}, err
+	}
+	m := remote.Machine{Name: name, Sockets: d.Sockets}
+	settings, err := machineSettings(m, d, changes)
+	var unreachable *remote.UnreachableError
+	if errors.As(err, &unreachable) {
+		return settings, fmt.Errorf("the Machine %s is offline, and its settings live on it, so ibx can't read or change them until it is back: %w", name, err)
+	}
+	return settings, err
+}
+
+func machineSettings(m remote.Machine, d dirs.Dirs, changes []helper.SettingChange) (helper.Settings, error) {
+	path, err := helper.Install(m, d.Helpers)
+	if err != nil {
+		return helper.Settings{}, err
+	}
+	return helper.Helper{Machine: m, Path: path, State: d.Machine}.Settings(changes...)
 }
 
 func mustBeInPool(d dirs.Dirs, name string) error {

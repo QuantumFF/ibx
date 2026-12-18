@@ -103,6 +103,15 @@ func (h Helper) Runs() ([]RunInfo, error) {
 	return runs, json.Unmarshal(s.result, &runs)
 }
 
+func (h Helper) Settings(changes ...SettingChange) (Settings, error) {
+	s, err := h.session(Request{Op: OpSettings, State: h.State, Settings: changes}, false, io.Discard, io.Discard)
+	if err != nil {
+		return Settings{}, err
+	}
+	var settings Settings
+	return settings, json.Unmarshal(s.result, &settings)
+}
+
 func (h Helper) session(req Request, watched bool, stdout, stderr io.Writer) (session, error) {
 	s := session{offset: req.Offset}
 	cmd := h.Machine.Command("exec " + remote.Quote(h.Path) + " helper")

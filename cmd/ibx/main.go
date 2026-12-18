@@ -14,7 +14,7 @@ import (
 
 var version = dirs.DevelopmentVersion
 
-const usage = "usage: ibx run COMMAND | ibx serve PORT COMMAND | ibx runs | ibx stop RUN | ibx machine add NAME | ibx machine remove [--forget] NAME | ibx machine list | ibx log | ibx dirs | ibx settings | ibx project on|off|status|save | ibx approvals | ibx approve NAME | ibx permission allow|withdraw MACHINE | ibx permission list | ibx route | ibx routing on|off|status|replay | ibx hook AGENT | ibx hook install AGENT | ibx hook remove AGENT | ibx version"
+const usage = "usage: ibx run COMMAND | ibx serve PORT COMMAND | ibx runs | ibx stop RUN | ibx machine add NAME | ibx machine remove [--forget] NAME | ibx machine list | ibx machine settings|pause|resume NAME | ibx machine set NAME SETTING VALUE | ibx log | ibx dirs | ibx settings | ibx project on|off|status|save | ibx approvals | ibx approve NAME | ibx permission allow|withdraw MACHINE | ibx permission list | ibx route | ibx routing on|off|status|replay | ibx hook AGENT | ibx hook install AGENT | ibx hook remove AGENT | ibx version"
 
 func main() {
 	args := os.Args[1:]

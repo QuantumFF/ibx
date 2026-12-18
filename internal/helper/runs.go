@@ -2,41 +2,16 @@ package helper
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"syscall"
 	"time"
-
-	"github.com/BurntSushi/toml"
-)
-
-const (
-	defaultUnattendedLimit = 5 * time.Minute
-	settingsFile           = "settings.toml"
 )
 
 var runID = regexp.MustCompile(`^[0-9a-f]{1,64}$`)
-
-type machineSettings struct {
-	UnattendedLimit time.Duration `toml:"unattended_limit"`
-}
-
-func loadMachineSettings(state string) (machineSettings, error) {
-	s := machineSettings{UnattendedLimit: defaultUnattendedLimit}
-	path := filepath.Join(state, settingsFile)
-	if _, err := toml.DecodeFile(path, &s); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return s, fmt.Errorf("the Machine's settings in %s: %w", path, err)
-	}
-	if s.UnattendedLimit <= 0 {
-		return s, fmt.Errorf("the Machine's settings in %s: unattended_limit must be more than 0", path)
-	}
-	return s, nil
-}
 
 type runDir string
 
