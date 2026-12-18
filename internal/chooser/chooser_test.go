@@ -196,6 +196,89 @@ func TestChoose(t *testing.T) {
 			reason: []string{"no Machines"},
 		},
 		{
+			name: "a Machine in use is never chosen under only_when_idle",
+			machines: []chooser.Machine{
+				with(idle("desk"), func(m *chooser.Machine) { m.OnlyWhenIdle = true; m.InUse = true }),
+				with(idle("busy"), func(m *chooser.Machine) { m.Load = 7 }),
+			},
+			want:   "busy",
+			reason: []string{"desk is in use, and only_when_idle keeps Runs away until it has been idle for 10 minutes"},
+		},
+		{
+			name: "an idle Machine is chosen under only_when_idle",
+			machines: []chooser.Machine{
+				with(idle("desk"), func(m *chooser.Machine) { m.OnlyWhenIdle = true }),
+				with(idle("busy"), func(m *chooser.Machine) { m.Load = 7 }),
+			},
+			want: "desk",
+		},
+		{
+			name: "a Machine on battery is never chosen under only_when_plugged_in",
+			machines: []chooser.Machine{
+				with(idle("laptop"), func(m *chooser.Machine) { m.OnlyWhenPluggedIn = true; m.OnBattery = true }),
+				with(idle("busy"), func(m *chooser.Machine) { m.Load = 7 }),
+			},
+			want:   "busy",
+			reason: []string{"laptop is on battery, and only_when_plugged_in keeps Runs away until it is plugged in"},
+		},
+		{
+			name: "a Machine on battery is chosen without only_when_plugged_in",
+			machines: []chooser.Machine{
+				with(idle("laptop"), func(m *chooser.Machine) { m.OnBattery = true }),
+				with(idle("busy"), func(m *chooser.Machine) { m.Load = 7 }),
+			},
+			want: "laptop",
+		},
+		{
+			name: "a Machine running a listed program is never chosen",
+			machines: []chooser.Machine{
+				with(idle("gaming"), func(m *chooser.Machine) { m.Running = []string{"steam", "cs2"} }),
+				with(idle("busy"), func(m *chooser.Machine) { m.Load = 7 }),
+			},
+			want:   "busy",
+			reason: []string{"gaming is running steam and cs2, and not_while_running keeps Runs away while they run"},
+		},
+		{
+			name: "a Machine that waits for the others to be full is passed over while another has room",
+			machines: []chooser.Machine{
+				with(idle("sender"), func(m *chooser.Machine) { m.OnlyWhenOthersAreFull = true }),
+				with(idle("busy"), func(m *chooser.Machine) { m.Load = 6 }),
+			},
+			want:   "busy",
+			reason: []string{"sender takes Runs only when the others are full (only_when_others_are_full)"},
+		},
+		{
+			name: "a Machine that waits for the others to be full takes the Run once they are",
+			machines: []chooser.Machine{
+				with(idle("sender"), func(m *chooser.Machine) { m.OnlyWhenOthersAreFull = true }),
+				with(idle("loaded"), func(m *chooser.Machine) { m.Load = 7.5 }),
+				with(idle("limited"), func(m *chooser.Machine) { m.RunLimit = 1; m.Runs = 1 }),
+			},
+			want: "sender",
+		},
+		{
+			name: "a full Machine that doesn't wait for the others wins a tie against one that does",
+			machines: []chooser.Machine{
+				with(idle("sender"), func(m *chooser.Machine) { m.OnlyWhenOthersAreFull = true; m.Load = 9 }),
+				with(idle("loaded"), func(m *chooser.Machine) { m.Load = 9 }),
+			},
+			want: "loaded",
+		},
+		{
+			name: "a full Machine that doesn't wait for the others wins a close call against one that does",
+			machines: []chooser.Machine{
+				with(idle("sender"), func(m *chooser.Machine) { m.OnlyWhenOthersAreFull = true; m.Load = 7.2 }),
+				with(idle("loaded"), func(m *chooser.Machine) { m.Load = 7.5 }),
+			},
+			want:   "loaded",
+			reason: []string{"loaded had about as much free room as sender", "sender takes Runs only when the others are full"},
+		},
+		{
+			name:     "a Machine that waits for the others to be full takes the Run when it is alone",
+			machines: []chooser.Machine{with(idle("sender"), func(m *chooser.Machine) { m.OnlyWhenOthersAreFull = true; m.Load = 2 })},
+			want:     "sender",
+		},
+		{
 			name:     "a fully loaded Machine still takes a Run when nothing stops it",
 			machines: []chooser.Machine{with(idle("loaded"), func(m *chooser.Machine) { m.Load = 20 })},
 			want:     "loaded",

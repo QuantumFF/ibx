@@ -221,7 +221,7 @@ func deleteScript(d dirs.Dirs) string {
 	mirrorsDir := remote.Quote(d.Mirrors)
 	state := d.Machine
 	targets := []string{mirrorsDir, remote.Quote(d.Helpers)}
-	for _, name := range []string{"mirror-records", "runs", "settings.toml", helper.SettingsLockFile, helper.StartLockFile, helper.ReservationsFolder, readings.OverrideFile} {
+	for _, name := range append([]string{"mirror-records", "runs", "settings.toml", helper.SettingsLockFile, helper.StartLockFile, helper.ReservationsFolder, readings.OverrideFile}, helper.AvailabilityFiles...) {
 		targets = append(targets, remote.Quote(path.Join(state, name)))
 	}
 	return "chmod -R u+w " + mirrorsDir + " 2>/dev/null; rm -rf -- " + strings.Join(targets, " ") +

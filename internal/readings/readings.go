@@ -47,6 +47,8 @@ type Power struct {
 }
 
 type Program struct {
-	PID  int    `json:"pid"`
-	Name string `json:"name"`
+	PID  int           `json:"pid"`
+	PPID int           `json:"ppid"`
+	Name string        `json:"name"`
+	CPU  time.Duration `json:"cpu"`
 }

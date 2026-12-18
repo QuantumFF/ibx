@@ -46,6 +46,7 @@ type Request struct {
 	Seen      int             `json:"seen,omitempty"`
 	Setup     *SetupMark      `json:"setup,omitempty"`
 	Setups    []string        `json:"setups,omitempty"`
+	Sender    bool            `json:"sender,omitempty"`
 }
 
 type Ending string

@@ -21,12 +21,30 @@ const (
 	SettingsLockFile       = "settings.lock"
 	StartLockFile          = "start.lock"
 	noLimit                = "none"
+	senderFile             = "sender"
 )
 
+type When string
+
+const (
+	Never      When = "never"
+	Always     When = "always"
+	WhileInUse When = "while in use"
+)
+
+func (w When) Applies(inUse bool) bool {
+	return w == Always || (w == WhileInUse && inUse)
+}
+
 type Settings struct {
-	Paused          bool          `toml:"paused" json:"paused"`
-	RunLimit        int           `toml:"run_limit" json:"run_limit"`
-	UnattendedLimit time.Duration `toml:"unattended_limit" json:"unattended_limit"`
+	Paused                bool          `toml:"paused" json:"paused"`
+	RunLimit              int           `toml:"run_limit" json:"run_limit"`
+	UnattendedLimit       time.Duration `toml:"unattended_limit" json:"unattended_limit"`
+	OnlyWhenIdle          bool          `toml:"only_when_idle" json:"only_when_idle"`
+	OnlyWhenPluggedIn     bool          `toml:"only_when_plugged_in" json:"only_when_plugged_in"`
+	NotWhileRunning       []string      `toml:"not_while_running" json:"not_while_running"`
+	OnlyWhenOthersAreFull When          `toml:"only_when_others_are_full" json:"only_when_others_are_full"`
+	LowPriority           When          `toml:"low_priority" json:"low_priority"`
 }
 
 type SettingChange struct {
@@ -39,10 +57,33 @@ type SettingValue struct {
 	Value string
 }
 
-var durationType = reflect.TypeFor[time.Duration]()
+var (
+	durationType = reflect.TypeFor[time.Duration]()
+	whenType     = reflect.TypeFor[When]()
+	listType     = reflect.TypeFor[[]string]()
+)
 
-func defaultSettings() Settings {
-	return Settings{UnattendedLimit: defaultUnattendedLimit}
+func defaultSettings(state string) Settings {
+	s := Settings{UnattendedLimit: defaultUnattendedLimit, OnlyWhenPluggedIn: true, OnlyWhenOthersAreFull: Never, LowPriority: Never}
+	if isSender(state) {
+		s.OnlyWhenOthersAreFull, s.LowPriority = WhileInUse, WhileInUse
+	}
+	return s
+}
+
+func isSender(state string) bool {
+	_, err := os.Stat(filepath.Join(state, senderFile))
+	return err == nil
+}
+
+func markSender(state string) error {
+	if isSender(state) {
+		return nil
+	}
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(state, senderFile), nil, 0o600)
 }
 
 func (s Settings) check() error {
@@ -52,7 +93,18 @@ func (s Settings) check() error {
 	case s.UnattendedLimit <= 0:
 		return errors.New("unattended_limit must be more than 0")
 	}
+	for name, w := range map[string]When{"only_when_others_are_full": s.OnlyWhenOthersAreFull, "low_priority": s.LowPriority} {
+		if !w.valid() {
+			return fmt.Errorf("%s takes %s, not %q", name, whenChoices, w)
+		}
+	}
 	return nil
+}
+
+const whenChoices = "always, never or while in use"
+
+func (w When) valid() bool {
+	return w == Never || w == Always || w == WhileInUse
 }
 
 func (s Settings) Values() []SettingValue {
@@ -95,6 +147,24 @@ func (s *Settings) set(change SettingChange) (any, error) {
 	}
 	value := strings.TrimSpace(change.Value)
 	switch {
+	case f.Type() == whenType:
+		w := When(strings.Join(strings.Fields(value), " "))
+		if !w.valid() {
+			return nil, fmt.Errorf("%s takes %s, not %q", change.Name, whenChoices, change.Value)
+		}
+		f.SetString(string(w))
+		return string(w), nil
+	case f.Type() == listType:
+		names := []string{}
+		if value != noLimit {
+			for name := range strings.SplitSeq(value, ",") {
+				if name = strings.TrimSpace(name); name != "" {
+					names = append(names, name)
+				}
+			}
+		}
+		f.Set(reflect.ValueOf(names))
+		return names, nil
 	case f.Type() == durationType:
 		d, err := time.ParseDuration(value)
 		if err != nil {
@@ -125,6 +195,10 @@ func (s *Settings) set(change SettingChange) (any, error) {
 
 func formatSetting(f reflect.Value) string {
 	switch {
+	case f.Type() == listType && f.Len() == 0:
+		return noLimit
+	case f.Type() == listType:
+		return strings.Join(f.Interface().([]string), ", ")
 	case f.Type() == durationType:
 		return time.Duration(f.Int()).String()
 	case f.Kind() == reflect.Int && f.Int() == 0:
@@ -134,7 +208,7 @@ func formatSetting(f reflect.Value) string {
 }
 
 func loadMachineSettings(state string) (Settings, error) {
-	s := defaultSettings()
+	s := defaultSettings(state)
 	path := filepath.Join(state, settingsFile)
 	if _, err := toml.DecodeFile(path, &s); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return s, fmt.Errorf("the Machine's settings in %s: %w", path, err)
