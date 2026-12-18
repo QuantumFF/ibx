@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"time"
 
 	"github.com/QuantumFF/ibx/internal/checkoutsync"
 	"github.com/QuantumFF/ibx/internal/dirs"
@@ -17,27 +18,60 @@ import (
 	"github.com/QuantumFF/ibx/internal/project"
 	"github.com/QuantumFF/ibx/internal/remote"
 	"github.com/QuantumFF/ibx/internal/report"
+	"github.com/QuantumFF/ibx/internal/runlog"
 )
 
 type Request struct {
 	Command string
 	Dir     string
+	Agent   string
 	Dirs    dirs.Dirs
 }
 
-func Execute(req Request, stdout, stderr io.Writer) (int, error) {
+func Execute(req Request, stdout, stderr io.Writer) (code int, err error) {
+	entry := runlog.Entry{
+		Kind:    runlog.KindRun,
+		Run:     newID(),
+		Start:   time.Now(),
+		Command: req.Command,
+		Dir:     req.Dir,
+		Sender:  sender(),
+		Agent:   req.Agent,
+	}
+	defer func() {
+		entry.End = time.Now()
+		logged := code
+		if err != nil {
+			logged = report.IBXFailure
+			entry.Error = err.Error()
+		}
+		entry.ExitCode = &logged
+		if logErr := runlog.Append(req.Dirs.State, entry); logErr != nil {
+			report.Say("the Run went unlogged: " + logErr.Error())
+		}
+	}()
+	return execute(req, &entry, stdout, stderr)
+}
+
+func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, error) {
 	checkout, err := project.Find(req.Dir)
 	if errors.Is(err, project.ErrNotACheckout) {
+		entry.Kind = runlog.KindLocal
+		entry.Reason = "not inside a git repository"
 		report.Say(req.Dir + " is not inside a git repository, so this command ran here")
 		return local(req, stdout, stderr)
 	}
 	if err != nil {
 		return 0, err
 	}
-	m, err := choose(req.Dirs)
+	entry.Checkout = checkout.Root
+	entry.Project = checkout.ProjectID
+	m, reason, err := choose(req.Dirs)
 	if err != nil {
 		return 0, err
 	}
+	entry.Machine = m.Name
+	entry.Reason = reason
 	helperPath, err := helper.Install(m, req.Dirs.Helpers)
 	if err != nil {
 		return 0, err
@@ -47,7 +81,7 @@ func Execute(req Request, stdout, stderr io.Writer) (int, error) {
 		return 0, err
 	}
 	result, err := helper.Start(m, helperPath, helper.Request{
-		Run:     newID(),
+		Run:     entry.Run,
 		Part:    0,
 		Dir:     path.Join(mirror, checkout.Subfolder),
 		Command: req.Command,
@@ -58,15 +92,26 @@ func Execute(req Request, stdout, stderr io.Writer) (int, error) {
 	return result.ExitCode, nil
 }
 
-func choose(d dirs.Dirs) (remote.Machine, error) {
+func choose(d dirs.Dirs) (remote.Machine, string, error) {
 	p, err := pool.Load(d.Config)
 	if err != nil {
-		return remote.Machine{}, err
+		return remote.Machine{}, "", err
 	}
-	if len(p.Machines) == 0 {
-		return remote.Machine{}, errors.New("the Pool has no Machines yet; add one with `ibx machine add NAME`")
+	switch len(p.Machines) {
+	case 0:
+		return remote.Machine{}, "", errors.New("the Pool has no Machines yet; add one with `ibx machine add NAME`")
+	case 1:
+		return remote.Machine{Name: p.Machines[0].Name}, "the only Machine in the Pool", nil
 	}
-	return remote.Machine{Name: p.Machines[0].Name}, nil
+	return remote.Machine{Name: p.Machines[0].Name}, "the first Machine in the Pool", nil
+}
+
+func sender() string {
+	name, err := os.Hostname()
+	if err != nil {
+		return "unknown"
+	}
+	return name
 }
 
 func local(req Request, stdout, stderr io.Writer) (int, error) {
