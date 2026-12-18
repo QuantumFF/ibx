@@ -7,7 +7,6 @@ import (
 	"github.com/QuantumFF/ibx/internal/checkoutsync"
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/helper"
-	"github.com/QuantumFF/ibx/internal/pool"
 	"github.com/QuantumFF/ibx/internal/report"
 	"github.com/QuantumFF/ibx/internal/routing"
 	"github.com/QuantumFF/ibx/internal/run"
@@ -15,7 +14,7 @@ import (
 
 var version = dirs.DevelopmentVersion
 
-const usage = "usage: ibx run COMMAND | ibx serve PORT COMMAND | ibx runs | ibx stop RUN | ibx machine add NAME | ibx machine list | ibx log | ibx dirs | ibx settings | ibx project on|off|status|save | ibx approvals | ibx approve NAME | ibx permission allow|withdraw MACHINE | ibx permission list | ibx route | ibx routing on|off|status|replay | ibx version"
+const usage = "usage: ibx run COMMAND | ibx serve PORT COMMAND | ibx runs | ibx stop RUN | ibx machine add NAME | ibx machine remove [--forget] NAME | ibx machine list | ibx log | ibx dirs | ibx settings | ibx project on|off|status|save | ibx approvals | ibx approve NAME | ibx permission allow|withdraw MACHINE | ibx permission list | ibx route | ibx routing on|off|status|replay | ibx version"
 
 func main() {
 	args := os.Args[1:]
@@ -62,10 +61,10 @@ func main() {
 		if err := run.Stop(resolveDirs(), args[1]); err != nil {
 			report.Fail(err.Error())
 		}
-	case len(args) == 3 && args[0] == "machine" && args[1] == "add":
-		addMachine(args[2])
-	case len(args) == 2 && args[0] == "machine" && args[1] == "list":
-		listMachines()
+	case len(args) >= 1 && args[0] == "machine":
+		if err := machineCommand(args[1:]); err != nil {
+			report.Fail(err.Error())
+		}
 	case len(args) >= 1 && args[0] == "log":
 		if err := showLog(args[1:]); err != nil {
 			report.Fail(err.Error())
@@ -109,26 +108,6 @@ func resolveDirs() dirs.Dirs {
 		report.Fail(err.Error())
 	}
 	return d
-}
-
-func addMachine(name string) {
-	added, err := pool.Add(resolveDirs().Config, name)
-	if err != nil {
-		report.Fail(err.Error())
-	}
-	if !added {
-		report.Say(name + " is already in the Pool")
-	}
-}
-
-func listMachines() {
-	p, err := pool.Load(resolveDirs().Config)
-	if err != nil {
-		report.Fail(err.Error())
-	}
-	for _, m := range p.Machines {
-		fmt.Println(m.Name)
-	}
 }
 
 func runCommand(args []string, port int) {

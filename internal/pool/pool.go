@@ -39,8 +39,8 @@ func Load(configDir string) (Pool, error) {
 }
 
 func Add(configDir, name string) (added bool, err error) {
-	if !sshName.MatchString(name) {
-		return false, fmt.Errorf("%q is not an SSH name; give the name you would pass to ssh, such as a Host from ~/.ssh/config", name)
+	if err := CheckName(name); err != nil {
+		return false, err
 	}
 	p, err := Load(configDir)
 	if err != nil {
@@ -74,4 +74,32 @@ func (p Pool) save(configDir string) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), filepath.Join(configDir, fileName))
+}
+
+func Remove(configDir, name string) (removed bool, err error) {
+	p, err := Load(configDir)
+	if err != nil {
+		return false, err
+	}
+	kept := slices.DeleteFunc(slices.Clone(p.Machines), func(m Machine) bool { return m.Name == name })
+	if len(kept) == len(p.Machines) {
+		return false, nil
+	}
+	p.Machines = kept
+	return true, p.save(configDir)
+}
+
+func Contains(configDir, name string) (bool, error) {
+	p, err := Load(configDir)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(p.Machines, func(m Machine) bool { return m.Name == name }), nil
+}
+
+func CheckName(name string) error {
+	if !sshName.MatchString(name) {
+		return fmt.Errorf("%q is not an SSH name; give the name you would pass to ssh, such as a Host from ~/.ssh/config", name)
+	}
+	return nil
 }
