@@ -13,7 +13,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/terminal"
 )
 
-func (r *remoteRun) here(m remote.Machine, h helper.Helper, held *reserved) (int, error) {
+func (r *remoteRun) here(pool []remote.Machine, m remote.Machine, h helper.Helper, held *reserved) (int, error) {
 	starting := false
 	defer func() {
 		if !starting {
@@ -48,10 +48,15 @@ func (r *remoteRun) here(m remote.Machine, h helper.Helper, held *reserved) (int
 		Command: r.req.Command,
 		InPlace: true,
 		Helpers: r.req.Dirs.Helpers,
+
+		Repeatable: r.repeatable,
 	}, r.stdout, r.stderr)
 	r.entry.Timing.Command = runlog.Since(step)
 	if err != nil {
 		return 0, err
+	}
+	if result.Ending == helper.Moved {
+		return r.moved(pool, m, h, target, result)
 	}
 	return r.finish(m, target, result)
 }

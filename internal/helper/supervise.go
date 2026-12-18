@@ -14,16 +14,18 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/QuantumFF/ibx/internal/availability"
 	"github.com/QuantumFF/ibx/internal/mirrorpath"
 	"github.com/QuantumFF/ibx/internal/mirrors"
 	"github.com/QuantumFF/ibx/internal/readings"
 )
 
 const (
-	stopGrace    = 5 * time.Second
-	supervisorFD = 3
-	passwordFD   = 4
-	killAttempts = 100
+	stopGrace     = 5 * time.Second
+	supervisorFD  = 3
+	passwordFD    = 4
+	killAttempts  = 100
+	giveBackEvery = 2 * time.Second
 )
 
 func supervise(d runDir) error {
@@ -142,6 +144,8 @@ type supervisedRun struct {
 	paths    mirrorpath.Map
 	limit    time.Duration
 	low      bool
+	lowered  bool
+	program  string
 	frames   frameWriter
 	pgid     int
 	copying  sync.WaitGroup
@@ -233,6 +237,8 @@ func reap(main int, exited chan<- syscall.WaitStatus) {
 func (r *supervisedRun) watch(signals <-chan os.Signal) {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
+	check := time.NewTicker(giveBackEvery)
+	defer check.Stop()
 	var kill <-chan time.Time
 	stop := func(ending Ending, signal syscall.Signal) {
 		if r.ending != Finished {
@@ -256,9 +262,34 @@ func (r *supervisedRun) watch(signals <-chan os.Signal) {
 			if time.Since(r.dir.lastBeat()) > r.limit {
 				stop(Unattended, syscall.SIGTERM)
 			}
+		case <-check.C:
+			if r.ending == Finished {
+				r.giveBack(stop)
+			}
 		case <-kill:
 			signalTree(r.pgid, syscall.SIGKILL)
 		}
+	}
+}
+
+func (r *supervisedRun) giveBack(stop func(Ending, syscall.Signal)) {
+	settings, err := loadMachineSettings(r.req.State)
+	if err != nil {
+		return
+	}
+	running, err := availability.Running(readings.ForMachine(r.req.State), supervisors(r.req.State), settings.NotWhileRunning)
+	if err != nil || len(running) == 0 {
+		return
+	}
+	if r.req.Repeatable {
+		r.program = running[0]
+		stop(Moved, syscall.SIGTERM)
+		return
+	}
+	lowerTree(r.pgid)
+	if !r.lowered {
+		r.lowered = true
+		_ = r.frames.write(frameStderr, []byte(fmt.Sprintf("ibx: %s started on the Machine, so the Run %s continues at low CPU and I/O priority\n", running[0], r.req.Run)))
 	}
 }
 
@@ -283,6 +314,9 @@ func (r *supervisedRun) finish() error {
 	}
 	if r.ending == Unattended {
 		result.UnattendedLimit = r.limit
+	}
+	if r.ending == Moved {
+		result.Program = r.program
 	}
 	if r.req.Setup != nil {
 		if err := endSetup(r.req, r.ending, result.ExitCode); err != nil {

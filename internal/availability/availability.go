@@ -64,12 +64,29 @@ func (m Meter) Read(supervisors []int, listed []string) (State, error) {
 		return s, err
 	}
 	s.InUse = !idle(history)
+	s.Running = running(programs, trees, listed)
+	return s, nil
+}
+
+func Running(source readings.Source, supervisors []int, listed []string) ([]string, error) {
+	if len(listed) == 0 {
+		return nil, nil
+	}
+	programs, err := source.Programs()
+	if err != nil {
+		return nil, err
+	}
+	return running(programs, under(programs, supervisors), listed), nil
+}
+
+func running(programs []readings.Program, ours map[int]int, listed []string) []string {
+	var found []string
 	for _, name := range listed {
-		if slices.ContainsFunc(programs, func(p readings.Program) bool { _, ours := trees[p.PID]; return !ours && named(p, name) }) {
-			s.Running = append(s.Running, name)
+		if slices.ContainsFunc(programs, func(p readings.Program) bool { _, mine := ours[p.PID]; return !mine && named(p, name) }) {
+			found = append(found, name)
 		}
 	}
-	return s, nil
+	return found
 }
 
 func named(p readings.Program, name string) bool {
