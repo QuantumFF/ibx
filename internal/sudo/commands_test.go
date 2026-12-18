@@ -104,3 +104,14 @@ func TestRewriteReplacesTheWholeSudoWordAcrossALineContinuation(t *testing.T) {
 		t.Errorf("Rewrite gave %q, want %q", got, want)
 	}
 }
+
+func TestRewriteReplacesASudoInsideTheAssignmentOfAnotherSudo(t *testing.T) {
+	t.Parallel()
+	got, err := sudo.Rewrite("X=$(sudo cat /etc/a) sudo tee /etc/b\n", "ibx_sudo_f", "ibx_sudo_last")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "X=$(ibx_sudo_f cat /etc/a) ibx_sudo_f tee /etc/b\n"; got != want {
+		t.Errorf("Rewrite gave %q, want %q", got, want)
+	}
+}

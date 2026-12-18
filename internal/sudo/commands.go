@@ -1,6 +1,7 @@
 package sudo
 
 import (
+	"cmp"
 	"path"
 	"slices"
 	"strings"
@@ -83,6 +84,9 @@ func Rewrite(script, function, last string) (string, error) {
 			bare = append(bare, s)
 		}
 	}
+	slices.SortFunc(bare, func(a, b statement) int {
+		return cmp.Compare(a.bare.Pos().Offset(), b.bare.Pos().Offset())
+	})
 	final := lastStatement(file, bare)
 	var b strings.Builder
 	var at uint
