@@ -8,7 +8,7 @@ The Sender writes the log, not the helper, because only the Sender sees a Run fr
 
 - `kind` is `run` for a command sent to a Machine and `local` for one that ran on the Sender. `reason` says why that Machine was chosen, or why the command stayed local.
 - `exit_code` is the code the caller saw. When ibx itself failed it is 125 ([ADR 0010](0010-ibx-failures-exit-with-125.md)), and `error` holds the message that followed `ibx: `. The entry is written in a deferred step of the Run, so every return path, failed or not, leaves one.
-- `agent` comes from `IBX_AGENT` in ibx's environment. Routing sets it when it rewrites a command, because the hook is the only part of ibx that knows which agent called. A command typed by a person has none.
+- `agent` comes from `ibx run --agent`, or else from `IBX_AGENT` in ibx's environment. Routing passes `--agent` when it rewrites a command, because the hook is the only part of ibx that knows which agent called ([ADR 0022](0022-routing-reads-the-command-as-shell.md)). A command typed by a person has none.
 - `start` and `end` are in UTC with nanoseconds; `ibx log` shows them in local time.
 - Fields with no value are left out, so a line holds only what applies to it.
 

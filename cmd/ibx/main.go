@@ -3,19 +3,19 @@ package main
 import (
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/QuantumFF/ibx/internal/checkoutsync"
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/pool"
 	"github.com/QuantumFF/ibx/internal/report"
+	"github.com/QuantumFF/ibx/internal/routing"
 	"github.com/QuantumFF/ibx/internal/run"
 )
 
 var version = dirs.DevelopmentVersion
 
-const usage = "usage: ibx run COMMAND | ibx runs | ibx stop RUN | ibx machine add NAME | ibx machine list | ibx log | ibx dirs | ibx settings | ibx project on|off|status|save | ibx version"
+const usage = "usage: ibx run COMMAND | ibx runs | ibx stop RUN | ibx machine add NAME | ibx machine list | ibx log | ibx dirs | ibx settings | ibx project on|off|status|save | ibx route | ibx routing on|off|status|replay | ibx version"
 
 func main() {
 	args := os.Args[1:]
@@ -43,7 +43,7 @@ func main() {
 			report.Fail(err.Error())
 		}
 	case len(args) >= 2 && args[0] == "run":
-		runCommand(strings.Join(args[1:], " "))
+		runCommand(args[1:])
 	case len(args) == 1 && args[0] == "runs":
 		if err := run.List(resolveDirs(), os.Stdout); err != nil {
 			report.Fail(err.Error())
@@ -62,6 +62,14 @@ func main() {
 		}
 	case len(args) == 1 && args[0] == "settings":
 		if err := printSettings(); err != nil {
+			report.Fail(err.Error())
+		}
+	case len(args) == 1 && args[0] == "route":
+		if err := routeCommand(); err != nil {
+			report.Fail(err.Error())
+		}
+	case len(args) >= 1 && args[0] == "routing":
+		if err := routingCommand(args[1:]); err != nil {
 			report.Fail(err.Error())
 		}
 	case len(args) == 2 && args[0] == "project":
@@ -101,12 +109,19 @@ func listMachines() {
 	}
 }
 
-func runCommand(command string) {
+func runCommand(args []string) {
+	command, agent, err := routing.ParseCall(args)
+	if err != nil {
+		report.Fail(err.Error())
+	}
+	if agent == "" {
+		agent = os.Getenv("IBX_AGENT")
+	}
 	dir, err := os.Getwd()
 	if err != nil {
 		report.Fail(err.Error())
 	}
-	code, err := run.Execute(run.Request{Command: command, Dir: dir, Agent: os.Getenv("IBX_AGENT"), Dirs: resolveDirs()}, os.Stdout, os.Stderr)
+	code, err := run.Execute(run.Request{Command: command, Dir: dir, Agent: agent, Dirs: resolveDirs()}, os.Stdout, os.Stderr)
 	if err != nil {
 		report.Fail(err.Error())
 	}
