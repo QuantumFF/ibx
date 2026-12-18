@@ -40,10 +40,10 @@ func TestTheDashboardReadsStopsAndSearchesRuns(t *testing.T) {
 	if err := chromedp.Do(ctx, chromedp.WaitVisible(chromedp.CSS(`[data-logged="`+id+`"]`))); err != nil {
 		t.Fatalf("waiting for the page to show the stopped Run from the log: %v", err)
 	}
-	state, err := chromedp.Run(ctx, chromedp.Text(chromedp.CSS("[data-state]")))
-	if err != nil || !strings.Contains(state, "finished with exit code 143 (stopped)") {
-		t.Errorf("the page says %q about the stopped Run: %v", state, err)
-	}
+	waitUntil(t, "the page to say the Run finished with exit code 143 (stopped)", 20*time.Second, func() bool {
+		state, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.querySelector("[data-state]")?.textContent ?? ""`))
+		return err == nil && strings.Contains(state, "finished with exit code 143 (stopped)")
+	})
 
 	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/runs")),
 		chromedp.SetValue(chromedp.CSS("#exit"), "failed"),
