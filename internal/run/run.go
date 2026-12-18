@@ -13,6 +13,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/checkoutsync"
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/helper"
+	"github.com/QuantumFF/ibx/internal/mirrors"
 	"github.com/QuantumFF/ibx/internal/pool"
 	"github.com/QuantumFF/ibx/internal/project"
 	"github.com/QuantumFF/ibx/internal/remote"
@@ -43,7 +44,11 @@ func Execute(req Request, stdout, stderr io.Writer) (int, error) {
 		return 0, err
 	}
 	mirror := checkoutsync.MirrorPath(req.Dirs.Mirrors, checkout)
-	if err := checkoutsync.Push(m, checkout, mirror); err != nil {
+	gone, err := mirrors.Remember(req.Dirs.State, m.Name, mirrors.Sent{Checkout: checkout.Root, Mirror: mirror})
+	if err != nil {
+		return 0, err
+	}
+	if err := checkoutsync.Push(m, checkout, mirror, helper.RsyncPath(helperPath, mirror)); err != nil {
 		return 0, err
 	}
 	result, err := helper.Start(m, helperPath, helper.Request{
@@ -51,9 +56,17 @@ func Execute(req Request, stdout, stderr io.Writer) (int, error) {
 		Part:    0,
 		Dir:     path.Join(mirror, checkout.Subfolder),
 		Command: req.Command,
+		Mirror:  mirror,
+		Gone:    gone,
 	}, stdout, stderr)
 	if err != nil {
 		return 0, err
+	}
+	if result.Tidying != "" {
+		report.Say("deleting old Mirrors on " + m.Name + ": " + result.Tidying)
+	}
+	if err := mirrors.Forget(req.Dirs.State, m.Name, result.Forgotten); err != nil {
+		report.Say(err.Error())
 	}
 	return result.ExitCode, nil
 }

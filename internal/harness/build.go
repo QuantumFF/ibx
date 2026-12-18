@@ -8,14 +8,26 @@ import (
 	"testing"
 )
 
+const testReadingsTag = "ibxtestreadings"
+
 func BuildIBX(t testing.TB, version string) string {
+	t.Helper()
+	return build(t, version)
+}
+
+func BuildTestIBX(t testing.TB) string {
+	t.Helper()
+	return build(t, "", "-tags", testReadingsTag)
+}
+
+func build(t testing.TB, version string, flags ...string) string {
 	t.Helper()
 	gomod, err := exec.Command("go", "env", "GOMOD").Output()
 	if err != nil {
 		t.Fatalf("go env GOMOD: %v", err)
 	}
 	bin := filepath.Join(t.TempDir(), "ibx")
-	args := []string{"build", "-o", bin}
+	args := append([]string{"build", "-o", bin}, flags...)
 	if version != "" {
 		args = append(args, "-ldflags", "-X main.version="+version)
 	}

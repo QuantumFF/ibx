@@ -9,16 +9,20 @@ import (
 )
 
 type Request struct {
-	Run     string `json:"run"`
-	Part    int    `json:"part"`
-	Dir     string `json:"dir"`
-	Command string `json:"command"`
+	Run     string   `json:"run"`
+	Part    int      `json:"part"`
+	Dir     string   `json:"dir"`
+	Command string   `json:"command"`
+	Mirror  string   `json:"mirror"`
+	Gone    []string `json:"gone,omitempty"`
 }
 
 type Result struct {
-	Run      string `json:"run"`
-	Part     int    `json:"part"`
-	ExitCode int    `json:"exit_code"`
+	Run       string   `json:"run"`
+	Part      int      `json:"part"`
+	ExitCode  int      `json:"exit_code"`
+	Forgotten []string `json:"forgotten,omitempty"`
+	Tidying   string   `json:"tidying,omitempty"`
 }
 
 type frameKind byte

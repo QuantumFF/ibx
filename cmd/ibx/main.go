@@ -25,9 +25,15 @@ func main() {
 		d := resolveDirs()
 		fmt.Printf("config %s\nstate %s\nmirrors %s\nhelpers %s\n", d.Config, d.State, d.Mirrors, d.Helpers)
 	case len(args) == 1 && args[0] == "helper":
-		if err := helper.Serve(os.Stdin, os.Stdout); err != nil {
+		if err := helper.Serve(os.Stdin, os.Stdout, resolveDirs().State); err != nil {
 			report.Fail(err.Error())
 		}
+	case len(args) >= 4 && args[0] == "helper" && args[1] == "hold":
+		code, err := helper.Hold(resolveDirs().State, args[2], args[3:])
+		if err != nil {
+			report.Fail(err.Error())
+		}
+		os.Exit(code)
 	case len(args) >= 2 && args[0] == "run":
 		runCommand(strings.Join(args[1:], " "))
 	case len(args) == 3 && args[0] == "machine" && args[1] == "add":

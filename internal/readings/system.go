@@ -1,0 +1,167 @@
+package readings
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+const userHZ = 100
+
+type System struct {
+	Proc string
+	Sys  string
+}
+
+func NewSystem() System {
+	return System{Proc: "/proc", Sys: "/sys"}
+}
+
+func (System) Now() time.Time {
+	return time.Now()
+}
+
+func (System) Disk(path string) (Disk, error) {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(path, &st); err != nil {
+		return Disk{}, fmt.Errorf("reading the free space at %s: %w", path, err)
+	}
+	size := uint64(st.Bsize)
+	return Disk{Total: st.Blocks * size, Free: st.Bavail * size}, nil
+}
+
+func (s System) Memory() (Memory, error) {
+	data, err := os.ReadFile(filepath.Join(s.Proc, "meminfo"))
+	if err != nil {
+		return Memory{}, err
+	}
+	var m Memory
+	scanner := bufio.NewScanner(bytes.NewReader(data))
+	for scanner.Scan() {
+		fields := strings.Fields(scanner.Text())
+		if len(fields) < 2 {
+			continue
+		}
+		kib, err := strconv.ParseUint(fields[1], 10, 64)
+		if err != nil {
+			continue
+		}
+		switch fields[0] {
+		case "MemTotal:":
+			m.Total = kib * 1024
+		case "MemAvailable:":
+			m.Available = kib * 1024
+		}
+	}
+	if m.Total == 0 {
+		return Memory{}, errors.New("meminfo has no MemTotal line")
+	}
+	return m, nil
+}
+
+func (s System) CPU() (CPU, error) {
+	data, err := os.ReadFile(filepath.Join(s.Proc, "stat"))
+	if err != nil {
+		return CPU{}, err
+	}
+	var c CPU
+	found := false
+	for line := range strings.Lines(string(data)) {
+		fields := strings.Fields(line)
+		switch {
+		case len(fields) > 0 && fields[0] == "cpu":
+			found = true
+			var total, idle uint64
+			for i, field := range fields[1:] {
+				ticks, err := strconv.ParseUint(field, 10, 64)
+				if err != nil {
+					return CPU{}, fmt.Errorf("reading CPU times: %w", err)
+				}
+				if i >= 8 {
+					break
+				}
+				total += ticks
+				if i == 3 || i == 4 {
+					idle += ticks
+				}
+			}
+			c.Total = ticksToDuration(total)
+			c.Busy = ticksToDuration(total - idle)
+		case len(fields) > 0 && strings.HasPrefix(fields[0], "cpu"):
+			c.Cores++
+		}
+	}
+	if !found {
+		return CPU{}, errors.New("stat has no cpu line")
+	}
+	return c, nil
+}
+
+func ticksToDuration(ticks uint64) time.Duration {
+	return time.Duration(ticks) * time.Second / userHZ
+}
+
+func (s System) Power() (Power, error) {
+	dir := filepath.Join(s.Sys, "class", "power_supply")
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Power{Plugged: true}, nil
+	}
+	if err != nil {
+		return Power{}, err
+	}
+	var p Power
+	mains, online := false, false
+	discharging := false
+	for _, e := range entries {
+		read := func(name string) string {
+			data, _ := os.ReadFile(filepath.Join(dir, e.Name(), name))
+			return strings.TrimSpace(string(data))
+		}
+		switch read("type") {
+		case "Mains":
+			mains = true
+			online = online || read("online") == "1"
+		case "Battery":
+			p.Battery = true
+			discharging = discharging || read("status") == "Discharging"
+		}
+	}
+	switch {
+	case !p.Battery:
+		p.Plugged = true
+	case mains:
+		p.Plugged = online
+	default:
+		p.Plugged = !discharging
+	}
+	return p, nil
+}
+
+func (s System) Programs() ([]Program, error) {
+	entries, err := os.ReadDir(s.Proc)
+	if err != nil {
+		return nil, err
+	}
+	var programs []Program
+	for _, e := range entries {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil {
+			continue
+		}
+		name, err := os.ReadFile(filepath.Join(s.Proc, e.Name(), "comm"))
+		if err != nil {
+			continue
+		}
+		programs = append(programs, Program{PID: pid, Name: strings.TrimSpace(string(name))})
+	}
+	return programs, nil
+}

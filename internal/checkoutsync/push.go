@@ -18,7 +18,7 @@ func MirrorPath(mirrors string, c project.Checkout) string {
 	return path.Join(mirrors, c.Root)
 }
 
-func Push(m remote.Machine, c project.Checkout, mirror string) error {
+func Push(m remote.Machine, c project.Checkout, mirror, rsyncPath string) error {
 	list := exec.Command("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
 	list.Dir = c.Root
 	files, err := list.Output()
@@ -28,6 +28,7 @@ func Push(m remote.Machine, c project.Checkout, mirror string) error {
 	rsync := exec.Command("rsync",
 		"--archive", "--from0", "--files-from=-", "--delete-missing-args", "--mkpath",
 		"--rsh", m.RsyncShell(),
+		"--rsync-path", rsyncPath,
 		c.Root+"/", m.RsyncPath(mirror+"/"))
 	rsync.Stdin = bytes.NewReader(files)
 	var stderr bytes.Buffer
