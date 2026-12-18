@@ -22,6 +22,13 @@ func printSettings() error {
 	if err != nil {
 		return err
 	}
+	trust, err := settings.CheckTrust(checkout, d.State)
+	if err != nil {
+		return err
+	}
+	if trust == settings.WaitingForApproval {
+		fmt.Printf("%s waits for approval; list what waits with: ibx approvals\n", settings.ProjectFile(checkout))
+	}
 	loaded, err := settings.Load(checkout, d.Config)
 	if err != nil {
 		return err

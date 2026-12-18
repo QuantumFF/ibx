@@ -1,0 +1,50 @@
+package main
+
+import (
+	"errors"
+	"os"
+
+	"github.com/QuantumFF/ibx/internal/approval"
+	"github.com/QuantumFF/ibx/internal/project"
+	"github.com/QuantumFF/ibx/internal/settings"
+	"github.com/QuantumFF/ibx/internal/terminal"
+)
+
+func waitingApprovals() ([]approval.Request, error) {
+	var sources []approval.Source
+	wd, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+	switch c, err := project.Find(wd); {
+	case err == nil:
+		sources = append(sources, settings.WaitingApprovals(c, resolveDirs().State))
+	case !errors.Is(err, project.ErrNotACheckout):
+		return nil, err
+	}
+	return approval.Waiting(sources...)
+}
+
+func listApprovals() error {
+	requests, err := waitingApprovals()
+	if err != nil {
+		return err
+	}
+	return approval.List(os.Stdout, requests)
+}
+
+func approve(id string) error {
+	requests, err := waitingApprovals()
+	if err != nil {
+		return err
+	}
+	r, err := approval.Find(requests, id)
+	if err != nil {
+		return err
+	}
+	if !terminal.Is(os.Stdin) {
+		return errors.New("ibx approve asks a person, so it runs only in an interactive terminal")
+	}
+	_, err = approval.Ask(r, os.Stdin, os.Stdout)
+	return err
+}

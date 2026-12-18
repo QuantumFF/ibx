@@ -15,8 +15,9 @@ import (
 )
 
 type record struct {
-	On    bool     `json:"on"`
-	Saved []string `json:"saved,omitempty"`
+	On       bool     `json:"on"`
+	Saved    []string `json:"saved,omitempty"`
+	Approved []string `json:"approved,omitempty"`
 }
 
 func recordFile(stateDir string, c project.Checkout) string {
@@ -108,19 +109,4 @@ func SaveProjectFile(c project.Checkout, stateDir string, content []byte) error 
 		return err
 	}
 	return writeAtomic(ProjectFile(c), content)
-}
-
-func SavedByIBX(c project.Checkout, stateDir string) (bool, error) {
-	content, err := os.ReadFile(ProjectFile(c))
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	r, err := readRecord(stateDir, c)
-	if err != nil {
-		return false, err
-	}
-	return slices.Contains(r.Saved, digest(content)), nil
 }

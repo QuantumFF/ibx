@@ -9,7 +9,7 @@ Each Project has one record on the Sender, `projects/<id>.json` under ibx's stat
 - whether the Project is turned on;
 - the SHA-256 of every `ibx.toml` content that ibx has written on this Sender.
 
-`ibx.toml` counts as saved by ibx when the SHA-256 of its current bytes is in that list. The list keeps every version, not only the last, because worktrees on different branches can hold different versions of the file and each is still one that ibx wrote. Approving settings that ibx didn't save can add to the same record. The record goes in the state folder, not the settings folder, because people don't edit it.
+`ibx.toml` counts as saved by ibx when the SHA-256 of its current bytes is in that list. The list keeps every version, not only the last, because worktrees on different branches can hold different versions of the file and each is still one that ibx wrote. Approving settings that ibx didn't save adds to the same record ([ADR 0024](0024-a-person-approves-project-settings-in-a-terminal.md)). The record goes in the state folder, not the settings folder, because people don't edit it.
 
 ## Saving through ibx
 

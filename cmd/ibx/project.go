@@ -45,20 +45,7 @@ func projectCommand(action string) error {
 			state = "on"
 		}
 		fmt.Printf("Project %s is %s\n", c.ProjectID, state)
-		file := settings.ProjectFile(c)
-		if _, err := os.Stat(file); errors.Is(err, fs.ErrNotExist) {
-			fmt.Printf("%s does not exist\n", file)
-			return nil
-		}
-		saved, err := settings.SavedByIBX(c, d.State)
-		if err != nil {
-			return err
-		}
-		not := "not "
-		if saved {
-			not = ""
-		}
-		fmt.Printf("%s was %ssaved by ibx on this Sender\n", file, not)
+		fmt.Println(trustLine(c, d.State))
 		return nil
 	case "save":
 		content, err := io.ReadAll(os.Stdin)
@@ -91,7 +78,7 @@ func turnOn(c project.Checkout, d dirs.Dirs) error {
 	case err != nil:
 		return err
 	default:
-		saved = fmt.Sprintf("Kept %s as it is.", file)
+		saved = fmt.Sprintf("Kept %s as it is.\n%s", file, trustLine(c, d.State))
 	}
 	if err := settings.SetOn(c, d.State, true); err != nil {
 		return err
@@ -119,6 +106,8 @@ Set up the Project:
      ibx project save < new-ibx.toml
    ibx checks the file and names any mistake. Settings that ibx didn't save,
    such as hand edits or ones from a pull, wait for your person's approval.
+   "ibx approvals" lists what waits; tell your person to run the
+   "ibx approve" command it shows in their own terminal.
 3. Run "ibx settings" to see the settings and where each one came from.
 4. Commit ibx.toml so that everyone working on the Project shares it.
    Personal changes go in {personal}, outside the repository.
@@ -134,3 +123,19 @@ exit code. Exit code 125 with a last line that starts with "ibx: " means ibx
 itself failed, not the command. Keep commands that change git state or use
 your person's logins on this computer.
 `
+
+func trustLine(c project.Checkout, stateDir string) string {
+	file := settings.ProjectFile(c)
+	t, err := settings.CheckTrust(c, stateDir)
+	switch {
+	case err != nil:
+		return fmt.Sprintf("%s: %v", file, err)
+	case t == settings.NoProjectFile:
+		return file + " does not exist"
+	case t == settings.SavedThroughIBX:
+		return file + " was saved by ibx on this Sender"
+	case t == settings.Approved:
+		return file + " was approved on this Sender"
+	}
+	return file + " was not saved by ibx on this Sender and waits for approval; list what waits with: ibx approvals"
+}

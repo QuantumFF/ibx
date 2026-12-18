@@ -8,19 +8,11 @@ import (
 	"os/signal"
 	"strings"
 	"sync"
-	"syscall"
-	"unsafe"
 
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/remote"
 )
-
-func isTerminal(f *os.File) bool {
-	var state syscall.Termios
-	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), syscall.TCGETS, uintptr(unsafe.Pointer(&state)))
-	return errno == 0
-}
 
 func stopOnInterrupt(h helper.Helper, id string) (release func()) {
 	interrupts := make(chan os.Signal, 1)
