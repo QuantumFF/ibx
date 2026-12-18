@@ -49,6 +49,8 @@ func (r *remoteRun) here(pool []remote.Machine, m remote.Machine, h helper.Helpe
 		InPlace: true,
 		Secrets: r.secrets,
 		Helpers: r.req.Dirs.Helpers,
+		From:    r.entry.Sender,
+		Reason:  r.entry.Reason,
 
 		Repeatable: r.repeatable,
 	}, r.stdout, r.stderr)

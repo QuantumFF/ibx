@@ -67,6 +67,7 @@ func (e Entry) Duration() time.Duration {
 }
 
 type Filter struct {
+	Kind     Kind
 	Checkout string
 	Since    time.Time
 	Until    time.Time
@@ -75,6 +76,8 @@ type Filter struct {
 
 func (f Filter) matches(e Entry) bool {
 	switch {
+	case f.Kind != "" && e.Kind != f.Kind:
+		return false
 	case f.Checkout != "" && e.Checkout != f.Checkout:
 		return false
 	case !f.Since.IsZero() && e.Start.Before(f.Since):

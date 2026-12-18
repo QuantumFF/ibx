@@ -259,6 +259,7 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 		Mirror:   target.Mirror,
 		Uses:     target.Uses(),
 		Helpers:  r.req.Dirs.Helpers,
+		From:     r.entry.Sender,
 
 		Repeatable: r.repeatable,
 	}
@@ -283,7 +284,7 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 	held.end()
 	starting = true
 	step = time.Now()
-	start.Run, start.Gone = id, gone
+	start.Run, start.Gone, start.Reason = id, gone, r.entry.Reason
 	result, err := h.Start(start, r.stdout, r.stderr)
 	r.entry.Timing.Command = runlog.Since(step)
 	var lostContact *helper.LostError

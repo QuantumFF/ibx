@@ -7,9 +7,11 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
+	"github.com/QuantumFF/ibx/internal/chooser"
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/machine"
@@ -124,8 +126,8 @@ func List(d dirs.Dirs, w io.Writer) error {
 }
 
 type Queued struct {
-	Machine  string
-	Position int
+	Machine  string `json:"machine"`
+	Position int    `json:"position"`
 	helper.Waiting
 }
 
@@ -176,4 +178,67 @@ func MoveInQueue(d dirs.Dirs, id string, position int) error {
 		return fmt.Errorf("the Run %s isn't waiting in the Queue of any Machine that answered, and some didn't answer: %w", id, err)
 	}
 	return fmt.Errorf("the Run %s isn't waiting in the Queue of any Machine in the Pool", id)
+}
+
+type MachineStatus struct {
+	Name    string         `json:"name"`
+	Sender  bool           `json:"sender"`
+	Reached bool           `json:"reached"`
+	State   string         `json:"state"`
+	Report  *helper.Report `json:"report,omitempty"`
+}
+
+func Status(d dirs.Dirs) ([]MachineStatus, error) {
+	reports := make(map[string]helper.Report)
+	var mu sync.Mutex
+	answers, err := eachMachine(d, func(h helper.Helper) error {
+		r, err := h.Report()
+		if err == nil {
+			mu.Lock()
+			reports[h.Machine.Name] = r
+			mu.Unlock()
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	statuses := make([]MachineStatus, len(answers))
+	for i, a := range answers {
+		s := MachineStatus{Name: a.machine.Name, Sender: a.machine.Here}
+		if a.err != nil {
+			s.State = chooser.Availability(refused(a.machine.Name, a.err))
+		} else {
+			r := reports[a.machine.Name]
+			s.Reached, s.Report = true, &r
+			s.State = chooser.Availability(chooserMachine(a.machine.Name, r, "", chooser.MirrorMissing))
+		}
+		statuses[i] = s
+	}
+	return statuses, nil
+}
+
+func (s MachineStatus) Load() string {
+	if s.Report == nil {
+		return ""
+	}
+	r := s.Report
+	return fmt.Sprintf("load %.1f on %d cores, %s of %s memory free", r.Load, r.Cores, gib(r.Memory.Available), gib(r.Memory.Total))
+}
+
+func (s MachineStatus) Current() []helper.RunInfo {
+	if s.Report == nil {
+		return nil
+	}
+	var going []helper.RunInfo
+	for _, r := range s.Report.Runs {
+		if !r.Finished {
+			going = append(going, r)
+		}
+	}
+	return going
+}
+
+func gib(bytes uint64) string {
+	return strconv.FormatFloat(float64(bytes)/(1<<30), 'f', 1, 64) + " GiB"
 }

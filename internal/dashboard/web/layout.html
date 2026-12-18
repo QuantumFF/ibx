@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Page.Title}} · ibx</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/live.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to the content</a>
+<header>
+<p class="brand">ibx</p>
+<nav aria-label="Pages">
+<ul>
+{{range .Pages}}<li><a href="{{.Path}}"{{if eq .Path $.Page.Path}} aria-current="page"{{end}}>{{.Title}}</a></li>
+{{end}}</ul>
+</nav>
+</header>
+<main id="content" tabindex="-1">
+<h1>{{.Page.Title}}</h1>
+<div id="live" data-page="{{.Page.Path}}">
+{{template "live" .}}
+</div>
+</main>
+</body>
+</html>

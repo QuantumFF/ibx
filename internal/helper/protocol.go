@@ -55,6 +55,7 @@ type Request struct {
 	Position   int               `json:"position,omitempty"`
 	Repeatable bool              `json:"repeatable,omitempty"`
 	Secrets    map[string]string `json:"secrets,omitempty"`
+	Reason     string            `json:"reason,omitempty"`
 }
 
 type Ending string
@@ -93,6 +94,8 @@ type RunInfo struct {
 	Dir      string `json:"dir"`
 	Command  string `json:"command"`
 	Finished bool   `json:"finished"`
+	From     string `json:"from,omitempty"`
+	Reason   string `json:"reason,omitempty"`
 }
 
 type frameKind byte

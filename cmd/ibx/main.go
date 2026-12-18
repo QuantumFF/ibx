@@ -14,7 +14,7 @@ import (
 
 var version = dirs.DevelopmentVersion
 
-const usage = "usage: ibx run COMMAND | ibx serve PORT COMMAND | ibx runs | ibx stop RUN | ibx queue | ibx queue move RUN POSITION | ibx machine add NAME | ibx machine suggest | ibx machine remove [--forget] NAME | ibx machine list | ibx machine settings|pause|resume NAME | ibx machine set NAME SETTING VALUE | ibx log | ibx dirs | ibx settings | ibx project on|off|status|save | ibx setup share NAME | ibx setup retry | ibx approvals | ibx approve NAME | ibx sudo password|forget MACHINE | ibx permission allow|withdraw MACHINE | ibx permission list | ibx secret set|delete NAME | ibx secret list | ibx route | ibx routing on|off|status|replay | ibx hook AGENT | ibx hook install AGENT | ibx hook remove AGENT | ibx version"
+const usage = "usage: ibx run COMMAND | ibx serve PORT COMMAND | ibx status | ibx dashboard | ibx runs | ibx stop RUN | ibx queue | ibx queue move RUN POSITION | ibx machine add NAME | ibx machine suggest | ibx machine remove [--forget] NAME | ibx machine list | ibx machine settings|pause|resume NAME | ibx machine set NAME SETTING VALUE | ibx log | ibx dirs | ibx settings | ibx project on|off|status|save | ibx setup share NAME | ibx setup retry | ibx approvals | ibx approve NAME | ibx sudo password|forget MACHINE | ibx permission allow|withdraw MACHINE | ibx permission list | ibx secret set|delete NAME | ibx secret list | ibx route | ibx routing on|off|status|replay | ibx hook AGENT | ibx hook install AGENT | ibx hook remove AGENT | ibx version"
 
 func main() {
 	args := os.Args[1:]
@@ -53,6 +53,14 @@ func main() {
 		runCommand(args[1:], 0)
 	case len(args) >= 3 && args[0] == "serve":
 		runCommand(args[2:], port(args[1]))
+	case len(args) == 1 && args[0] == "status":
+		if err := showStatus(); err != nil {
+			report.Fail(err.Error())
+		}
+	case len(args) == 1 && args[0] == "dashboard":
+		if err := showDashboard(); err != nil {
+			report.Fail(err.Error())
+		}
 	case len(args) == 1 && args[0] == "runs":
 		if err := run.List(resolveDirs(), os.Stdout); err != nil {
 			report.Fail(err.Error())

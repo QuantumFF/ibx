@@ -228,3 +228,10 @@ func runs(n int) string {
 	}
 	return strconv.Itoa(n) + " Runs"
 }
+
+func Availability(m Machine) string {
+	if why, _ := excluded(Needs{}, m); why != "" {
+		return m.Name + " " + why
+	}
+	return m.Name + " can take Runs, with " + room(candidate{Machine: m, free: freeCores(m)})
+}
