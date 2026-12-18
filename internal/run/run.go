@@ -22,6 +22,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/report"
 	"github.com/QuantumFF/ibx/internal/runlog"
 	"github.com/QuantumFF/ibx/internal/settings"
+	"github.com/QuantumFF/ibx/internal/terminal"
 )
 
 type Request struct {
@@ -97,7 +98,7 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 		return 0, err
 	}
 	id := entry.Run
-	if isTerminal(os.Stdin) {
+	if terminal.Is(os.Stdin) {
 		defer stopOnInterrupt(h, id)()
 	}
 	result, err := h.Start(helper.Request{

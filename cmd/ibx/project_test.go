@@ -106,7 +106,7 @@ func TestStatusTellsWhetherIbxSavedTheSettings(t *testing.T) {
 		t.Errorf("after turning on: %q", got)
 	}
 	p.write(file, "os = \"linux\"\n")
-	if got := saved(); got != "~/src/shop/ibx.toml was not saved by ibx on this Sender\n" {
+	if got := saved(); got != "~/src/shop/ibx.toml was not saved by ibx on this Sender and waits for approval; list what waits with: ibx approvals\n" {
 		t.Errorf("after a hand edit: %q", got)
 	}
 	cmd := p.sender.Command(p.ibx, "project", "save")

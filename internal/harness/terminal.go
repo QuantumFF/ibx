@@ -7,9 +7,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 	"unsafe"
 )
 
@@ -85,4 +87,28 @@ func (term *Terminal) Wait() (exit int, output string, err error) {
 	term.mu.Lock()
 	defer term.mu.Unlock()
 	return exit, term.output.String(), err
+}
+
+func (term *Terminal) Type(t testing.TB, text string) {
+	t.Helper()
+	if _, err := term.master.Write([]byte(text)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (term *Terminal) WaitFor(t testing.TB, text string) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		term.mu.Lock()
+		seen := strings.Contains(term.output.String(), text)
+		term.mu.Unlock()
+		if seen {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	term.mu.Lock()
+	defer term.mu.Unlock()
+	t.Fatalf("the terminal never showed %q:\n%s", text, term.output.String())
 }
