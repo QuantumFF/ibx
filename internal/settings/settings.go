@@ -66,7 +66,7 @@ func PersonalFile(configDir string, c project.Checkout) string {
 
 func Load(c project.Checkout, configDir string) (Loaded, error) {
 	files := []File{
-		{Source: FromProject, Path: filepath.Join(c.Root, ProjectFileName)},
+		{Source: FromProject, Path: ProjectFile(c)},
 		{Source: FromPersonal, Path: PersonalFile(configDir, c)},
 	}
 	merged := map[string]any{}
@@ -104,14 +104,7 @@ func read(path string) (map[string]any, bool, error) {
 		return nil, false, err
 	}
 	var s Settings
-	md, err := toml.Decode(string(data), &s)
-	if err != nil {
-		return nil, true, tidy(err)
-	}
-	if unknown := md.Undecoded(); len(unknown) > 0 {
-		return nil, true, fmt.Errorf("unknown setting %s", unknown[0])
-	}
-	if err := s.validate(); err != nil {
+	if err := decodeLayer(data, &s); err != nil {
 		return nil, true, err
 	}
 	layer := map[string]any{}
@@ -119,6 +112,17 @@ func read(path string) (map[string]any, bool, error) {
 		return nil, true, tidy(err)
 	}
 	return layer, true, nil
+}
+
+func decodeLayer(data []byte, s *Settings) error {
+	md, err := toml.Decode(string(data), s)
+	if err != nil {
+		return tidy(err)
+	}
+	if unknown := md.Undecoded(); len(unknown) > 0 {
+		return fmt.Errorf("unknown setting %s", unknown[0])
+	}
+	return s.validate()
 }
 
 func tidy(err error) error {

@@ -1,0 +1,136 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"strings"
+
+	"github.com/QuantumFF/ibx/internal/dirs"
+	"github.com/QuantumFF/ibx/internal/project"
+	"github.com/QuantumFF/ibx/internal/settings"
+)
+
+func projectCommand(action string) error {
+	d, err := dirs.Resolve(version, os.Getenv)
+	if err != nil {
+		return err
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	c, err := project.Find(wd)
+	if err != nil {
+		return err
+	}
+	switch action {
+	case "on":
+		return turnOn(c, d)
+	case "off":
+		if err := settings.SetOn(c, d.State, false); err != nil {
+			return err
+		}
+		fmt.Printf("Turned off Project %s.\n", c.ProjectID)
+		return nil
+	case "status":
+		on, err := settings.IsOn(c, d.State)
+		if err != nil {
+			return err
+		}
+		state := "off"
+		if on {
+			state = "on"
+		}
+		fmt.Printf("Project %s is %s\n", c.ProjectID, state)
+		file := settings.ProjectFile(c)
+		if _, err := os.Stat(file); errors.Is(err, fs.ErrNotExist) {
+			fmt.Printf("%s does not exist\n", file)
+			return nil
+		}
+		saved, err := settings.SavedByIBX(c, d.State)
+		if err != nil {
+			return err
+		}
+		not := "not "
+		if saved {
+			not = ""
+		}
+		fmt.Printf("%s was %ssaved by ibx on this Sender\n", file, not)
+		return nil
+	case "save":
+		content, err := io.ReadAll(os.Stdin)
+		if err != nil {
+			return err
+		}
+		if err := settings.SaveProjectFile(c, d.State, content); err != nil {
+			return fmt.Errorf("%s: %w", settings.ProjectFile(c), err)
+		}
+		fmt.Printf("Saved %s.\n", settings.ProjectFile(c))
+		return nil
+	}
+	return errors.New(usage)
+}
+
+func turnOn(c project.Checkout, d dirs.Dirs) error {
+	file := settings.ProjectFile(c)
+	var saved string
+	switch _, err := os.Stat(file); {
+	case errors.Is(err, fs.ErrNotExist):
+		suggestion := settings.Suggest(c.Root)
+		if err := settings.SaveProjectFile(c, d.State, suggestion.Content); err != nil {
+			return err
+		}
+		saved = fmt.Sprintf("Saved %s", file)
+		if len(suggestion.From) > 0 {
+			saved += " with settings suggested by " + strings.Join(suggestion.From, ", ")
+		}
+		saved += "."
+	case err != nil:
+		return err
+	default:
+		saved = fmt.Sprintf("Kept %s as it is.", file)
+	}
+	if err := settings.SetOn(c, d.State, true); err != nil {
+		return err
+	}
+	fmt.Printf("Turned on Project %s.\n%s\n\n", c.ProjectID, saved)
+	fmt.Print(strings.ReplaceAll(strings.ReplaceAll(agentInstructions, "{file}", file), "{personal}", settings.PersonalFile(d.Config, c)))
+	return nil
+}
+
+const agentInstructions = `Instructions for the agent
+
+Set up the Project:
+
+1. Read {file} and correct it for this Project. Each [commands."..."] table
+   describes one command line, written exactly as you run it:
+     heavy = true       ibx sends it to a Machine
+     short = true       it finishes in seconds, so it skips the Queue
+     repeatable = true  it is safe to run twice, so ibx may start it again on
+                        another Machine if its own is lost
+     withheld = [...]   Withheld Files it needs, such as ".env"
+     secrets = [...]    Project Secrets it needs, by name
+   "returned" lists ignored folders whose files come back after a Run, such as
+   test reports.
+2. Save your version through ibx, so that ibx trusts it on this computer:
+     ibx project save < new-ibx.toml
+   ibx checks the file and names any mistake. Settings that ibx didn't save,
+   such as hand edits or ones from a pull, wait for your person's approval.
+3. Run "ibx settings" to see the settings and where each one came from.
+4. Commit ibx.toml so that everyone working on the Project shares it.
+   Personal changes go in {personal}, outside the repository.
+
+Call ibx directly when your agent has no Routing:
+
+  ibx run '<command>'
+
+Run it from anywhere inside the Checkout. ibx copies the Checkout to a
+Machine, uncommitted files included, runs the command in the same subfolder,
+streams its output, brings changed files back and exits with the command's
+exit code. Exit code 125 with a last line that starts with "ibx: " means ibx
+itself failed, not the command. Keep commands that change git state or use
+your person's logins on this computer.
+`
