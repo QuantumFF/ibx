@@ -26,6 +26,8 @@ The secrets ride in the start request on the helper's standard input over SSH, b
 
 The supervisor replaces each exact value with `[hidden Project Secret NAME]` in the Run's output before writing it to the output file on the Machine ([ADR 0018](0018-runs-outlive-the-ssh-session.md)), so the agent, a Rejoin reading from an offset, and the disk all see the hidden form. The replacement is streaming: it holds back only a tail of output that could still become a secret, so progress lines don't wait. Where two secrets could match at the same place, the longer wins, so a secret inside another doesn't leave the rest of the longer one showing. The same writer, `internal/replace`, rewrites Mirror paths in output ([ADR 0011](0011-a-mirror-sits-at-the-checkouts-own-path.md)), and hiding runs before it.
 
+The `sudo` password a Setup Script gets is hidden the same way, as `[hidden sudo password]` ([ADR 0041](0041-sudo-commands-wait-for-approval-and-the-password-reaches-sudo-through-askpass.md)).
+
 The Sender hides the values in the Run log entry's command, reason and error, and in the error it prints. A value the command changed, for example by encoding it, can't be hidden.
 
 ## Tests

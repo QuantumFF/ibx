@@ -216,7 +216,7 @@ func (r *supervisedRun) start() error {
 
 func (r *supervisedRun) relay(pipe *os.File, kind frameKind) {
 	out := r.paths.Output(stream{frames: r.frames, kind: kind})
-	hidden := replace.NewWriter(out, secrets.Hiding(r.secrets.Secrets)...)
+	hidden := replace.NewWriter(out, append(secrets.Hiding(r.secrets.Secrets), replace.Pair{Old: r.secrets.Password, New: hiddenPassword})...)
 	if _, err := io.Copy(hidden, pipe); err != nil {
 		_, _ = io.Copy(io.Discard, pipe)
 	}
@@ -346,6 +346,8 @@ func exitCode(status syscall.WaitStatus) int {
 	}
 	return status.ExitStatus()
 }
+
+const hiddenPassword = "[hidden sudo password]"
 
 const askpass = "#!/bin/sh\nprintf '%s\\n' \"$IBX_SUDO_PASSWORD\"\n"
 

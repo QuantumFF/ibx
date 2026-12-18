@@ -279,3 +279,26 @@ func TestACachedSudoCredentialDoesntStandInForThePassword(t *testing.T) {
 		t.Errorf("the approved sudo command ran as %q, want root", got)
 	}
 }
+
+func TestAFailedSetupScriptThatPrintsItsVariablesDoesntShowTheSudoPassword(t *testing.T) {
+	t.Parallel()
+	p := newSetupPool(t, 1, nil)
+	m := p.machines[0]
+	m.RequireSudoPassword(t, sudoPassword)
+	p.sender.UseKeyring(harness.StartKeyring(t))
+	p.save(t, p.checkout, "[setup]\nscript = '''\nset\n"+sudoCommand+"\nfalse\n'''\n")
+	p.ibxIn(t, p.checkout, "", "run", "true")
+	p.approveSudo(t, p.waitingSudo(t), sudoAnswers{approve: "y", password: sudoPassword, save: "y"})
+
+	exit, _, stderr := p.ibxIn(t, p.checkout, "", "run", "true")
+	if exit != ibxFailure || !strings.Contains(stderr, "failed with exit code 1") {
+		t.Fatalf("ibx run exited %d with stderr %q, want %d for the failed Setup Script", exit, stderr, ibxFailure)
+	}
+	if got := m.ExecAsRoot(t, "cat /root/ran-as"); got != "0\n" {
+		t.Errorf("the approved sudo command ran as %q, want root", got)
+	}
+	if strings.Contains(stderr, sudoPassword) || !strings.Contains(stderr, "[hidden sudo password]") {
+		t.Errorf("the script's output reached the agent with the password, or without its hidden form:\n%s", stderr)
+	}
+	assertNoPasswordAnywhere(t, p)
+}

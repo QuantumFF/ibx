@@ -87,3 +87,23 @@ func TestTracingTheScriptDoesntShowThePassword(t *testing.T) {
 		t.Errorf("the trace shows the password:\n%s", output)
 	}
 }
+
+func TestTheScriptLosesThePasswordAfterItsLastSudoStatement(t *testing.T) {
+	t.Parallel()
+	got, output := runWithPassword(t, "sudo first\nsudo second <<EOF\nbody\nEOF\nset\n")
+	if want := "first:" + password + "\nsecond:" + password + "\n"; got != want {
+		t.Errorf("sudo saw\n%s\nwant\n%s", got, want)
+	}
+	if strings.Contains(output, password) {
+		t.Errorf("set showed the password after the last sudo statement:\n%s", output)
+	}
+}
+
+func TestASudoStatementInsideAFunctionOrLoopKeepsThePasswordToTheEnd(t *testing.T) {
+	t.Parallel()
+	script := "inner() { sudo inner; }\nsudo top\nfor i in 1; do sudo looped; done\ninner\n"
+	want := "top:" + password + "\nlooped:" + password + "\ninner:" + password + "\n"
+	if got, _ := runWithPassword(t, script); got != want {
+		t.Errorf("sudo saw\n%s\nwant\n%s", got, want)
+	}
+}
