@@ -192,3 +192,17 @@ func TestASetupScriptRunsOnAMachineWithARunLimitOfOne(t *testing.T) {
 		t.Errorf("the Run printed %q, want the file the Setup Script made", got)
 	}
 }
+
+func TestASetupScriptThatDoesntParseDoesNotRun(t *testing.T) {
+	t.Parallel()
+	p := newSetupPool(t, 1, map[string]string{"a.txt": "a\n"})
+	p.save(t, p.checkout, "[setup]\nscript = \"\"\"\necho ran >> ~/project-setups\nif true; then\n/usr/bin/sudo apk add nodejs\n\"\"\"\n")
+
+	exit, stdout, stderr := p.ibxIn(t, p.checkout, "", "run", "echo the command ran")
+	if exit != ibxFailure || !strings.Contains(stderr, "can't read it as Bash") || strings.Contains(stdout, "the command ran") {
+		t.Errorf("ibx run exited %d with stdout %q and stderr %q, want %d and a message that ibx can't read the script", exit, stdout, stderr, ibxFailure)
+	}
+	if n := countLines(t, p.machines[0], "~/project-setups"); n != 0 {
+		t.Errorf("the Setup Script that doesn't parse ran %d times", n)
+	}
+}

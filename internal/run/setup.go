@@ -44,15 +44,24 @@ func (r *remoteRun) setUp(m remote.Machine, h helper.Helper, base helper.Request
 	if err := settings.RequireTrusted(r.checkout, r.req.Dirs.State); err != nil {
 		return fmt.Errorf("%s didn't run on %s, because %w", r.needed[0].Name(), m.Name, err)
 	}
-	password, err := r.sudoPassword(m)
+	sudos := make([][]string, len(r.needed))
+	for i, s := range r.needed {
+		commands, err := s.Sudo()
+		if err != nil {
+			return fmt.Errorf("%s didn't run on %s, because %w", s.Name(), m.Name, err)
+		}
+		sudos[i] = commands
+	}
+	password, err := r.sudoPassword(m, sudos)
 	if err != nil {
 		return err
 	}
-	for _, s := range r.needed {
+	for i, s := range r.needed {
 		report.Say(fmt.Sprintf("running %s on %s, which hasn't run this version of it", s.Name(), m.Name))
 		req := base
-		req.Run, req.Dir, req.Command, req.Setup, req.SetupFor = newID(), r.checkout.Root, s.Command(), &s.Mark, r.entry.Run
-		if len(s.Sudo()) > 0 {
+		usesSudo := len(sudos[i]) > 0
+		req.Run, req.Dir, req.Command, req.Setup, req.SetupFor = newID(), r.checkout.Root, s.Command(usesSudo), &s.Mark, r.entry.Run
+		if usesSudo {
 			req.Password = password
 		}
 		var output bytes.Buffer
@@ -67,11 +76,11 @@ func (r *remoteRun) setUp(m remote.Machine, h helper.Helper, base helper.Request
 	return nil
 }
 
-func (r *remoteRun) sudoPassword(m remote.Machine) (string, error) {
+func (r *remoteRun) sudoPassword(m remote.Machine, sudos [][]string) (string, error) {
 	var scripts []sudo.Script
-	for _, s := range r.needed {
-		if commands := s.Sudo(); len(commands) > 0 {
-			scripts = append(scripts, sudo.Script{Name: s.Name(), Commands: commands})
+	for i, s := range r.needed {
+		if len(sudos[i]) > 0 {
+			scripts = append(scripts, sudo.Script{Name: s.Name(), Commands: sudos[i]})
 		}
 	}
 	if len(scripts) == 0 {
