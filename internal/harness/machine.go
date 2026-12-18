@@ -22,7 +22,8 @@ const (
 )
 
 const dockerfile = `FROM alpine:3.22
-RUN apk add --no-cache openssh-server rsync bash git iptables \
+RUN apk add --no-cache openssh-server rsync bash git iptables busybox-extras \
+ && sed -i "s/^AllowTcpForwarding no/AllowTcpForwarding yes/" /etc/ssh/sshd_config \
  && ssh-keygen -A \
  && adduser -D -s /bin/bash ` + User + ` \
  && echo '` + User + `:*' | chpasswd -e \

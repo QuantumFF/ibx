@@ -15,7 +15,7 @@ import (
 
 var version = dirs.DevelopmentVersion
 
-const usage = "usage: ibx run COMMAND | ibx runs | ibx stop RUN | ibx machine add NAME | ibx machine list | ibx log | ibx dirs | ibx settings | ibx project on|off|status|save | ibx approvals | ibx approve NAME | ibx permission allow|withdraw MACHINE | ibx permission list | ibx route | ibx routing on|off|status|replay | ibx version"
+const usage = "usage: ibx run COMMAND | ibx serve PORT COMMAND | ibx runs | ibx stop RUN | ibx machine add NAME | ibx machine list | ibx log | ibx dirs | ibx settings | ibx project on|off|status|save | ibx approvals | ibx approve NAME | ibx permission allow|withdraw MACHINE | ibx permission list | ibx route | ibx routing on|off|status|replay | ibx version"
 
 func main() {
 	args := os.Args[1:]
@@ -47,7 +47,9 @@ func main() {
 			report.Fail(err.Error())
 		}
 	case len(args) >= 2 && args[0] == "run":
-		runCommand(args[1:])
+		runCommand(args[1:], 0)
+	case len(args) >= 3 && args[0] == "serve":
+		runCommand(args[2:], port(args[1]))
 	case len(args) == 1 && args[0] == "runs":
 		if err := run.List(resolveDirs(), os.Stdout); err != nil {
 			report.Fail(err.Error())
@@ -125,7 +127,7 @@ func listMachines() {
 	}
 }
 
-func runCommand(args []string) {
+func runCommand(args []string, port int) {
 	command, agent, err := routing.ParseCall(args)
 	if err != nil {
 		report.Fail(err.Error())
@@ -137,7 +139,7 @@ func runCommand(args []string) {
 	if err != nil {
 		report.Fail(err.Error())
 	}
-	code, err := run.Execute(run.Request{Command: command, Dir: dir, Agent: agent, Dirs: resolveDirs()}, os.Stdout, os.Stderr)
+	code, err := run.Execute(run.Request{Command: command, Dir: dir, Agent: agent, Port: port, Dirs: resolveDirs()}, os.Stdout, os.Stderr)
 	if err != nil {
 		report.Fail(err.Error())
 	}
