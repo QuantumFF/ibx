@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/QuantumFF/ibx/internal/readings"
 )
@@ -28,7 +29,12 @@ func TestSystemReadsThisLinuxComputer(t *testing.T) {
 	}
 	found := false
 	for _, p := range programs {
-		found = found || p.PID == os.Getpid()
+		if p.PID == os.Getpid() {
+			found = true
+			if p.PPID != os.Getppid() || p.Name == "" {
+				t.Errorf("this test reads as %+v, want parent %d and a name", p, os.Getppid())
+			}
+		}
 	}
 	if !found {
 		t.Errorf("Programs has no entry for this test, PID %d", os.Getpid())
@@ -89,5 +95,22 @@ func TestLoadIsTheOneMinuteAverage(t *testing.T) {
 	got, err := readings.System{Proc: proc}.Load()
 	if err != nil || got.Average != 3.25 {
 		t.Errorf("Load() = %+v, %v; want an average of 3.25", got, err)
+	}
+}
+
+func TestProgramsReadNameParentAndCPUTimeFromStat(t *testing.T) {
+	proc := t.TempDir()
+	dir := filepath.Join(proc, "42")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stat := "42 (Web Content) S 7 42 42 0 -1 4194560 100 0 0 0 150 50 30 20 20 0 1 0 100 0 0\n"
+	if err := os.WriteFile(filepath.Join(dir, "stat"), []byte(stat), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	programs, err := readings.System{Proc: proc}.Programs()
+	want := readings.Program{PID: 42, PPID: 7, Name: "Web Content", CPU: 2500 * time.Millisecond}
+	if err != nil || len(programs) != 1 || programs[0] != want {
+		t.Errorf("Programs() = %+v, %v; want %+v", programs, err, want)
 	}
 }

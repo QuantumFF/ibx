@@ -48,6 +48,13 @@ type Machine struct {
 	RunLimit        int
 	Mirror          Mirror
 	SetupFailed     string
+
+	InUse                 bool
+	OnBattery             bool
+	Running               []string
+	OnlyWhenIdle          bool
+	OnlyWhenPluggedIn     bool
+	OnlyWhenOthersAreFull bool
 }
 
 type Choice struct {
@@ -74,6 +81,14 @@ func Choose(needs Needs, machines []Machine) Choice {
 		}
 		candidates = append(candidates, candidate{Machine: m, free: freeCores(m)})
 	}
+	if slices.ContainsFunc(candidates, func(c candidate) bool { return !c.OnlyWhenOthersAreFull && c.free >= 1 }) {
+		candidates = slices.DeleteFunc(candidates, func(c candidate) bool {
+			if c.OnlyWhenOthersAreFull {
+				skipped = append(skipped, c.Name+" takes Runs only when the others are full (only_when_others_are_full)")
+			}
+			return c.OnlyWhenOthersAreFull
+		})
+	}
 	if len(candidates) == 0 {
 		if len(skipped) == 0 {
 			return Choice{Reason: "the Pool has no Machines"}
@@ -85,6 +100,7 @@ func Choose(needs Needs, machines []Machine) Choice {
 	near := slices.DeleteFunc(slices.Clone(candidates), func(c candidate) bool { return roomiest.free-c.free > margin })
 	chosen := slices.MinFunc(near, func(a, b candidate) int {
 		return cmp.Or(
+			compareBool(a.OnlyWhenOthersAreFull, b.OnlyWhenOthersAreFull),
 			cmp.Compare(b.Mirror, a.Mirror),
 			cmp.Compare(b.free, a.free),
 			cmp.Compare(b.MemoryAvailable, a.MemoryAvailable),
@@ -94,6 +110,9 @@ func Choose(needs Needs, machines []Machine) Choice {
 	switch {
 	case len(machines) == 1:
 		reason = chosen.Name + " is the only Machine in the Pool, with " + room(chosen)
+	case chosen.free < roomiest.free && roomiest.OnlyWhenOthersAreFull:
+		reason = fmt.Sprintf("%s had about as much free room as %s, %s, and %s takes Runs only when the others are full (only_when_others_are_full)",
+			chosen.Name, roomiest.Name, room(chosen), roomiest.Name)
 	case chosen.free < roomiest.free:
 		reason = fmt.Sprintf("%s had about as much free room as %s, %s, and its Mirror is %s while %s's is %s",
 			chosen.Name, roomiest.Name, room(chosen), chosen.Mirror, roomiest.Name, roomiest.Mirror)
@@ -128,12 +147,31 @@ func excluded(needs Needs, m Machine) string {
 		return "can't take this Project's Runs: " + m.SetupFailed
 	case m.Paused:
 		return "is Paused"
+	case m.OnlyWhenIdle && m.InUse:
+		return "is in use, and only_when_idle keeps Runs away until it has been idle for 10 minutes"
+	case m.OnlyWhenPluggedIn && m.OnBattery:
+		return "is on battery, and only_when_plugged_in keeps Runs away until it is plugged in"
+	case len(m.Running) == 1:
+		return "is running " + m.Running[0] + ", and not_while_running keeps Runs away while it runs"
+	case len(m.Running) > 1:
+		return "is running " + strings.Join(m.Running[:len(m.Running)-1], ", ") + " and " + m.Running[len(m.Running)-1] +
+			", and not_while_running keeps Runs away while they run"
 	case m.RunLimit > 0 && m.Runs >= m.RunLimit:
 		return fmt.Sprintf("is full, with %s going and a limit of %s", runs(m.Runs), runs(m.RunLimit))
 	case m.MemoryAvailable < needs.Memory:
 		return fmt.Sprintf("has %s of memory free, and the Run needs %s", gib(m.MemoryAvailable), gib(needs.Memory))
 	}
 	return ""
+}
+
+func compareBool(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return 1
+	}
+	return -1
 }
 
 func freeCores(m Machine) float64 {

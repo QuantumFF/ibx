@@ -16,6 +16,9 @@ type Report struct {
 	Reserved int                    `json:"reserved"`
 	Settings Settings               `json:"settings"`
 	Setups   map[string]SetupRecord `json:"setups,omitempty"`
+	InUse    bool                   `json:"in_use"`
+	Power    readings.Power         `json:"power"`
+	Running  []string               `json:"running,omitempty"`
 }
 
 func (r Report) Going() int {
@@ -58,6 +61,11 @@ func report(state string, setups []string) (Report, error) {
 	if r.Setups, err = setupRecords(state, setups); err != nil {
 		return r, err
 	}
+	a, err := readAvailability(state, r.Settings)
+	if err != nil {
+		return r, err
+	}
+	r.InUse, r.Power, r.Running = a.InUse, a.Power, a.Running
 	r.Cores, r.Load = cpu.Cores, load.Average
 	return r, nil
 }

@@ -146,6 +146,7 @@ func (h Helper) Settings(changes ...SettingChange) (Settings, error) {
 
 func (h Helper) session(req Request, watched bool, stdout, stderr io.Writer) (session, error) {
 	s := session{offset: req.Offset}
+	req.Sender = h.Machine.Here
 	cmd := h.Machine.Command("exec " + remote.Quote(h.Path) + " helper")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	stdin, err := cmd.StdinPipe()

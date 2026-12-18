@@ -173,15 +173,44 @@ func (s System) Programs() ([]Program, error) {
 	}
 	var programs []Program
 	for _, e := range entries {
-		pid, err := strconv.Atoi(e.Name())
+		if _, err := strconv.Atoi(e.Name()); err != nil {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(s.Proc, e.Name(), "stat"))
 		if err != nil {
 			continue
 		}
-		name, err := os.ReadFile(filepath.Join(s.Proc, e.Name(), "comm"))
-		if err != nil {
-			continue
+		if p, ok := parseStat(string(data)); ok {
+			programs = append(programs, p)
 		}
-		programs = append(programs, Program{PID: pid, Name: strings.TrimSpace(string(name))})
 	}
 	return programs, nil
+}
+
+func parseStat(stat string) (Program, bool) {
+	open, end := strings.IndexByte(stat, '('), strings.LastIndexByte(stat, ')')
+	if open < 0 || end < open {
+		return Program{}, false
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(stat[:open]))
+	if err != nil {
+		return Program{}, false
+	}
+	fields := strings.Fields(stat[end+1:])
+	if len(fields) < 15 {
+		return Program{}, false
+	}
+	ppid, err := strconv.Atoi(fields[1])
+	if err != nil {
+		return Program{}, false
+	}
+	var ticks uint64
+	for _, field := range fields[11:15] {
+		n, err := strconv.ParseUint(field, 10, 64)
+		if err != nil {
+			return Program{}, false
+		}
+		ticks += n
+	}
+	return Program{PID: pid, PPID: ppid, Name: stat[open+1 : end], CPU: ticksToDuration(ticks)}, true
 }

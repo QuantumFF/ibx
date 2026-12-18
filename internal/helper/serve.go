@@ -28,6 +28,8 @@ func Main(args []string, in io.Reader, out io.Writer) error {
 		return Serve(in, out)
 	case len(args) == 2 && args[0] == "supervise":
 		return supervise(runDir(args[1]))
+	case len(args) == 2 && args[0] == "sample":
+		return sample(args[1])
 	}
 	return errors.New("usage: ibx helper")
 }
@@ -42,6 +44,11 @@ func Serve(in io.Reader, out io.Writer) error {
 	}
 	if err != nil {
 		return frames.write(frameError, []byte("the helper could not read the request: "+err.Error()))
+	}
+	if req.Sender {
+		if err := markSender(req.State); err != nil {
+			return frames.write(frameError, []byte("the helper could not record that this Machine is a Sender: "+err.Error()))
+		}
 	}
 	if req.Op == OpAttach {
 		if d, err := findRun(req.State, req.Run, req.Part); err == nil {

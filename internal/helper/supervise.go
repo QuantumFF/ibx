@@ -70,6 +70,13 @@ func supervise(d runDir) error {
 	signal.Ignore(syscall.SIGHUP)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
 	r := &supervisedRun{dir: d, req: req, paths: paths, limit: settings.UnattendedLimit, frames: frames}
+	if settings.LowPriority != Never {
+		a, err := readAvailability(req.State, settings)
+		if err != nil {
+			return notReady(ready, err)
+		}
+		r.low = settings.LowPriority.Applies(a.InUse)
+	}
 	if err := r.start(); err != nil {
 		return notReady(ready, fmt.Errorf("the helper could not start the Run: %w", err))
 	}
@@ -126,6 +133,7 @@ type supervisedRun struct {
 	req     Request
 	paths   mirrorpath.Map
 	limit   time.Duration
+	low     bool
 	frames  frameWriter
 	pgid    int
 	copying sync.WaitGroup
@@ -163,6 +171,11 @@ func (r *supervisedRun) start() error {
 	cmd.Stdout = outW
 	cmd.Stderr = errW
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if r.low {
+		if err := lowerThisThread(); err != nil {
+			return fmt.Errorf("lowering the Run's priority: %w", err)
+		}
+	}
 	startErr := cmd.Start()
 	_ = outW.Close()
 	_ = errW.Close()

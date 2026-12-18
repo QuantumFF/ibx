@@ -120,6 +120,13 @@ func machineState(name string, report helper.Report, mirror chooser.Mirror) choo
 		Paused:          report.Settings.Paused,
 		RunLimit:        report.Settings.RunLimit,
 		Mirror:          mirror,
+
+		InUse:                 report.InUse,
+		OnBattery:             report.Power.Battery && !report.Power.Plugged,
+		Running:               report.Running,
+		OnlyWhenIdle:          report.Settings.OnlyWhenIdle,
+		OnlyWhenPluggedIn:     report.Settings.OnlyWhenPluggedIn,
+		OnlyWhenOthersAreFull: report.Settings.OnlyWhenOthersAreFull.Applies(report.InUse),
 	}
 }
 

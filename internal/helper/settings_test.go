@@ -1,10 +1,9 @@
 package helper
 
 import (
-	"bytes"
-	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -12,32 +11,13 @@ import (
 
 func askSettings(t *testing.T, state string, changes ...SettingChange) (Settings, string) {
 	t.Helper()
-	request, err := json.Marshal(Request{Op: OpSettings, State: state, Settings: changes})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	if err := Serve(bytes.NewReader(append(request, '\n')), &out); err != nil {
-		t.Fatal(err)
-	}
-	kind, payload, err := readFrame(&out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if kind == frameError {
-		return Settings{}, string(payload)
-	}
-	var s Settings
-	if err := json.Unmarshal(payload, &s); err != nil {
-		t.Fatal(err)
-	}
-	return s, ""
+	return ask[Settings](t, Request{Op: OpSettings, State: state, Settings: changes})
 }
 
 func TestAMachineWithoutSettingsHasTheDefaults(t *testing.T) {
 	got, failure := askSettings(t, t.TempDir())
-	want := Settings{UnattendedLimit: 5 * time.Minute}
-	if failure != "" || got != want {
+	want := Settings{UnattendedLimit: 5 * time.Minute, OnlyWhenPluggedIn: true, OnlyWhenOthersAreFull: Never, LowPriority: Never}
+	if failure != "" || !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v and %q, want %+v", got, failure, want)
 	}
 }
@@ -50,11 +30,11 @@ func TestChangedSettingsKeepTheOthersInTheFile(t *testing.T) {
 	}
 
 	got, failure := askSettings(t, state, SettingChange{Name: "paused", Value: "true"}, SettingChange{Name: "run_limit", Value: "3"})
-	want := Settings{Paused: true, RunLimit: 3, UnattendedLimit: 2 * time.Minute}
-	if failure != "" || got != want {
+	want := Settings{Paused: true, RunLimit: 3, UnattendedLimit: 2 * time.Minute, OnlyWhenPluggedIn: true, OnlyWhenOthersAreFull: Never, LowPriority: Never}
+	if failure != "" || !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v and %q, want %+v", got, failure, want)
 	}
-	if again, _ := askSettings(t, state); again != want {
+	if again, _ := askSettings(t, state); !reflect.DeepEqual(again, want) {
 		t.Errorf("read back %+v, want %+v", again, want)
 	}
 	file, err := os.ReadFile(path)
@@ -75,13 +55,15 @@ func TestARefusedChangeLeavesTheSettingsAlone(t *testing.T) {
 		{Name: "unattended_limit", Value: "0s"},
 		{Name: "paused", Value: "maybe"},
 		{Name: "colour", Value: "blue"},
+		{Name: "low_priority", Value: "sometimes"},
+		{Name: "only_when_idle", Value: "soon"},
 	} {
 		if _, failure := askSettings(t, state, change); !strings.Contains(failure, change.Name) {
 			t.Errorf("changing %s to %q answered %q, want an error naming the setting", change.Name, change.Value, failure)
 		}
 	}
-	want := Settings{RunLimit: 2, UnattendedLimit: 5 * time.Minute}
-	if got, _ := askSettings(t, state); got != want {
+	want := Settings{RunLimit: 2, UnattendedLimit: 5 * time.Minute, OnlyWhenPluggedIn: true, OnlyWhenOthersAreFull: Never, LowPriority: Never}
+	if got, _ := askSettings(t, state); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v after refused changes, want %+v", got, want)
 	}
 }
@@ -91,10 +73,59 @@ func TestSettingsPrintNoLimitAsNone(t *testing.T) {
 	for _, v := range (Settings{UnattendedLimit: 90 * time.Second}).Values() {
 		got[v.Name] = v.Value
 	}
-	want := map[string]string{"paused": "false", "run_limit": "none", "unattended_limit": "1m30s"}
+	want := map[string]string{"paused": "false", "run_limit": "none", "unattended_limit": "1m30s", "not_while_running": "none"}
 	for name, value := range want {
 		if got[name] != value {
 			t.Errorf("%s printed %q, want %q", name, got[name], value)
 		}
+	}
+}
+
+func TestEachAvailabilityRuleIsStoredOnTheMachine(t *testing.T) {
+	state := t.TempDir()
+	_, failure := askSettings(t, state,
+		SettingChange{Name: "only_when_idle", Value: "true"},
+		SettingChange{Name: "only_when_plugged_in", Value: "false"},
+		SettingChange{Name: "not_while_running", Value: "steam, cs2"},
+		SettingChange{Name: "only_when_others_are_full", Value: "while in use"},
+		SettingChange{Name: "low_priority", Value: "always"},
+	)
+	if failure != "" {
+		t.Fatal(failure)
+	}
+	want := Settings{
+		UnattendedLimit:       5 * time.Minute,
+		OnlyWhenIdle:          true,
+		NotWhileRunning:       []string{"steam", "cs2"},
+		OnlyWhenOthersAreFull: WhileInUse,
+		LowPriority:           Always,
+	}
+	if got, _ := askSettings(t, state); !reflect.DeepEqual(got, want) {
+		t.Errorf("read back %+v, want %+v", got, want)
+	}
+	got := map[string]string{}
+	for _, v := range want.Values() {
+		got[v.Name] = v.Value
+	}
+	if got["not_while_running"] != "steam, cs2" || got["only_when_others_are_full"] != "while in use" {
+		t.Errorf("the rules printed as %v", got)
+	}
+	if again, _ := askSettings(t, state, SettingChange{Name: "not_while_running", Value: "none"}); len(again.NotWhileRunning) != 0 {
+		t.Errorf("not_while_running none left %q", again.NotWhileRunning)
+	}
+}
+
+func TestTheSenderTakesRunsLastAndAtLowPriorityWhileInUse(t *testing.T) {
+	state := t.TempDir()
+	got, failure := ask[Settings](t, Request{Op: OpSettings, State: state, Sender: true})
+	if failure != "" || got.OnlyWhenOthersAreFull != WhileInUse || got.LowPriority != WhileInUse || !got.OnlyWhenPluggedIn {
+		t.Fatalf("the Sender's defaults are %+v, %q", got, failure)
+	}
+	if again, _ := askSettings(t, state); again.OnlyWhenOthersAreFull != WhileInUse {
+		t.Errorf("another Sender reaching the same Machine sees %+v, want the Sender's defaults", again)
+	}
+	changed, _ := ask[Settings](t, Request{Op: OpSettings, State: state, Sender: true, Settings: []SettingChange{{Name: "low_priority", Value: "never"}}})
+	if changed.LowPriority != Never {
+		t.Errorf("the Sender's low_priority after a change is %q, want never", changed.LowPriority)
 	}
 }

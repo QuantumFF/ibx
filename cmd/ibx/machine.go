@@ -47,8 +47,8 @@ func machineCommand(args []string) error {
 		return showMachineSettings(d, args[1], helper.SettingChange{Name: "paused", Value: "true"})
 	case len(args) == 2 && args[0] == "resume":
 		return showMachineSettings(d, args[1], helper.SettingChange{Name: "paused", Value: "false"})
-	case len(args) == 4 && args[0] == "set":
-		return showMachineSettings(d, args[1], helper.SettingChange{Name: args[2], Value: args[3]})
+	case len(args) >= 4 && args[0] == "set":
+		return showMachineSettings(d, args[1], helper.SettingChange{Name: args[2], Value: strings.Join(args[3:], " ")})
 	}
 	return errors.New(usage)
 }
