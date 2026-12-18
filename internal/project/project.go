@@ -16,6 +16,8 @@ type Checkout struct {
 	Root      string
 	Subfolder string
 	ProjectID string
+	GitDir    string
+	CommonDir string
 }
 
 func Find(dir string) (Checkout, error) {
@@ -23,7 +25,7 @@ func Find(dir string) (Checkout, error) {
 	if err != nil {
 		return Checkout{}, err
 	}
-	cmd := exec.Command("git", "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir")
+	cmd := exec.Command("git", "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "--absolute-git-dir")
 	cmd.Dir = real
 	out, err := cmd.Output()
 	if err != nil {
@@ -34,14 +36,21 @@ func Find(dir string) (Checkout, error) {
 		return Checkout{}, fmt.Errorf("git rev-parse: %w", err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-	if len(lines) != 2 {
+	if len(lines) != 3 {
 		return Checkout{}, fmt.Errorf("%s: %w", dir, ErrNotACheckout)
 	}
 	sub, err := filepath.Rel(lines[0], real)
 	if err != nil || sub == ".." || strings.HasPrefix(sub, "../") {
 		return Checkout{}, fmt.Errorf("%s: %w", dir, ErrNotACheckout)
 	}
-	return Checkout{Root: lines[0], Subfolder: filepath.ToSlash(sub), ProjectID: id(filepath.Clean(lines[1]))}, nil
+	common := filepath.Clean(lines[1])
+	return Checkout{
+		Root:      lines[0],
+		Subfolder: filepath.ToSlash(sub),
+		ProjectID: id(common),
+		GitDir:    filepath.Clean(lines[2]),
+		CommonDir: common,
+	}, nil
 }
 
 func id(commonDir string) string {

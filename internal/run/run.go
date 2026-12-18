@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 
 	"github.com/QuantumFF/ibx/internal/checkoutsync"
 	"github.com/QuantumFF/ibx/internal/dirs"
@@ -42,15 +43,22 @@ func Execute(req Request, stdout, stderr io.Writer) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	mirror := checkoutsync.MirrorPath(req.Dirs.Mirrors, checkout)
-	if err := checkoutsync.Push(m, checkout, mirror); err != nil {
+	if err := checkoutsync.Push(m, checkout, req.Dirs.Mirrors); err != nil {
+		return 0, err
+	}
+	gitDir, err := filepath.Rel(checkout.Root, checkout.GitDir)
+	if err != nil {
 		return 0, err
 	}
 	result, err := helper.Start(m, helperPath, helper.Request{
-		Run:     newID(),
-		Part:    0,
-		Dir:     path.Join(mirror, checkout.Subfolder),
-		Command: req.Command,
+		Run:      newID(),
+		Part:     0,
+		Dir:      path.Join(checkout.Root, checkout.Subfolder),
+		Command:  req.Command,
+		Mirrors:  req.Dirs.Mirrors,
+		Checkout: checkout.Root,
+		GitDir:   filepath.ToSlash(gitDir),
+		Mirrored: []string{checkout.Root, checkout.CommonDir},
 	}, stdout, stderr)
 	if err != nil {
 		return 0, err

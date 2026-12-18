@@ -7,8 +7,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sync"
 	"syscall"
+
+	"github.com/QuantumFF/ibx/internal/mirrorpath"
 )
 
 func Serve(in io.Reader, out io.Writer) error {
@@ -29,15 +32,55 @@ func Serve(in io.Reader, out io.Writer) error {
 }
 
 func execute(req Request, frames frameWriter) (int, error) {
-	if err := os.MkdirAll(req.Dir, 0o755); err != nil {
+	paths, err := mirrorPaths(req)
+	if err != nil {
+		return 0, err
+	}
+	dir := paths.Path(req.Dir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return 0, fmt.Errorf("the helper could not make the Run's folder: %w", err)
 	}
-	cmd := exec.Command("bash", "-c", req.Command)
-	cmd.Dir = req.Dir
-	cmd.Stdout = stream{frames: frames, kind: frameStdout}
-	cmd.Stderr = stream{frames: frames, kind: frameStderr}
+	if err := linkGitDir(paths.Path(req.Checkout), req.GitDir); err != nil {
+		return 0, err
+	}
+	stdout := paths.Output(stream{frames: frames, kind: frameStdout})
+	stderr := paths.Output(stream{frames: frames, kind: frameStderr})
+	cmd := exec.Command("bash", "-c", paths.Command(req.Command))
+	cmd.Dir = dir
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	return ExitCode(cmd.Run())
+	code, err := ExitCode(cmd.Run())
+	return code, errors.Join(err, stdout.Flush(), stderr.Flush())
+}
+
+func mirrorPaths(req Request) (mirrorpath.Map, error) {
+	mirrors := req.Mirrors
+	if !filepath.IsAbs(mirrors) {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return mirrorpath.Map{}, fmt.Errorf("the helper could not find the home folder: %w", err)
+		}
+		mirrors = filepath.Join(home, mirrors)
+	}
+	if err := os.MkdirAll(mirrors, 0o755); err != nil {
+		return mirrorpath.Map{}, fmt.Errorf("the helper could not make the mirror folder: %w", err)
+	}
+	names := []string{mirrors}
+	if real, err := filepath.EvalSymlinks(mirrors); err == nil && real != mirrors {
+		names = append(names, real)
+	}
+	return mirrorpath.Map{Mirrors: names, Roots: req.Mirrored}, nil
+}
+
+func linkGitDir(mirror, gitDir string) error {
+	if gitDir == ".git" {
+		return nil
+	}
+	if err := os.WriteFile(filepath.Join(mirror, ".git"), []byte("gitdir: "+gitDir+"\n"), 0o644); err != nil {
+		return fmt.Errorf("the helper could not point the Mirror at its git folder: %w", err)
+	}
+	return nil
 }
 
 func ExitCode(err error) (int, error) {

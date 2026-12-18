@@ -9,10 +9,14 @@ import (
 )
 
 type Request struct {
-	Run     string `json:"run"`
-	Part    int    `json:"part"`
-	Dir     string `json:"dir"`
-	Command string `json:"command"`
+	Run      string   `json:"run"`
+	Part     int      `json:"part"`
+	Dir      string   `json:"dir"`
+	Command  string   `json:"command"`
+	Mirrors  string   `json:"mirrors"`
+	Checkout string   `json:"checkout"`
+	GitDir   string   `json:"git_dir"`
+	Mirrored []string `json:"mirrored"`
 }
 
 type Result struct {
