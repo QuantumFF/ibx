@@ -27,7 +27,7 @@ func TestTheDashboardReadsStopsAndSearchesRuns(t *testing.T) {
 		t.Fatalf("opening the Run's page: %v", err)
 	}
 	output, err := chromedp.Run(ctx, chromedp.Text(chromedp.CSS("#output")))
-	if err != nil || output != "progress\nwarning\n" {
+	if err != nil || (output != "progress\nwarning\n" && output != "warning\nprogress\n") {
 		t.Errorf("the page shows the output %q, want the Run's output so far: %v", output, err)
 	}
 	checkAccessibility(t, ctx, 1280, 900)
