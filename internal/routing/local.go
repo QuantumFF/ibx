@@ -157,12 +157,15 @@ func symbolicRefWrites(args []string) bool {
 
 func replaceWrites(args []string) bool {
 	positional := false
-	for _, a := range args {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
 		switch {
 		case slices.Contains([]string{"-d", "--delete", "-e", "--edit", "--graft", "--convert-graft-file"}, a):
 			return true
 		case a == "-l" || a == "--list":
 			return false
+		case a == "--format":
+			i++
 		case !strings.HasPrefix(a, "-"):
 			positional = true
 		}

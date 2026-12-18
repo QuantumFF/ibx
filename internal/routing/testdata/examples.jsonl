@@ -60,6 +60,7 @@
 {"command": "git replace -l 'abc*' && pnpm test", "expected": "send"}
 {"command": "git replace && pnpm test", "expected": "send"}
 {"command": "git replace --format=long && pnpm test", "expected": "send"}
+{"command": "git replace --format long && pnpm test", "expected": "send"}
 {"command": "git replace abc123 def456 && pnpm test", "expected": "advice"}
 {"command": "git replace --graft abc123 && pnpm test", "expected": "advice"}
 {"command": "git replace -d abc123", "expected": "local"}
