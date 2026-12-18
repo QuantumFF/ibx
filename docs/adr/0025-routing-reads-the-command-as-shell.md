@@ -4,11 +4,23 @@ Routing takes an agent's command line and a Project, and answers "send", "keep l
 
 ## Parsing, not matching text
 
-The Bash version matched regular expressions against the raw command, so `git commit -m "fix pnpm"` looked like a `pnpm` call, and quoting, heredocs and `bash -c` fooled it. Routing parses the command with `mvdan.cc/sh/v3/syntax`, the parser behind `shfmt`, and looks at every simple command: inside pipelines, lists, subshells, `$(…)`, loops, and the script given to `bash -c` or `sh -c`. Words that aren't plain text, such as `$VAR`, never match anything. A command that doesn't parse stays local, since the agent's shell would reject it too. Wrappers that only start another command, such as `env`, `timeout`, `nice` and `nohup`, are looked through.
+The Bash version matched regular expressions against the raw command, so `git commit -m "fix pnpm"` looked like a `pnpm` call, and quoting, heredocs and `bash -c` fooled it. Routing parses the command with `mvdan.cc/sh/v3/syntax`, the parser behind `shfmt`, and looks at every simple command: inside pipelines, lists, subshells, `$(…)`, loops, and the script given to `bash -c` or `sh -c`. Words that aren't plain text, such as `$VAR`, never match anything. A command that doesn't parse stays local, since the agent's shell would reject it too. Wrappers that only start another command, such as `env`, `timeout`, `nice` and `nohup`, are looked through, and so are package runners, as the next section describes.
 
 ## Heavy commands come from the Project
 
 A simple command is heavy when the longest key under `[commands]` in the Project's settings ([ADR 0012](0012-project-settings-in-ibx-toml.md)) whose words begin it has `heavy = true`. `pnpm test` matches `pnpm test --run x`; a key of one word, such as `pnpm`, matches every use of it, and a longer key with `heavy = false` can exempt one use again. Before the first word is compared, a path is reduced to its name unless the key holds a `/`, so `./node_modules/.bin/vitest` matches `vitest`. ibx has no built-in list of heavy tools ([ADR 0001](0001-general-tool-for-one-persons-machines.md)); the settings that `ibx project on` suggests are where common ones start.
+
+### Each form a command takes
+
+Agents start one tool in many forms: `pnpm exec vitest`, `npx vitest`, `pnpm --filter @scope/web exec vitest`, `pnpm -C apps/web exec tsc`, `pnpm -s typecheck`. With keys matched only against the literal words, a monorepo needed one key per package, selector and runner; one Project's `ibx.toml` grew to 308 keys. `commandline.Forms` lists the forms a command takes as each wrapper or runner is looked through, one step at a time, and the first form that any key matches decides:
+
+- a wrapper such as `env`, `timeout` or `corepack` gives the command it starts;
+- the options of `pnpm`, `npm`, `yarn` and `bun` that select packages or change output, such as `--filter`, `-C`, `-r`, `-w`, `--prefix` and `-s`, are dropped, so `pnpm --filter web typecheck` becomes `pnpm typecheck`;
+- `pnpm run test` becomes `pnpm test`, and `npm run-script` becomes `npm run`;
+- `npx`, `pnpx`, `bunx`, `pnpm exec`, `pnpm dlx`, `npm exec`, `yarn exec` and `bun x` give the program they start;
+- `pnpm X` and `yarn X` give `X` when `X` isn't one of the runner's own commands, since both run a script of that name or else the program, so `pnpm vitest` matches `vitest`. Their own commands, such as `add`, `install` and `publish`, stay, so `pnpm add -D vitest` doesn't match `vitest`.
+
+Taking the first form that matches, rather than any heavy form, keeps exemptions working: a key `pnpm exec` with `heavy = false` exempts `pnpm --filter web exec vitest` although `vitest` is heavy. `Settings.ForCommand`, which gives a Run its key's settings such as `repeatable` and Project Secrets, matches through the same forms, so a command that routing sends gets the settings of the key that sent it.
 
 ## What stays on the Sender
 
@@ -47,6 +59,8 @@ A sent command becomes one call, `ibx run --agent <name> '<command>'`. Codex mat
 - **Regular expressions, as in the Bash version.** Rejected for the mistakes above, which the README of the Bash version lists.
 - **A built-in list of heavy tools.** Rejected for [ADR 0001](0001-general-tool-for-one-persons-machines.md), and because whether `pnpm lint` is heavy depends on the Project.
 - **Refusing a meaningless reason for every command.** Rejected because it would block harmless commands such as `IBX_LOCAL=1 ls` that would run locally anyway.
+- **Patterns in keys, such as `pnpm * exec vitest`.** Rejected because each Project would still have to spell out every runner and selector, and a pattern can't tell an option's value from the command it precedes.
+- **Any heavy form wins.** Rejected because a key with `heavy = false` could then never exempt a use that a runner leads to a heavy tool.
 
 ## Consequences
 

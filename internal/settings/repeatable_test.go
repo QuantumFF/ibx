@@ -63,3 +63,32 @@ func TestACommandTakesTheSettingsOfTheLongestCommandItStartsWith(t *testing.T) {
 		t.Errorf("pnpm test e2e needs the Project Secrets %q, want DB_URL and API_KEY from the longer key", got)
 	}
 }
+
+func TestACommandStartedThroughARunnerTakesItsToolsSettings(t *testing.T) {
+	s := settings.Settings{Commands: map[string]settings.Command{
+		"vitest":         {Heavy: true, Repeatable: true, Secrets: []string{"DB_URL"}},
+		"pnpm typecheck": {Heavy: true, Repeatable: true},
+		"pnpm exec":      {Heavy: false},
+		"./scripts/e2e":  {Heavy: true},
+	}}
+	for command, want := range map[string]settings.Command{
+		"vitest run":                             s.Commands["vitest"],
+		"pnpm --filter @shop/web exec vitest":    s.Commands["pnpm exec"],
+		"pnpm --filter @shop/web vitest run":     s.Commands["vitest"],
+		"npx vitest":                             s.Commands["vitest"],
+		"./node_modules/.bin/vitest":             s.Commands["vitest"],
+		"pnpm -C apps/web typecheck":             s.Commands["pnpm typecheck"],
+		"pnpm --filter=./apps/web run typecheck": s.Commands["pnpm typecheck"],
+		"env CI=1 timeout 600 pnpm -s typecheck": s.Commands["pnpm typecheck"],
+		"pnpm add vitest":                        {},
+		"scripts/e2e":                            {},
+	} {
+		got := s.ForCommand(command)
+		if got.Heavy != want.Heavy || got.Repeatable != want.Repeatable || len(got.Secrets) != len(want.Secrets) {
+			t.Errorf("ForCommand(%q) = %+v, want %+v", command, got, want)
+		}
+	}
+	if !s.Repeatable("pnpm --filter @shop/web vitest run") {
+		t.Errorf("pnpm --filter @shop/web vitest run isn't repeatable, want vitest's setting")
+	}
+}
