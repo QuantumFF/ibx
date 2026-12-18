@@ -146,6 +146,8 @@ func serve(req Request, input *bufio.Reader, frames frameWriter) error {
 			return err
 		}
 		return reply(frames, r)
+	case OpRead:
+		return readOutput(req.State, req.Run, req.Part, req.Offset, req.Tail, frames)
 	case OpList:
 		runs, err := listRuns(req.State)
 		if err != nil {

@@ -5,6 +5,7 @@ import (
 	"embed"
 	"html/template"
 	"io/fs"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -16,25 +17,32 @@ import (
 var web embed.FS
 
 type page struct {
-	Path  string
-	Title string
-	file  string
-	load  func(Operations) (any, error)
-	fixed func(Operations) (any, error)
-	tmpl  *template.Template
+	Path     string
+	Title    string
+	Hidden   bool
+	file     string
+	load     func(Operations) (any, error)
+	query    func(Operations, url.Values) (any, error)
+	fixed    func(Operations) (any, error)
+	controls func(Operations) (any, error)
+	tmpl     *template.Template
 }
 
 type view struct {
-	Page  *page
-	Pages []*page
-	Data  any
-	Fixed any
+	Page     *page
+	Pages    []*page
+	Data     any
+	Query    url.Values
+	Fixed    any
+	Controls any
 }
 
 func newPages() ([]*page, error) {
 	pages := []*page{
 		{Path: "/", Title: "Pool", file: "pool.html", load: loadPool},
 		{Path: machinesPath, Title: "Machines", file: "machines.html", load: loadMachines, fixed: loadAddMachine},
+		{Path: "/runs", Title: "Runs", file: "runs.html", query: searchRuns, controls: runsControls},
+		{Path: "/run", Title: "Run", Hidden: true, file: "run.html", query: loadRun},
 	}
 	funcs := template.FuncMap{"when": when, "took": took, "exit": exit, "join": join}
 	for _, p := range pages {
@@ -55,7 +63,7 @@ func static() fs.FS {
 	return sub
 }
 
-func (p *page) render(ops Operations, pages []*page, block string) ([]byte, error) {
+func (p *page) render(ops Operations, pages []*page, block string, query url.Values) ([]byte, error) {
 	var fixed any
 	if p.fixed != nil && block != "live" {
 		var err error
@@ -63,16 +71,27 @@ func (p *page) render(ops Operations, pages []*page, block string) ([]byte, erro
 			return nil, err
 		}
 	}
-	return p.renderWith(ops, pages, block, fixed)
+	return p.renderWith(ops, pages, block, query, fixed)
 }
 
-func (p *page) renderWith(ops Operations, pages []*page, block string, fixed any) ([]byte, error) {
-	data, err := p.load(ops)
+func (p *page) renderWith(ops Operations, pages []*page, block string, query url.Values, fixed any) ([]byte, error) {
+	v := view{Page: p, Pages: pages, Query: query, Fixed: fixed}
+	var err error
+	if p.query != nil {
+		v.Data, err = p.query(ops, query)
+	} else {
+		v.Data, err = p.load(ops)
+	}
 	if err != nil {
 		return nil, err
 	}
+	if p.controls != nil && block == "layout.html" {
+		if v.Controls, err = p.controls(ops); err != nil {
+			return nil, err
+		}
+	}
 	var b bytes.Buffer
-	err = p.tmpl.ExecuteTemplate(&b, block, view{Page: p, Pages: pages, Data: data, Fixed: fixed})
+	err = p.tmpl.ExecuteTemplate(&b, block, v)
 	return b.Bytes(), err
 }
 

@@ -153,6 +153,44 @@ pre {
   overflow-wrap: anywhere;
 }
 
+.search {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: 0 1rem;
+}
+
+.search label {
+  display: block;
+  font-weight: 600;
+}
+
+.search input,
+.search select {
+  width: 100%;
+  font: inherit;
+}
+
+.hint {
+  display: block;
+  font-size: 0.9em;
+  color: var(--muted);
+}
+
+button {
+  font: inherit;
+  padding: 0.25rem 0.75rem;
+}
+
+.output {
+  max-height: 70vh;
+  overflow: auto;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  background: var(--card);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -224,4 +262,8 @@ select {
 
 .suggestions li {
   margin-bottom: 0.5rem;
+}
+
+.stderr {
+  font-style: italic;
 }

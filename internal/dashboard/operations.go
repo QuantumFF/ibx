@@ -22,6 +22,8 @@ type Operations interface {
 	AddMachine(machine.Report) (machine.TestResult, error)
 	DeclineMachine(machine.Report)
 	RemoveMachine(name string, forget bool) error
+	Stop(id string) error
+	Output(id string, tail int64) (run.Output, error)
 }
 
 func On(d dirs.Dirs) Operations {
@@ -80,4 +82,12 @@ func (s sender) RemoveMachine(name string, forget bool) error {
 		return machine.Forget(s.dirs, name)
 	}
 	return machine.Remove(s.dirs, name)
+}
+
+func (s sender) Stop(id string) error {
+	return run.Stop(s.dirs, id)
+}
+
+func (s sender) Output(id string, tail int64) (run.Output, error) {
+	return run.ReadOutput(s.dirs, id, tail)
 }

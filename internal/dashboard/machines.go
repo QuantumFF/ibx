@@ -122,7 +122,7 @@ func (s *Server) manageMachine(w http.ResponseWriter, r *http.Request) {
 		v.Problem = err.Error()
 		status = http.StatusUnprocessableEntity
 	}
-	body, err := s.page(machinesPath).renderWith(s.ops, s.pages, "layout.html", v)
+	body, err := s.page(machinesPath).renderWith(s.ops, s.pages, "layout.html", nil, v)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
