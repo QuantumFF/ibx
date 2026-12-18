@@ -81,3 +81,18 @@ func ForgetMachine(stateDir, machine string) error {
 	}
 	return errors.Join(problems...)
 }
+
+func Remembered(stateDir, machine string, current Sent) (bool, error) {
+	data, err := os.ReadFile(filepath.Join(stateDir, sentDir, machine+".json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var list []Sent
+	if err := json.Unmarshal(data, &list); err != nil {
+		return false, err
+	}
+	return slices.Contains(list, current), nil
+}

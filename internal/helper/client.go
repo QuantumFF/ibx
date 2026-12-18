@@ -103,6 +103,15 @@ func (h Helper) Runs() ([]RunInfo, error) {
 	return runs, json.Unmarshal(s.result, &runs)
 }
 
+func (h Helper) Report() (Report, error) {
+	s, err := h.session(Request{Op: OpReport, State: h.State}, false, io.Discard, io.Discard)
+	if err != nil {
+		return Report{}, err
+	}
+	var r Report
+	return r, json.Unmarshal(s.result, &r)
+}
+
 func (h Helper) Settings(changes ...SettingChange) (Settings, error) {
 	s, err := h.session(Request{Op: OpSettings, State: h.State, Settings: changes}, false, io.Discard, io.Discard)
 	if err != nil {

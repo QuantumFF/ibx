@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/QuantumFF/ibx/internal/checkoutsync"
+	"github.com/QuantumFF/ibx/internal/chooser"
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/mirrors"
@@ -90,7 +91,8 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 		return 0, err
 	}
 	entry.Timing = &runlog.Timing{}
-	r := &remoteRun{id: entry.Run, req: req, entry: entry, checkout: checkout, same: same, returned: loaded.Settings.Returned, withheld: loaded.Settings.Withheld, stdout: stdout, stderr: stderr}
+	r := &remoteRun{id: entry.Run, req: req, entry: entry, checkout: checkout, same: same, returned: loaded.Settings.Returned, withheld: loaded.Settings.Withheld, stdout: stdout, stderr: stderr,
+		needs: chooser.Needs{OS: loaded.Settings.OS, Arch: loaded.Settings.Arch, Memory: uint64(loaded.Settings.Memory)}}
 	if code, rejoined, err := r.rejoin(pool); rejoined || err != nil {
 		return code, err
 	}
@@ -105,6 +107,7 @@ type remoteRun struct {
 	same     rejoin.Request
 	returned []string
 	withheld []string
+	needs    chooser.Needs
 	stdout   io.Writer
 	stderr   io.Writer
 }
@@ -171,10 +174,7 @@ func (r *remoteRun) rejoin(pool []remote.Machine) (int, bool, error) {
 }
 
 func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
-	m, reason := choose(pool)
-	r.entry.Machine = m.Name
-	r.entry.Reason = reason
-	h, err := r.install(m)
+	m, h, err := r.choose(pool)
 	if err != nil {
 		return 0, err
 	}
@@ -282,13 +282,6 @@ func install(m remote.Machine, d dirs.Dirs) (helper.Helper, error) {
 		return helper.Helper{}, err
 	}
 	return helper.Helper{Machine: m, Path: path, State: d.Machine}, nil
-}
-
-func choose(machines []remote.Machine) (remote.Machine, string) {
-	if len(machines) == 1 {
-		return machines[0], "the only Machine in the Pool"
-	}
-	return machines[0], "the first Machine in the Pool"
 }
 
 func sender() string {

@@ -9,6 +9,7 @@ type Source interface {
 	Disk(path string) (Disk, error)
 	Memory() (Memory, error)
 	CPU() (CPU, error)
+	Load() (Load, error)
 	Power() (Power, error)
 	Programs() ([]Program, error)
 }
@@ -34,6 +35,10 @@ type CPU struct {
 	Cores int           `json:"cores"`
 	Busy  time.Duration `json:"busy"`
 	Total time.Duration `json:"total"`
+}
+
+type Load struct {
+	Average float64 `json:"average"`
 }
 
 type Power struct {

@@ -1,12 +1,13 @@
 # A Machine's readings come from one place, and a test build can replace them
 
-The helper reads the time, free disk space, memory, CPU times, power and running programs through one interface, `readings.Source` in `internal/readings`. Every rule that depends on them, such as "unused for 14 days" or "idle for 10 minutes", asks that interface and nothing else. Nothing that a rule decides on calls `time.Now` or reads `/proc` directly.
+The helper reads the time, free disk space, memory, CPU times, the load average, power and running programs through one interface, `readings.Source` in `internal/readings`. Every rule that depends on them, such as "unused for 14 days" or "idle for 10 minutes", asks that interface and nothing else. Nothing that a rule decides on calls `time.Now` or reads `/proc` directly.
 
 The real readings come from `/proc`, `/sys` and `statfs`, with no library. A library such as gopsutil brings Windows and macOS dependencies into the helper for no gain, since ibx only runs on Linux ([ADR 0009](0009-the-sender-talks-to-the-helper-in-frames.md)).
 
 ## What each reading holds
 
 - CPU is the time all cores spent busy and in total since boot, not a percentage. A percentage needs two samples and a window, and the rule that wants one, idle for 10 minutes, owns that window. A test can supply growing totals together with a growing clock.
+- The load average is the first number in `/proc/loadavg`, the 1-minute average. The Chooser reads it once per request ([ADR 0035](0035-the-chooser-ranks-machines-by-free-cores.md)).
 - A Machine with no battery counts as plugged in. With a battery, the mains entry's `online` decides, and without a mains entry the battery's `status`, since some laptops name the mains entry `AC` or `ACAD` and some have none.
 - Programs are each process's ID and its name from `/proc/<pid>/comm`.
 

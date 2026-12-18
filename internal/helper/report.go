@@ -1,0 +1,55 @@
+package helper
+
+import (
+	"runtime"
+
+	"github.com/QuantumFF/ibx/internal/readings"
+)
+
+type Report struct {
+	OS       string          `json:"os"`
+	Arch     string          `json:"arch"`
+	Cores    int             `json:"cores"`
+	Load     float64         `json:"load"`
+	Memory   readings.Memory `json:"memory"`
+	Runs     []RunInfo       `json:"runs"`
+	Settings Settings        `json:"settings"`
+}
+
+func (r Report) Going() int {
+	return unfinished(r.Runs)
+}
+
+func unfinished(runs []RunInfo) int {
+	going := 0
+	for _, r := range runs {
+		if !r.Finished {
+			going++
+		}
+	}
+	return going
+}
+
+func report(state string) (Report, error) {
+	source := readings.ForMachine(state)
+	r := Report{OS: runtime.GOOS, Arch: runtime.GOARCH}
+	cpu, err := source.CPU()
+	if err != nil {
+		return r, err
+	}
+	load, err := source.Load()
+	if err != nil {
+		return r, err
+	}
+	if r.Memory, err = source.Memory(); err != nil {
+		return r, err
+	}
+	if r.Runs, err = listRuns(state); err != nil {
+		return r, err
+	}
+	if r.Settings, err = loadMachineSettings(state); err != nil {
+		return r, err
+	}
+	r.Cores, r.Load = cpu.Cores, load.Average
+	return r, nil
+}

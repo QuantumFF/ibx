@@ -222,12 +222,7 @@ func refuseNewRun(state string) error {
 	if err != nil {
 		return err
 	}
-	going := 0
-	for _, r := range runs {
-		if !r.Finished {
-			going++
-		}
-	}
+	going := unfinished(runs)
 	if going >= s.RunLimit {
 		return fmt.Errorf("this Machine has %s going, its limit of %s, so it takes no more until one ends", runCount(going), runCount(s.RunLimit))
 	}
