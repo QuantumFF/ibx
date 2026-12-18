@@ -96,7 +96,7 @@ func TestTimeKeepsTheSudoCommandItTimes(t *testing.T) {
 
 func TestRewriteReplacesTheWholeSudoWordAcrossALineContinuation(t *testing.T) {
 	t.Parallel()
-	got, err := sudo.Rewrite("su\\\ndo -n continued\nsudo -n plain\n", "ibx_sudo_f", "ibx_sudo_last")
+	got, err := sudo.Rewrite("su\\\ndo -n continued\nsudo -n plain\n", "ibx_sudo_f", "ibx_sudo_last", "ibx_sudo_password")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,11 +107,22 @@ func TestRewriteReplacesTheWholeSudoWordAcrossALineContinuation(t *testing.T) {
 
 func TestRewriteReplacesASudoInsideTheAssignmentOfAnotherSudo(t *testing.T) {
 	t.Parallel()
-	got, err := sudo.Rewrite("X=$(sudo cat /etc/a) sudo tee /etc/b\n", "ibx_sudo_f", "ibx_sudo_last")
+	got, err := sudo.Rewrite("X=$(sudo cat /etc/a) sudo tee /etc/b\n", "ibx_sudo_f", "ibx_sudo_last", "ibx_sudo_password")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := "X=$(ibx_sudo_f cat /etc/a) ibx_sudo_f tee /etc/b\n"; got != want {
+		t.Errorf("Rewrite gave %q, want %q", got, want)
+	}
+}
+
+func TestRewriteForgetsThePasswordInTheMainShellAfterABackgroundLastSudo(t *testing.T) {
+	t.Parallel()
+	got, err := sudo.Rewrite("sudo apk add nodejs\nsudo tee /etc/b <<EOF &#started\nline\nEOF\nwait\n", "ibx_sudo_f", "ibx_sudo_last", "ibx_sudo_password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "ibx_sudo_f apk add nodejs\nibx_sudo_f tee /etc/b <<EOF & unset ibx_sudo_password;#started\nline\nEOF\nwait\n"; got != want {
 		t.Errorf("Rewrite gave %q, want %q", got, want)
 	}
 }
