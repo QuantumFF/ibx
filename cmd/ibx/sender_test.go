@@ -72,6 +72,7 @@ func uniqueSleep(t *testing.T) string {
 }
 
 func TestTheSenderIsInThePoolWithoutBeingAdded(t *testing.T) {
+	t.Parallel()
 	s := newSenderOnly(t)
 
 	exit, list, stderr := run(t, s.sender.Command(s.ibx, "machine", "list"))
@@ -81,6 +82,7 @@ func TestTheSenderIsInThePoolWithoutBeingAdded(t *testing.T) {
 }
 
 func TestARunOnTheSenderRunsInTheRealCheckout(t *testing.T) {
+	t.Parallel()
 	s := newSenderOnly(t)
 	write(t, s.checkout, "a.txt", "changed, not committed\n")
 	sub := filepath.Join(s.checkout, "pkg")
@@ -104,6 +106,7 @@ func TestARunOnTheSenderRunsInTheRealCheckout(t *testing.T) {
 }
 
 func TestASandboxedCallIsHandedBackRatherThanRunOnTheSender(t *testing.T) {
+	t.Parallel()
 	s := newSenderOnly(t)
 
 	exit, stdout, stderr := s.ibxRun(t, s.checkout, "--agent", "codex", "--sandboxed", "touch ran-here")
@@ -117,6 +120,7 @@ func TestASandboxedCallIsHandedBackRatherThanRunOnTheSender(t *testing.T) {
 }
 
 func TestTheSameCommandRejoinsARunOnTheSender(t *testing.T) {
+	t.Parallel()
 	s := newSenderOnly(t)
 	command := "echo pid=$$; for i in 1 2 3 4; do echo $i; sleep 1; done; exit 3"
 
@@ -143,6 +147,7 @@ func TestTheSameCommandRejoinsARunOnTheSender(t *testing.T) {
 }
 
 func TestStopEndsARunOnTheSenderAndItShowsInTheSendersReport(t *testing.T) {
+	t.Parallel()
 	s := newSenderOnly(t)
 	sleep := uniqueSleep(t)
 	done := make(chan struct{})
@@ -180,6 +185,7 @@ func TestStopEndsARunOnTheSenderAndItShowsInTheSendersReport(t *testing.T) {
 }
 
 func TestARunOnTheSenderNobodyWaitsForStopsAfterTheUnattendedLimit(t *testing.T) {
+	t.Parallel()
 	s := newSenderOnly(t)
 	if exit, out, stderr := run(t, s.sender.Command(s.ibx, "machine", "set", s.sender.Name, "unattended_limit", "3s")); exit != 0 {
 		t.Fatalf("ibx machine set exited %d: %s%s", exit, out, stderr)

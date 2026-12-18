@@ -107,6 +107,7 @@ func TestAnUnreachableMachineIsSkipped(t *testing.T) {
 	cut, other := p.machines[0], p.machines[1]
 	setLoad(t, cut, 0)
 	setLoad(t, other, 8)
+	p.sender.NoticeCutsWithin(t, 3*time.Second)
 	cut.Cut(t)
 
 	e := p.runOnce(t)
@@ -146,6 +147,7 @@ func machinesUsed(entries []logEntry) map[string]int {
 }
 
 func TestRunsStartedAtOnceSpreadAcrossMachines(t *testing.T) {
+	t.Parallel()
 	p := newTwoMachines(t)
 	for _, m := range p.machines {
 		setLoad(t, m, 0)
@@ -161,6 +163,7 @@ func TestRunsStartedAtOnceSpreadAcrossMachines(t *testing.T) {
 }
 
 func TestARefusingMachineIsLeftOutOfTheNextChoice(t *testing.T) {
+	t.Parallel()
 	p := newTwoMachines(t)
 	limited, other := p.machines[0], p.machines[1]
 	setLoad(t, limited, 0)
@@ -176,6 +179,7 @@ func TestARefusingMachineIsLeftOutOfTheNextChoice(t *testing.T) {
 }
 
 func TestAnotherSendersRunsCountTowardsAMachinesLoad(t *testing.T) {
+	t.Parallel()
 	p := newTwoMachines(t)
 	busy, free := p.machines[0], p.machines[1]
 	other := harness.NewSender(t, p.machines...)
