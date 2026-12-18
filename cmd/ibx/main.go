@@ -14,7 +14,7 @@ import (
 
 var version = dirs.DevelopmentVersion
 
-const usage = "usage: ibx run COMMAND | ibx machine add NAME | ibx machine list | ibx dirs | ibx settings | ibx version"
+const usage = "usage: ibx run COMMAND | ibx machine add NAME | ibx machine list | ibx dirs | ibx settings | ibx project on|off|status|save | ibx version"
 
 func main() {
 	args := os.Args[1:]
@@ -39,6 +39,10 @@ func main() {
 		listMachines()
 	case len(args) == 1 && args[0] == "settings":
 		if err := printSettings(); err != nil {
+			report.Fail(err.Error())
+		}
+	case len(args) == 2 && args[0] == "project":
+		if err := projectCommand(args[1]); err != nil {
 			report.Fail(err.Error())
 		}
 	default:
