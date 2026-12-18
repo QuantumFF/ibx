@@ -17,6 +17,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/project"
 	"github.com/QuantumFF/ibx/internal/remote"
 	"github.com/QuantumFF/ibx/internal/report"
+	"github.com/QuantumFF/ibx/internal/settings"
 )
 
 type Request struct {
@@ -42,8 +43,13 @@ func Execute(req Request, stdout, stderr io.Writer) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	loaded, err := settings.Load(checkout, req.Dirs.Config)
+	if err != nil {
+		return 0, err
+	}
 	mirror := checkoutsync.MirrorPath(req.Dirs.Mirrors, checkout)
-	if err := checkoutsync.Push(m, checkout, mirror); err != nil {
+	target := checkoutsync.Target{Machine: m, Helper: helperPath, Checkout: checkout, Mirror: mirror, State: req.Dirs.State}
+	if err := checkoutsync.Push(target); err != nil {
 		return 0, err
 	}
 	result, err := helper.Start(m, helperPath, helper.Request{
@@ -54,6 +60,13 @@ func Execute(req Request, stdout, stderr io.Writer) (int, error) {
 	}, stdout, stderr)
 	if err != nil {
 		return 0, err
+	}
+	returned, err := checkoutsync.Pull(target, loaded.Settings.Returned)
+	if err != nil {
+		return 0, err
+	}
+	for _, message := range returned.Messages() {
+		report.Say(message)
 	}
 	return result.ExitCode, nil
 }

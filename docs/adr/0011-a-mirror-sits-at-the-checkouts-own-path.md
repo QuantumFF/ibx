@@ -6,5 +6,5 @@ A Checkout at `/home/me/src/app` has its Mirror at `.local/state/ibx/mirrors/hom
 
 ## Consequences
 
-- An untracked file deleted on the Sender stays in the Mirror until change detection replaces this full listing.
+- An untracked file deleted on the Sender is deleted from the Mirror too, because the record of the last sync ([ADR 0013](0013-files-come-back-by-comparing-with-the-last-sync.md)) still lists it.
 - The git folder is not copied yet, so git commands in a Run don't work yet.
