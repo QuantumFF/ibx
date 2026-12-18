@@ -1,0 +1,17 @@
+[commands."pnpm test"]
+heavy = true
+
+[commands."pnpm build"]
+heavy = true
+
+[commands."pnpm exec playwright"]
+heavy = true
+
+[commands.vitest]
+heavy = true
+
+[commands."go test"]
+heavy = true
+
+[commands."pnpm lint"]
+heavy = false

@@ -173,3 +173,9 @@ func flatten(m map[string]any, prefix toml.Key, sources map[string]Source) ([]Va
 	}
 	return values, nil
 }
+
+func Parse(data []byte) (Settings, error) {
+	var s Settings
+	err := decodeLayer(data, &s)
+	return s, err
+}
