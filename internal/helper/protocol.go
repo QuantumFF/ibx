@@ -18,6 +18,7 @@ const (
 	OpList     Op = "list"
 	OpSettings Op = "settings"
 	OpReport   Op = "report"
+	OpRetry    Op = "retry"
 )
 
 type Request struct {
@@ -38,6 +39,8 @@ type Request struct {
 	Interrupt bool            `json:"interrupt,omitempty"`
 	Helpers   string          `json:"helpers,omitempty"`
 	Settings  []SettingChange `json:"settings,omitempty"`
+	Setup     *SetupMark      `json:"setup,omitempty"`
+	Setups    []string        `json:"setups,omitempty"`
 }
 
 type Ending string

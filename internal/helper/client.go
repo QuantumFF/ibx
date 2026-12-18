@@ -103,12 +103,21 @@ func (h Helper) Runs() ([]RunInfo, error) {
 	return runs, json.Unmarshal(s.result, &runs)
 }
 
-func (h Helper) Report() (Report, error) {
-	s, err := h.session(Request{Op: OpReport, State: h.State}, false, io.Discard, io.Discard)
+func (h Helper) Report(setups ...string) (Report, error) {
+	s, err := h.session(Request{Op: OpReport, State: h.State, Setups: setups}, false, io.Discard, io.Discard)
 	if err != nil {
 		return Report{}, err
 	}
 	var r Report
+	return r, json.Unmarshal(s.result, &r)
+}
+
+func (h Helper) RetrySetups(keys ...string) (RetryResult, error) {
+	s, err := h.session(Request{Op: OpRetry, State: h.State, Setups: keys}, false, io.Discard, io.Discard)
+	if err != nil {
+		return RetryResult{}, err
+	}
+	var r RetryResult
 	return r, json.Unmarshal(s.result, &r)
 }
 

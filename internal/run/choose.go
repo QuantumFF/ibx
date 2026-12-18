@@ -11,6 +11,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/mirrors"
 	"github.com/QuantumFF/ibx/internal/remote"
 	"github.com/QuantumFF/ibx/internal/runlog"
+	"github.com/QuantumFF/ibx/internal/setup"
 )
 
 const answerWithin = 4 * time.Second
@@ -20,6 +21,7 @@ type answer struct {
 	helper helper.Helper
 	state  chooser.Machine
 	ok     bool
+	setups []setup.Script
 }
 
 func (r *remoteRun) choose(pool []remote.Machine) (remote.Machine, helper.Helper, error) {
@@ -30,6 +32,7 @@ func (r *remoteRun) choose(pool []remote.Machine) (remote.Machine, helper.Helper
 	}
 	states := make([]chooser.Machine, len(pool))
 	helpers := make([]helper.Helper, len(pool))
+	setups := make([][]setup.Script, len(pool))
 	for i, m := range pool {
 		states[i] = chooser.Machine{Name: m.Name, Unreachable: fmt.Sprintf("no answer within %s", answerWithin)}
 	}
@@ -38,7 +41,7 @@ func (r *remoteRun) choose(pool []remote.Machine) (remote.Machine, helper.Helper
 	for waiting := len(pool); waiting > 0 && (!expired || !usable); {
 		select {
 		case a := <-answers:
-			states[a.index], helpers[a.index] = a.state, a.helper
+			states[a.index], helpers[a.index], setups[a.index] = a.state, a.helper, a.setups
 			usable = usable || a.ok
 			waiting--
 		case <-limit:
@@ -54,6 +57,7 @@ func (r *remoteRun) choose(pool []remote.Machine) (remote.Machine, helper.Helper
 	for i, m := range pool {
 		if m.Name == choice.Machine {
 			r.entry.Machine = m.Name
+			r.needed = setups[i]
 			return m, helpers[i], nil
 		}
 	}
@@ -67,7 +71,11 @@ func (r *remoteRun) ask(index int, m remote.Machine) answer {
 		a.state = refused(m.Name, err)
 		return a
 	}
-	report, err := h.Report()
+	keys := make([]string, len(r.scripts))
+	for i, s := range r.scripts {
+		keys[i] = s.Mark.Key
+	}
+	report, err := h.Report(keys...)
 	if err != nil {
 		a.state = refused(m.Name, err)
 		return a
@@ -86,6 +94,7 @@ func (r *remoteRun) ask(index int, m remote.Machine) answer {
 		RunLimit:        report.Settings.RunLimit,
 		Mirror:          r.mirrorOn(m, h),
 	}
+	a.setups, a.state.SetupFailed = r.setupsFor(report.Setups)
 	return a
 }
 

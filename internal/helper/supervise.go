@@ -234,6 +234,13 @@ func (r *supervisedRun) finish() error {
 	if r.ending == Unattended {
 		result.UnattendedLimit = r.limit
 	}
+	if r.req.Setup != nil {
+		if err := endSetup(r.req, r.ending, result.ExitCode); err != nil {
+			if err := r.frames.write(frameStderr, []byte("ibx: the helper could not record how the Setup Script ended: "+err.Error()+"\n")); err != nil {
+				return err
+			}
+		}
+	}
 	payload, err := json.Marshal(result)
 	if err != nil {
 		return err

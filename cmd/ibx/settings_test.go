@@ -177,12 +177,14 @@ func TestEveryCheckoutOfAProjectSeesTheSameSettings(t *testing.T) {
 
 func TestInvalidSettingsNameTheFileAndTheProblem(t *testing.T) {
 	cases := map[string]struct{ content, problem string }{
-		"syntax":       {"returned = [\n", "line"},
-		"unknown key":  {"retruned = [\"x\"]\n", "unknown setting retruned"},
-		"wrong type":   {"[commands.\"pnpm test\"]\nheavy = \"yes\"\n", "heavy"},
-		"bad os":       {"os = \"windows\"\n", "os \"windows\""},
-		"bad memory":   {"memory = \"lots\"\n", "memory \"lots\""},
-		"outside path": {"returned = [\"../elsewhere\"]\n", "../elsewhere"},
+		"syntax":            {"returned = [\n", "line"},
+		"unknown key":       {"retruned = [\"x\"]\n", "unknown setting retruned"},
+		"wrong type":        {"[commands.\"pnpm test\"]\nheavy = \"yes\"\n", "heavy"},
+		"bad os":            {"os = \"windows\"\n", "os \"windows\""},
+		"bad memory":        {"memory = \"lots\"\n", "memory \"lots\""},
+		"outside path":      {"returned = [\"../elsewhere\"]\n", "../elsewhere"},
+		"replay_on outside": {"[setup]\nreplay_on = [\"/etc/passwd\"]\n", "/etc/passwd"},
+		"shared name":       {"[setup]\nshared = [\"../node\"]\n", "../node"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

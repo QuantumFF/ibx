@@ -27,6 +27,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/report"
 	"github.com/QuantumFF/ibx/internal/runlog"
 	"github.com/QuantumFF/ibx/internal/settings"
+	"github.com/QuantumFF/ibx/internal/setup"
 	"github.com/QuantumFF/ibx/internal/terminal"
 	"github.com/QuantumFF/ibx/internal/withheld"
 )
@@ -90,8 +91,12 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 	if err != nil {
 		return 0, err
 	}
+	scripts, err := setup.Scripts(checkout, loaded.Settings.Setup, req.Dirs.Config)
+	if err != nil {
+		return 0, err
+	}
 	entry.Timing = &runlog.Timing{}
-	r := &remoteRun{id: entry.Run, req: req, entry: entry, checkout: checkout, same: same, returned: loaded.Settings.Returned, withheld: loaded.Settings.Withheld, stdout: stdout, stderr: stderr,
+	r := &remoteRun{scripts: scripts, id: entry.Run, req: req, entry: entry, checkout: checkout, same: same, returned: loaded.Settings.Returned, withheld: loaded.Settings.Withheld, stdout: stdout, stderr: stderr,
 		needs: chooser.Needs{OS: loaded.Settings.OS, Arch: loaded.Settings.Arch, Memory: uint64(loaded.Settings.Memory)}}
 	if code, rejoined, err := r.rejoin(pool); rejoined || err != nil {
 		return code, err
@@ -108,6 +113,8 @@ type remoteRun struct {
 	returned []string
 	withheld []string
 	needs    chooser.Needs
+	scripts  []setup.Script
+	needed   []setup.Script
 	stdout   io.Writer
 	stderr   io.Writer
 }
@@ -200,6 +207,20 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	start := helper.Request{
+		Dir:      path.Join(r.checkout.Root, r.checkout.Subfolder),
+		Command:  r.req.Command,
+		Mirrors:  r.req.Dirs.Mirrors,
+		Checkout: r.checkout.Root,
+		GitDir:   filepath.ToSlash(gitDir),
+		Mirrored: []string{r.checkout.Root, r.checkout.CommonDir},
+		Mirror:   target.Mirror,
+		Uses:     target.Uses(),
+		Helpers:  r.req.Dirs.Helpers,
+	}
+	if err := r.setUp(m, h, start); err != nil {
+		return 0, err
+	}
 	id := r.entry.Run
 	if err := rejoin.Remember(r.req.Dirs.State, r.same, rejoin.Record{Run: id, Machine: m.Name, Files: files}); err != nil {
 		return 0, err
@@ -215,20 +236,8 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 		defer stopOnInterrupt(h, id)()
 	}
 	step = time.Now()
-	result, err := h.Start(helper.Request{
-		Run:      id,
-		Part:     0,
-		Dir:      path.Join(r.checkout.Root, r.checkout.Subfolder),
-		Command:  r.req.Command,
-		Mirrors:  r.req.Dirs.Mirrors,
-		Checkout: r.checkout.Root,
-		GitDir:   filepath.ToSlash(gitDir),
-		Mirrored: []string{r.checkout.Root, r.checkout.CommonDir},
-		Mirror:   target.Mirror,
-		Uses:     target.Uses(),
-		Gone:     gone,
-		Helpers:  r.req.Dirs.Helpers,
-	}, r.stdout, r.stderr)
+	start.Run, start.Gone = id, gone
+	result, err := h.Start(start, r.stdout, r.stderr)
 	r.entry.Timing.Command = runlog.Since(step)
 	if err != nil {
 		return 0, err

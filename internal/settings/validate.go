@@ -30,7 +30,13 @@ var (
 	operatingSystems = []string{"linux"}
 	processorTypes   = []string{"amd64", "arm64"}
 	secretName       = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	SharedScriptName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 )
+
+func insideCheckout(p string) bool {
+	clean := path.Clean(p)
+	return p != "" && !path.IsAbs(p) && clean != ".." && !strings.HasPrefix(clean, "../")
+}
 
 func (s Settings) validate() error {
 	if err := oneOf("os", s.OS, operatingSystems); err != nil {
@@ -40,8 +46,18 @@ func (s Settings) validate() error {
 		return err
 	}
 	for _, folder := range s.Returned {
-		if folder == "" || path.IsAbs(folder) || path.Clean(folder) == ".." || strings.HasPrefix(path.Clean(folder), "../") {
+		if !insideCheckout(folder) {
 			return fmt.Errorf("returned folder %q must be a path inside the Checkout", folder)
+		}
+	}
+	for _, file := range s.Setup.ReplayOn {
+		if !insideCheckout(file) {
+			return fmt.Errorf("setup.replay_on: %q must be a path inside the Checkout", file)
+		}
+	}
+	for _, name := range s.Setup.Shared {
+		if !SharedScriptName.MatchString(name) {
+			return fmt.Errorf("setup.shared: %q is not a shared Setup Script name; use letters, digits, - and _", name)
 		}
 	}
 	if err := patterns("withheld", s.Withheld); err != nil {

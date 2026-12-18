@@ -47,7 +47,7 @@ returned = ["playwright-report", "test-results"]  project
 func TestTurningOnPrintsInstructionsForTheAgent(t *testing.T) {
 	p := newProject(t)
 	out := p.mustIBX(p.checkout, "project", "on")
-	for _, want := range []string{"Saved ~/src/shop/ibx.toml", "ibx project save", "ibx run '<command>'", "125"} {
+	for _, want := range []string{"Saved ~/src/shop/ibx.toml", "ibx project save", "ibx run '<command>'", "125", "[setup]", "ibx setup share", "sudo"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("instructions lack %q:\n%s", want, out)
 		}

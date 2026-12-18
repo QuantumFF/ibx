@@ -156,3 +156,15 @@ func (s *Sender) InstallProgram(t testing.TB, name, script string) {
 		t.Fatal(err)
 	}
 }
+
+func (s *Sender) Know(t testing.TB, m *Machine) {
+	t.Helper()
+	f, err := os.OpenFile(s.config, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	if _, err := f.WriteString(m.sshConfig()); err != nil {
+		t.Fatal(err)
+	}
+}

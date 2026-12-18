@@ -7,13 +7,14 @@ import (
 )
 
 type Report struct {
-	OS       string          `json:"os"`
-	Arch     string          `json:"arch"`
-	Cores    int             `json:"cores"`
-	Load     float64         `json:"load"`
-	Memory   readings.Memory `json:"memory"`
-	Runs     []RunInfo       `json:"runs"`
-	Settings Settings        `json:"settings"`
+	OS       string                 `json:"os"`
+	Arch     string                 `json:"arch"`
+	Cores    int                    `json:"cores"`
+	Load     float64                `json:"load"`
+	Memory   readings.Memory        `json:"memory"`
+	Runs     []RunInfo              `json:"runs"`
+	Settings Settings               `json:"settings"`
+	Setups   map[string]SetupRecord `json:"setups,omitempty"`
 }
 
 func (r Report) Going() int {
@@ -30,7 +31,7 @@ func unfinished(runs []RunInfo) int {
 	return going
 }
 
-func report(state string) (Report, error) {
+func report(state string, setups []string) (Report, error) {
 	source := readings.ForMachine(state)
 	r := Report{OS: runtime.GOOS, Arch: runtime.GOARCH}
 	cpu, err := source.CPU()
@@ -48,6 +49,9 @@ func report(state string) (Report, error) {
 		return r, err
 	}
 	if r.Settings, err = loadMachineSettings(state); err != nil {
+		return r, err
+	}
+	if r.Setups, err = setupRecords(state, setups); err != nil {
 		return r, err
 	}
 	r.Cores, r.Load = cpu.Cores, load.Average
