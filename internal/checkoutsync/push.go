@@ -29,9 +29,6 @@ func MirrorPath(mirrors string, c project.Checkout) string {
 }
 
 func Push(t Target) error {
-	if err := pushGit(t); err != nil {
-		return err
-	}
 	b, unlock, err := lockBase(t)
 	if err != nil {
 		return err
@@ -76,10 +73,23 @@ func Push(t Target) error {
 			delete(b.Files, p)
 		}
 	}
+	senderGit, err := gitFingerprint(t.Checkout.CommonDir)
+	if err != nil {
+		return err
+	}
+	mirror, err := probeMirror(t, unchanged)
+	if err != nil {
+		return err
+	}
+	if senderGit == "" || mirror.Git != senderGit {
+		if err := pushGit(t); err != nil {
+			return err
+		}
+	}
 	if err := copyToMirror(t, changed, "--delete-missing-args"); err != nil {
 		return err
 	}
-	if err := copyToMirror(t, unchanged, "--ignore-existing"); err != nil {
+	if err := copyToMirror(t, mirror.Missing, "--ignore-existing", "--ignore-missing-args"); err != nil {
 		return err
 	}
 	return b.save()
@@ -93,7 +103,7 @@ func pushGit(t Target) error {
 }
 
 func listCheckout(root string) ([]string, error) {
-	cmd := exec.Command("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	cmd := exec.Command("git", append([]string{"ls-files", "-z", "--cached", "--others", "--exclude-standard"}, dependencyExcludes()...)...)
 	cmd.Dir = root
 	out, err := cmd.Output()
 	if err != nil {
@@ -101,19 +111,19 @@ func listCheckout(root string) ([]string, error) {
 	}
 	var list []string
 	for p := range strings.SplitSeq(strings.TrimSuffix(string(out), "\x00"), "\x00") {
-		if p != "" && !IsConflictCopy(p) {
+		if p != "" && !IsConflictCopy(p) && !inDependencyFolder(p) {
 			list = append(list, p)
 		}
 	}
 	return list, nil
 }
 
-func copyToMirror(t Target, files []string, option string) error {
+func copyToMirror(t Target, files []string, options ...string) error {
 	if len(files) == 0 {
 		return nil
 	}
-	return rsync(t, files, "copying "+t.Checkout.Root+" to the Machine "+t.Machine.Name,
-		option, "--mkpath", t.Checkout.Root+"/", t.Machine.RsyncPath(t.Mirror+"/"))
+	args := append(options, "--mkpath", t.Checkout.Root+"/", t.Machine.RsyncPath(t.Mirror+"/"))
+	return rsync(t, files, "copying "+t.Checkout.Root+" to the Machine "+t.Machine.Name, args...)
 }
 
 func rsync(t Target, files []string, doing string, args ...string) error {

@@ -139,6 +139,9 @@ func senderVersion(file string, cached entry) (string, senderStat, error) {
 		return cached.SeenVersion, s, nil
 	}
 	v, err := version(file, s.Kind)
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return "", s, nil
+	}
 	return v, s, err
 }
 

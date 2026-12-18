@@ -75,10 +75,14 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 	}
 	entry.Machine = m.Name
 	entry.Reason = reason
+	timing := &runlog.Timing{}
+	entry.Timing = timing
+	step := time.Now()
 	h, err := install(m, req.Dirs)
 	if err != nil {
 		return 0, err
 	}
+	timing.Connect = runlog.Since(step)
 	loaded, err := settings.Load(checkout, req.Dirs.Config)
 	if err != nil {
 		return 0, err
@@ -89,9 +93,11 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 		return 0, err
 	}
 	target := checkoutsync.Target{Machine: m, Helper: h.Path, Checkout: checkout, Mirrors: req.Dirs.Mirrors, Mirror: mirror, State: req.Dirs.State}
+	step = time.Now()
 	if err := checkoutsync.Push(target); err != nil {
 		return 0, err
 	}
+	timing.Push = runlog.Since(step)
 	gitDir, err := filepath.Rel(checkout.Root, checkout.GitDir)
 	if err != nil {
 		return 0, err
@@ -100,6 +106,7 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 	if isTerminal(os.Stdin) {
 		defer stopOnInterrupt(h, id)()
 	}
+	step = time.Now()
 	result, err := h.Start(helper.Request{
 		Run:      id,
 		Part:     0,
@@ -113,6 +120,7 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 		Uses:     target.Uses(),
 		Gone:     gone,
 	}, stdout, stderr)
+	timing.Command = runlog.Since(step)
 	if err != nil {
 		return 0, err
 	}
@@ -130,7 +138,9 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 		report.Say(fmt.Sprintf("nobody was waiting for the Run %s for %s, so the Machine %s stopped it", id, result.UnattendedLimit, m.Name))
 		return result.ExitCode, nil
 	}
+	step = time.Now()
 	returned, err := checkoutsync.Pull(target, loaded.Settings.Returned)
+	timing.Return = runlog.Since(step)
 	if err != nil {
 		return 0, err
 	}
@@ -177,7 +187,7 @@ func machines(d dirs.Dirs) ([]remote.Machine, error) {
 	}
 	machines := make([]remote.Machine, len(p.Machines))
 	for i, m := range p.Machines {
-		machines[i] = remote.Machine{Name: m.Name}
+		machines[i] = remote.Machine{Name: m.Name, Sockets: d.Sockets}
 	}
 	return machines, nil
 }

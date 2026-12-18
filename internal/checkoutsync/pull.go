@@ -171,7 +171,7 @@ func fetch(t Target, files []Stat, staging string) error {
 		paths[i] = s.Path
 	}
 	return rsync(t, paths, "copying the Run's files back from the Machine "+t.Machine.Name,
-		t.Machine.RsyncPath(t.Mirror+"/"), staging+"/")
+		"--ignore-missing-args", t.Machine.RsyncPath(t.Mirror+"/"), staging+"/")
 }
 
 func apply(root, staging string, s Stat, b *base, out *Returned) error {
@@ -288,7 +288,7 @@ func applyDeletion(root, p string, b *base, out *Returned) error {
 		return err
 	case senderVer == "":
 	case senderVer == before.Version:
-		if err := os.Remove(target); err != nil {
+		if err := os.Remove(target); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 		out.Deleted = append(out.Deleted, p)

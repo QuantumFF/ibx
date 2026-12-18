@@ -4,7 +4,13 @@ For each Mirror, the Sender keeps a record of every file as it was last synced: 
 
 ## Sending
 
-A push hashes each listed file, reusing the recorded hash while the file's size, modification time and change time stay the same. Files whose hash differs from the record, and recorded files that are gone from the Sender, go to the Mirror with `--delete-missing-args`. The rest go with `--ignore-existing`, which restores a file missing from the Mirror but never overwrites one. A second Run's push therefore doesn't undo what a first Run has written there, and a Mirror deleted between Runs is filled again. Hashes are taken before the copy, so a file the agent edits during the copy counts as changed on the Sender and is never overwritten later. The git folder is copied first, by its own `rsync --delete`, outside the record ([ADR 0011](0011-a-mirror-sits-at-the-checkouts-own-path.md)).
+A push hashes each listed file, reusing the recorded hash while the file's size, modification time and change time stay the same. Files whose hash differs from the record, and recorded files that are gone from the Sender, go to the Mirror with `--delete-missing-args`. Hashes are taken before the copy, so a file the agent edits during the copy counts as changed on the Sender and is never overwritten later.
+
+Before copying, the push asks the helper about the Mirror in one SSH session, `ibx helper probe`, which also marks the Mirror in use ([ADR 0021](0021-the-helper-deletes-old-mirrors.md)). It sends the unchanged files and gets back those missing from the Mirror, and it gets a fingerprint of the Mirror's copy of the git folder. Only the missing files go, with `--ignore-existing`, which never overwrites a file. A second Run's push therefore doesn't undo what a first Run has written there, and a Mirror deleted between Runs is filled again.
+
+The fingerprint covers every name in the git folder, apart from the scratch files the copy skips ([ADR 0011](0011-a-mirror-sits-at-the-checkouts-own-path.md)), with the size, permissions and modification time in nanoseconds of each file that isn't an object. Objects and packs are named by their content, so their names are enough, and the walk needs no `stat` for them. `rsync --archive` keeps all of that, so a copy has the same fingerprint as the Sender's folder. The git folder is copied, by its own `rsync --delete` and outside the record, only when the Sender's fingerprint differs from the Mirror's. A commit in a Run, a `git status` that rewrote the index, or a Mirror deleted by hand all change the Mirror's fingerprint, so the next push copies the folder again.
+
+Folders named `node_modules`, `.venv` or `.pnpm-store` are dependency folders. They are left out of the list even when git tracks them or doesn't ignore them, and the scan never enters them, so they never travel either way. A Machine installs its own with a Setup Script.
 
 ## Bringing files back
 
@@ -32,4 +38,5 @@ This step runs on its own, from the record and the Mirror, without knowing which
 ## Consequences
 
 - If ibx stops between the Run and bringing files back, the Run's changes stay in the Mirror and come back with the next Run, as long as the agent has not changed the same files.
-- A Run that installs a large ignored folder, such as `node_modules`, makes the next scan list every file in it once, before the Sender drops them as ignored.
+- A Run that writes a large ignored folder other than a dependency folder, such as a build's output, makes the next scan list every file in it once, before the Sender drops them as ignored.
+- A file listed by git that is gone by the time it is hashed or copied counts as deleted, and a file the scan reported that is gone by the time it is fetched is skipped, so programs that write temporary files never fail a sync.
