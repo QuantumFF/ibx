@@ -56,7 +56,17 @@ type session struct {
 
 func (h Helper) Start(req Request, stdout, stderr io.Writer) (Result, error) {
 	req.Op = OpStart
+	req.Machine = h.Machine.Name
 	return h.follow(req, stdout, stderr)
+}
+
+func (h Helper) Env(text *string, programs []string) (RunEnv, error) {
+	s, err := h.session(Request{Op: OpEnv, State: h.State, RunEnv: text, Programs: programs}, false, io.Discard, io.Discard)
+	if err != nil {
+		return RunEnv{}, err
+	}
+	var env RunEnv
+	return env, json.Unmarshal(s.result, &env)
 }
 
 func (h Helper) Rejoin(run string, stdout, stderr io.Writer) (Result, bool, error) {

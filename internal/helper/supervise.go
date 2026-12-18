@@ -175,6 +175,10 @@ func (r *supervisedRun) tidy(store mirrors.Store) {
 }
 
 func (r *supervisedRun) start() error {
+	command, err := withRunEnv(r.req.State, r.req.Machine, r.paths.Command(r.req.Command))
+	if err != nil {
+		return err
+	}
 	outR, outW, err := os.Pipe()
 	if err != nil {
 		return err
@@ -183,7 +187,7 @@ func (r *supervisedRun) start() error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command("bash", "-c", r.paths.Command(r.req.Command))
+	cmd := exec.Command("bash", "-c", command)
 	cmd.Dir = r.paths.Path(r.req.Dir)
 	cmd.Stdout = outW
 	cmd.Stderr = errW

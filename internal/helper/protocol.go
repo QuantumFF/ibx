@@ -26,6 +26,7 @@ const (
 	OpLeave    Op = "leave"
 	OpMove     Op = "move"
 	OpRead     Op = "read"
+	OpEnv      Op = "env"
 )
 
 type Request struct {
@@ -60,6 +61,9 @@ type Request struct {
 	Repeatable bool              `json:"repeatable,omitempty"`
 	Secrets    map[string]string `json:"secrets,omitempty"`
 	Reason     string            `json:"reason,omitempty"`
+	Machine    string            `json:"machine,omitempty"`
+	RunEnv     *string           `json:"run_env,omitempty"`
+	Programs   []string          `json:"programs,omitempty"`
 }
 
 type Ending string

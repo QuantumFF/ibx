@@ -30,6 +30,10 @@ _Avoid_: Policy, schedule, constraint
 The state of a Machine that a person has stopped from taking new Runs, whatever its Availability Rules say.
 _Avoid_: Disabled, drained, off
 
+**Run Environment**:
+The Bash lines a Machine reads before each Run and Setup Script there, such as folders to put on `PATH`. Each Machine has its own.
+_Avoid_: Profile, env file, shell setup
+
 ### Work
 
 **Project**:
