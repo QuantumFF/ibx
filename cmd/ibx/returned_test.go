@@ -114,7 +114,7 @@ func TestAFileARunReplacesWithAFolderComesBackAsTheFolder(t *testing.T) {
 func (s returnedSetup) runWhileAgentEdits(t *testing.T, command string, edit func()) (int, string, string) {
 	t.Helper()
 	gate := "ibx-test-gate-" + filepath.Base(s.checkout)
-	script := command + "; echo ready; until [ -e ~/" + gate + " ]; do sleep 0.05; done"
+	script := "rm -f ~/" + gate + "; " + command + "; echo ready; until [ -e ~/" + gate + " ]; do sleep 0.05; done"
 	cmd := s.sender.Command(s.ibx, "run", script)
 	cmd.Dir = s.checkout
 	stdout, err := cmd.StdoutPipe()
@@ -405,5 +405,35 @@ func TestALinkOnTheSenderNeverLetsTheRunsFilesOutOfTheCheckout(t *testing.T) {
 	wantContent(t, s.checkout, "out.ibx-conflict/report", "run\n")
 	if !strings.Contains(stderr, filepath.Join(s.checkout, "out.ibx-conflict")) {
 		t.Errorf("stderr %q, want an ibx message naming out.ibx-conflict", stderr)
+	}
+}
+
+func TestALinkTheRunLeftInAConflictCopyNeverLetsLaterFilesOutOfTheCheckout(t *testing.T) {
+	t.Parallel()
+
+	s := newReturnedSetup(t, map[string]string{"x": "flat\n"})
+	outside := t.TempDir()
+	editX := func(content string) func() {
+		return func() { write(t, s.checkout, "x", content) }
+	}
+
+	exit, _, stderr := s.runWhileAgentEdits(t, "rm x && mkdir x && ln -s "+outside+" x/a", editX("agent\n"))
+	if exit != 0 {
+		t.Fatalf("the first Run exited %d\nstderr %q", exit, stderr)
+	}
+	if target, err := os.Readlink(filepath.Join(s.checkout, "x.ibx-conflict", "a")); err != nil || target != outside {
+		t.Fatalf("x.ibx-conflict/a links to %q (%v), want the first Run's link to %s", target, err, outside)
+	}
+
+	exit, _, stderr = s.runWhileAgentEdits(t, "rm x && mkdir -p x/a && echo run > x/a/f", editX("agent again\n"))
+	if exit != 0 {
+		t.Fatalf("the second Run exited %d\nstderr %q", exit, stderr)
+	}
+
+	wantMissing(t, outside, "f")
+	wantContent(t, s.checkout, "x", "agent again\n")
+	wantContent(t, s.checkout, "x.ibx-conflict.2/a/f", "run\n")
+	if !strings.Contains(stderr, filepath.Join(s.checkout, "x.ibx-conflict.2")) {
+		t.Errorf("stderr %q, want an ibx message naming x.ibx-conflict.2", stderr)
 	}
 }
