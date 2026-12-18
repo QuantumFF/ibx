@@ -78,7 +78,7 @@ func TestAntigravityHeavyCommandIsMergedIntoOneIbxCall(t *testing.T) {
 	if reply.Decision != "allow" {
 		t.Errorf("decision %q, want allow, because Antigravity CLI before 1.5.30 read an answer with only overwrite as a denial", reply.Decision)
 	}
-	want := antigravityArgs("ibx run --agent antigravity 'pnpm test'")
+	want := antigravityArgs("ibx run --agent antigravity --sandboxed 'pnpm test'")
 	if got := mergedArgs(args, reply); !reflect.DeepEqual(got, want) {
 		t.Errorf("merged arguments\n got %v\nwant %v", got, want)
 	}
@@ -189,7 +189,7 @@ func TestAntigravityHookInstallsBesideOtherHooksAndRemoves(t *testing.T) {
 	if exit != 0 || json.Unmarshal([]byte(stdout), &reply) != nil {
 		t.Fatalf("the installed hook exited %d with %q\n%s", exit, stdout, stderr)
 	}
-	if got := mergedArgs(args, reply)["CommandLine"]; got != "ibx run --agent antigravity 'pnpm test'" {
+	if got := mergedArgs(args, reply)["CommandLine"]; got != "ibx run --agent antigravity --sandboxed 'pnpm test'" {
 		t.Errorf("the installed hook made %q", got)
 	}
 
@@ -250,7 +250,7 @@ func TestAntigravitySandboxRuleIsAddedOnlyAfterAPersonAgrees(t *testing.T) {
 		t.Errorf("without a terminal, install exited %d\n%s", exit, stderr)
 	}
 	output := p.installAntigravityInTerminal("n")
-	if !strings.Contains(output, "command(ibx run)") || !strings.Contains(output, "outside its sandbox") {
+	if !strings.Contains(output, "command(ibx run --agent antigravity --sandboxed)") || !strings.Contains(output, "outside its sandbox") {
 		t.Errorf("the question didn't show the rule and its risk:\n%s", output)
 	}
 	if _, err := os.Stat(p.antigravityFile("config/hooks.json")); err == nil {
@@ -262,7 +262,7 @@ func TestAntigravitySandboxRuleIsAddedOnlyAfterAPersonAgrees(t *testing.T) {
 
 	p.installAntigravityInTerminal("y")
 	s := p.readAntigravitySettings()
-	if !reflect.DeepEqual(s.Permissions.Allow, []string{"command(git)", "command(ibx run)"}) || !reflect.DeepEqual(s.Permissions.Deny, []string{"command(sudo)"}) || s.AgentMode != "auto" {
+	if !reflect.DeepEqual(s.Permissions.Allow, []string{"command(git)", "command(ibx run --agent antigravity --sandboxed)"}) || !reflect.DeepEqual(s.Permissions.Deny, []string{"command(sudo)"}) || s.AgentMode != "auto" {
 		t.Errorf("settings after agreeing: %+v", s)
 	}
 	p.installedAntigravityCommand()
@@ -285,16 +285,16 @@ func TestSandboxedAntigravityCommandForTheSenderIsHandedBack(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	exit, _, stderr := p.ibxIn(notes, "run", "--agent", "antigravity", "touch ran-outside-the-sandbox")
-	if exit != ibxFailure || !hasIBXPrefix(stderr) || !strings.Contains(stderr, "without ibx") {
+	exit, _, stderr := p.ibxIn(notes, "run", "--agent", "antigravity", "--sandboxed", "touch ran-outside-the-sandbox")
+	if exit != ibxFailure || !hasIBXPrefix(stderr) || !strings.Contains(stderr, "IBX_LOCAL='") {
 		t.Errorf("exit %d\n%s", exit, stderr)
 	}
 	if _, err := os.Stat(filepath.Join(notes, "ran-outside-the-sandbox")); err == nil {
 		t.Error("ibx ran the command on the Sender, outside Antigravity CLI's sandbox")
 	}
 
-	p.mustIBX(notes, "run", "--agent", "claude", "touch ran-for-claude")
-	if _, err := os.Stat(filepath.Join(notes, "ran-for-claude")); err != nil {
-		t.Errorf("a command from an agent without a sandbox rule no longer runs here: %v", err)
+	p.mustIBX(notes, "run", "--agent", "antigravity", "touch ran-unsandboxed")
+	if _, err := os.Stat(filepath.Join(notes, "ran-unsandboxed")); err != nil {
+		t.Errorf("a call without --sandboxed, which the sandbox rule doesn't let out, no longer runs here: %v", err)
 	}
 }

@@ -14,7 +14,7 @@ import (
 
 const (
 	hookName = "ibx"
-	Rule     = "command(ibx run)"
+	Rule     = "command(ibx run --agent antigravity --sandboxed)"
 )
 
 type Files struct {
@@ -139,11 +139,11 @@ func (f Files) addRule() error {
 	})
 }
 
-func (f Files) removeRule() error {
+func (f Files) removeRule() (bool, error) {
 	if has, err := f.hasRule(); err != nil || !has {
-		return err
+		return false, err
 	}
-	return f.changeRule(func(allow []string) []string {
+	return true, f.changeRule(func(allow []string) []string {
 		return slices.DeleteFunc(allow, func(r string) bool { return r == Rule })
 	})
 }

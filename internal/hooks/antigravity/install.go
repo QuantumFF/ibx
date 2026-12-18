@@ -6,14 +6,11 @@ import (
 	"fmt"
 	"io"
 	"strings"
-
-	"github.com/QuantumFF/ibx/internal/sandbox"
 )
 
 type Setup struct {
 	Files       Files
 	IBX         string
-	State       string
 	In          io.Reader
 	Out         io.Writer
 	Interactive bool
@@ -51,7 +48,7 @@ func (s Setup) agreeToRule() (bool, error) {
 		return false, err
 	}
 	if has {
-		return true, sandbox.Allow(s.State, Agent)
+		return true, nil
 	}
 	if !s.Interactive {
 		return false, fmt.Errorf("ibx needs a rule in %s that lets `ibx run` leave the sandbox of Antigravity CLI, which is on, and only a person can agree to that. Nothing changed. Run `ibx hook install antigravity` in an interactive terminal", s.Files.Settings)
@@ -61,7 +58,7 @@ ibx will add this rule to permissions.allow in %s:
 
     %s
 
-Antigravity CLI then runs every command that starts with "ibx run" outside its sandbox, without asking. The commands the hook sends to ibx run on your Machines with the Checkout's files, not in the sandbox, and an agent could write such a command itself.
+Antigravity CLI then runs every command that starts with "ibx run --agent antigravity --sandboxed" outside its sandbox, without asking. The commands the hook sends to ibx run on your Machines with the Checkout's files, not in the sandbox, and an agent could write such a command itself.
 Commands that stay on this computer still run in the sandbox, and ibx hands back to Antigravity CLI any command it would otherwise run here.
 Add the rule? [y/N] `, s.Files.Settings, Rule)
 	if _, err := io.WriteString(s.Out, question); err != nil {
@@ -77,18 +74,15 @@ Add the rule? [y/N] `, s.Files.Settings, Rule)
 		_, err := io.WriteString(s.Out, "Nothing changed, so Antigravity CLI's commands keep running on this computer.\n")
 		return false, err
 	}
-	if err := s.Files.addRule(); err != nil {
-		return false, err
-	}
-	return true, sandbox.Allow(s.State, Agent)
+	return true, s.Files.addRule()
 }
 
-func Remove(f Files, state string, out io.Writer) error {
+func Remove(f Files, out io.Writer) error {
 	removed, err := f.removeHook()
 	if err != nil {
 		return err
 	}
-	left, err := sandbox.Left(state, Agent)
+	ruleRemoved, err := f.removeRule()
 	if err != nil {
 		return err
 	}
@@ -98,13 +92,7 @@ func Remove(f Files, state string, out io.Writer) error {
 	} else {
 		fmt.Fprintf(&b, "%s holds no hook %s.\n", f.Hooks, hookName)
 	}
-	if left {
-		if err := f.removeRule(); err != nil {
-			return err
-		}
-		if err := sandbox.Withdraw(state, Agent); err != nil {
-			return err
-		}
+	if ruleRemoved {
 		fmt.Fprintf(&b, "Removed the rule %s from %s.\n", Rule, f.Settings)
 	}
 	_, err = io.WriteString(out, b.String())

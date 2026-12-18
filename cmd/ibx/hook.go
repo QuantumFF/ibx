@@ -10,16 +10,22 @@ import (
 
 	"github.com/QuantumFF/ibx/internal/hooks/antigravity"
 	"github.com/QuantumFF/ibx/internal/hooks/claudecode"
+	"github.com/QuantumFF/ibx/internal/hooks/codex"
 	"github.com/QuantumFF/ibx/internal/routing"
 	"github.com/QuantumFF/ibx/internal/terminal"
 )
 
-const hookUsage = "usage: ibx hook AGENT | ibx hook install AGENT | ibx hook remove AGENT (AGENT: claude-code, antigravity)"
+const hookUsage = "usage: ibx hook AGENT | ibx hook install AGENT | ibx hook remove AGENT (AGENT: claude-code, codex, antigravity)"
 
 func hookCommand(args []string) error {
 	switch {
 	case len(args) == 1 && args[0] == claudecode.Agent:
 		return answerHook(claudecode.Reply)
+	case len(args) == 1 && args[0] == codex.Agent:
+		d := resolveDirs()
+		return codex.Hook(os.Stdin, os.Stdout, func(req routing.Request) (routing.Decision, error) {
+			return routing.Route(req, d)
+		})
 	case len(args) == 1 && args[0] == antigravity.Agent:
 		wd, err := os.Getwd()
 		if err != nil {
@@ -35,6 +41,14 @@ func hookCommand(args []string) error {
 		}
 		fmt.Printf("Removed the Claude Code hook from %s.\n", file)
 		return nil
+	case len(args) == 2 && args[0] == "install" && args[1] == codex.Agent:
+		return installCodex()
+	case len(args) == 2 && args[0] == "remove" && args[1] == codex.Agent:
+		home, err := codex.FindHome(os.Getenv)
+		if err != nil {
+			return err
+		}
+		return codex.Remove(home, os.Stdout)
 	case len(args) == 2 && args[0] == "install" && args[1] == antigravity.Agent:
 		return installAntigravity()
 	case len(args) == 2 && args[0] == "remove" && args[1] == antigravity.Agent:
@@ -42,7 +56,7 @@ func hookCommand(args []string) error {
 		if err != nil {
 			return err
 		}
-		return antigravity.Remove(antigravity.FilesIn(home), resolveDirs().State, os.Stdout)
+		return antigravity.Remove(antigravity.FilesIn(home), os.Stdout)
 	}
 	return errors.New(hookUsage)
 }
@@ -67,6 +81,30 @@ func installClaudeCode() error {
 	return nil
 }
 
+func installCodex() error {
+	home, err := codex.FindHome(os.Getenv)
+	if err != nil {
+		return err
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if err := codex.Install(codex.Setup{
+		Home:        home,
+		IBX:         self,
+		In:          os.Stdin,
+		Out:         os.Stdout,
+		Interactive: terminal.Is(os.Stdin),
+	}); err != nil {
+		return err
+	}
+	if note := pathNote(self); note != "" {
+		fmt.Println("\n" + note)
+	}
+	return nil
+}
+
 func installAntigravity() error {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -79,7 +117,6 @@ func installAntigravity() error {
 	return antigravity.Install(antigravity.Setup{
 		Files:       antigravity.FilesIn(home),
 		IBX:         self,
-		State:       resolveDirs().State,
 		In:          os.Stdin,
 		Out:         os.Stdout,
 		Interactive: terminal.Is(os.Stdin),

@@ -14,22 +14,23 @@ Exit code 2 doesn't block in Antigravity CLI, and a hook that fails is ignored. 
 
 ## The sandbox
 
-With the sandbox on, `ibx run` can't reach a Machine, so the install adds `command(ibx run)` to `permissions.allow` in `~/.gemini/antigravity-cli/settings.json`, the rule that lets a command run outside the sandbox without asking. It does that the way Codex's rule is added: only in an interactive terminal, after showing the rule and saying that commands sent through ibx leave the sandbox too. Without a yes nothing changes, not even the hook, because a hook that rewrites commands into calls that fail inside the sandbox would break Routing without a word.
+With the sandbox on, `ibx run` can't reach a Machine, so the install adds `command(ibx run --agent antigravity --sandboxed)` to `permissions.allow` in `~/.gemini/antigravity-cli/settings.json`, the rule that lets a command starting with those words run outside the sandbox without asking. The hook's call always starts that way, and a call without `--sandboxed`, which ibx might run on the Sender, stays in the sandbox. It adds the rule the way Codex's rule is added: only in an interactive terminal, after showing the rule and saying that commands sent through ibx leave the sandbox too. Without a yes nothing changes, not even the hook, because a hook that rewrites commands into calls that fail inside the sandbox would break Routing without a word.
 
 The sandbox counts as on when `enableTerminalSandbox` is true or `agentMode` is `auto` or missing, since `auto` is the default from 1.5.7 and turns the sandbox on. A session started with `agy --sandbox` can't be seen from the settings, so the install says to run it again when the sandbox is turned on later.
 
 ## Handing commands back
 
-The rule lets every `ibx run` out, so ibx itself keeps a sandboxed agent's commands off the Sender. When the rule is added, ibx writes a record for the agent in `sandbox-rules` in its state folder, through `internal/sandbox`, and `ibx run --agent NAME` checks it. A command it would run on the Sender, such as one outside any Checkout, fails with exit code 125 and a message that tells the agent to run it again without ibx, so that it runs in the sandbox. The record is per agent and not per Antigravity CLI, so Codex's rule can use the same one. Removing the hook removes the rule and the record.
+The hook sets `Sandboxed` in its Routing request, so every call it makes carries `--sandboxed`, and `ibx run --sandboxed` hands a command it would run on the Sender, such as one outside any Checkout, back to the agent with exit code 125 instead of running it outside the sandbox. This is the one mechanism for every agent whose sandbox ibx leaves, described in [ADR 0032](0032-codex-runs-ibx-outside-its-sandbox-and-gets-sender-commands-back.md#commands-for-the-sender-are-handed-back), which also says why the hook sets it whether or not the sandbox is on. Removing the hook removes the rule when `settings.json` holds it.
 
 ## Considered options
 
 - **`permissionOverrides` in each reply instead of a rule in the settings.** Rejected because it would let `ibx run` out of the sandbox without the person seeing the rule, and the spec asks for consent.
 - **Setting `BypassSandbox` in `overwrite`.** Rejected for the same reason, and because the docs don't say that a hook's value is obeyed.
 - **Installing the hook without the rule when the person says no.** Rejected, as above: every sent command would fail on `ssh`.
+- **`command(ibx run)` with a record per agent in ibx's state folder that `ibx run --agent antigravity` checks.** This was the first version. Rejected for the reasons in [ADR 0032](0032-codex-runs-ibx-outside-its-sandbox-and-gets-sender-commands-back.md#considered-options): the wider rule let every `ibx run` out of the sandbox, including calls ibx would run on the Sender.
 
 ## Consequences
 
 - The global `hooks.json` is shared with the Antigravity App and IDE, so the hook routes their commands too.
 - Rewriting `settings.json` keeps every key but not their order or the file's spacing.
-- The points the docs leave open, such as whether the permission check sees the rewritten command and whether `reason` reaches the model with `allow`, wait for the live check in #48.
+- The points the docs leave open, such as whether the permission check sees the rewritten command, whether a `command(...)` rule matches the leading words of a longer command, and whether `reason` reaches the model with `allow`, wait for the live check in #48.

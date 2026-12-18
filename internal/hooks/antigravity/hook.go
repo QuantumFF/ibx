@@ -52,7 +52,7 @@ func answer(m message, workingDir string, d dirs.Dirs) (Reply, error) {
 	if dir == "" {
 		dir = workingDir
 	}
-	decision, err := routing.Route(routing.Request{Command: m.ToolCall.Args.CommandLine, Dir: dir, Agent: Agent}, d)
+	decision, err := routing.Route(routing.Request{Command: m.ToolCall.Args.CommandLine, Dir: dir, Agent: Agent, Sandboxed: true}, d)
 	if err != nil {
 		return Reply{}, err
 	}

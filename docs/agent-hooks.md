@@ -127,7 +127,7 @@ Each form was parsed with the same tree-sitter versions as Codex 0.179.0, withou
 | `FOO=1 ibx '…'` | No |
 | `cd /x && ibx '…'` | The `ibx` part matches, but `cd` has no rule, so the whole command stays in the sandbox |
 
-Codex accepts every form that has nothing but `ibx` followed by single-quoted or plain words. A single quote inside the command needs `--b64`, because the usual `'\''` escape fails to parse. Codex ignores these rules for models listed in managed `auto_review.ignore_rules` and for its "cyber" models (`codex-rs/core/src/session/turn_context.rs`). Project rules in `.codex/rules` load only in a trusted project.
+Codex accepts every form that has nothing but `ibx` followed by single-quoted or plain words. A single quote inside the command needs `--b64`, because the usual `'\''` escape fails to parse. Codex ignores these rules for models listed in managed `auto_review.ignore_rules` and for its "cyber" models (`codex-rs/core/src/session/turn_context.rs`). Project rules in `.codex/rules` load only in a trusted project. Codex loads every `.rules` file in the `rules` folder of each config layer, such as `~/.codex/rules`, and writes its own "always allow" answers to `default.rules` there (`codex-rs/core/src/exec_policy.rs`). `codex execpolicy check --rules FILE WORD…` shows the decision for a list of words without starting a session.
 
 ## Corrections to the spec
 

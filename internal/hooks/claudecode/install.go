@@ -45,11 +45,11 @@ func Install(settingsFile, ibx string) (approvals []string, err error) {
 	if err != nil {
 		return nil, err
 	}
-	groups, err := preToolUse(s)
+	groups, err := s.HookGroups(event)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", settingsFile, err)
 	}
-	groups, err = withoutOurs(groups)
+	groups, err = jsonfile.WithoutHandlers(groups, isOurs)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", settingsFile, err)
 	}
@@ -57,7 +57,7 @@ func Install(settingsFile, ibx string) (approvals []string, err error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := setPreToolUse(&s, append(groups, ours)); err != nil {
+	if err := s.SetHookGroups(event, append(groups, ours)); err != nil {
 		return nil, err
 	}
 	if err := jsonfile.Write(settingsFile, s); err != nil {
@@ -71,97 +71,21 @@ func Remove(settingsFile string) error {
 	if err != nil {
 		return err
 	}
-	groups, err := preToolUse(s)
+	groups, err := s.HookGroups(event)
 	if err != nil {
 		return fmt.Errorf("%s: %w", settingsFile, err)
 	}
-	kept, err := withoutOurs(groups)
+	kept, err := jsonfile.WithoutHandlers(groups, isOurs)
 	if err != nil {
 		return fmt.Errorf("%s: %w", settingsFile, err)
 	}
 	if slices.EqualFunc(kept, groups, func(a, b json.RawMessage) bool { return string(a) == string(b) }) {
 		return nil
 	}
-	if err := setPreToolUse(&s, kept); err != nil {
+	if err := s.SetHookGroups(event, kept); err != nil {
 		return err
 	}
 	return jsonfile.Write(settingsFile, s)
-}
-
-func hooksObject(s jsonfile.Object) (jsonfile.Object, error) {
-	var hooks jsonfile.Object
-	if raw, ok := s.Get("hooks"); ok {
-		if err := json.Unmarshal(raw, &hooks); err != nil {
-			return nil, fmt.Errorf("hooks isn't an object: %w", err)
-		}
-	}
-	return hooks, nil
-}
-
-func preToolUse(s jsonfile.Object) ([]json.RawMessage, error) {
-	hooks, err := hooksObject(s)
-	if err != nil {
-		return nil, err
-	}
-	var groups []json.RawMessage
-	if raw, ok := hooks.Get(event); ok {
-		if err := json.Unmarshal(raw, &groups); err != nil {
-			return nil, fmt.Errorf("hooks.%s isn't a list: %w", event, err)
-		}
-	}
-	return groups, nil
-}
-
-func setPreToolUse(s *jsonfile.Object, groups []json.RawMessage) error {
-	hooks, err := hooksObject(*s)
-	if err != nil {
-		return err
-	}
-	if len(groups) == 0 {
-		hooks.Delete(event)
-	} else {
-		hooks.Set(event, jsonfile.Array(groups))
-	}
-	if len(hooks) == 0 {
-		s.Delete("hooks")
-		return nil
-	}
-	raw, err := hooks.Raw()
-	if err != nil {
-		return err
-	}
-	s.Set("hooks", raw)
-	return nil
-}
-
-func withoutOurs(groups []json.RawMessage) ([]json.RawMessage, error) {
-	kept := make([]json.RawMessage, 0, len(groups))
-	for _, raw := range groups {
-		var g jsonfile.Object
-		if err := json.Unmarshal(raw, &g); err != nil {
-			kept = append(kept, raw)
-			continue
-		}
-		handlersRaw, ok := g.Get("hooks")
-		var handlers []json.RawMessage
-		if !ok || json.Unmarshal(handlersRaw, &handlers) != nil {
-			kept = append(kept, raw)
-			continue
-		}
-		others := slices.DeleteFunc(slices.Clone(handlers), isOurs)
-		switch {
-		case len(others) == len(handlers):
-			kept = append(kept, raw)
-		case len(others) > 0:
-			g.Set("hooks", jsonfile.Array(others))
-			changed, err := g.Raw()
-			if err != nil {
-				return nil, err
-			}
-			kept = append(kept, changed)
-		}
-	}
-	return kept, nil
 }
 
 func isOurs(raw json.RawMessage) bool {

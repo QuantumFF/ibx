@@ -125,9 +125,9 @@ func TestCallIsOneQuotedIbxCallThatGivesBackTheCommand(t *testing.T) {
 			t.Errorf("%q doesn't start with ibx run", line)
 			continue
 		}
-		got, agent, err := routing.ParseCall(w[2:])
-		if err != nil || got != command || agent != "claude" {
-			t.Errorf("%q gave back %q, %q, %v", line, got, agent, err)
+		got, err := routing.ParseCall(w[2:])
+		if err != nil || got != (routing.Invocation{Command: command, Agent: "claude"}) {
+			t.Errorf("%q gave back %+v, %v", line, got, err)
 		}
 		if strings.Contains(command, "'") != strings.Contains(line, "--b64") {
 			t.Errorf("%q: --b64 should appear only for a single quote", line)
@@ -142,8 +142,23 @@ func TestCallLeavesOutAnUnsafeAgentName(t *testing.T) {
 }
 
 func TestPlainRunArgumentsAreTheCommand(t *testing.T) {
-	got, agent, err := routing.ParseCall([]string{"pnpm", "test"})
-	if err != nil || got != "pnpm test" || agent != "" {
-		t.Errorf("got %q, %q, %v", got, agent, err)
+	got, err := routing.ParseCall([]string{"pnpm", "test"})
+	if err != nil || got != (routing.Invocation{Command: "pnpm test"}) {
+		t.Errorf("got %+v, %v", got, err)
+	}
+}
+
+func TestSandboxedCallSaysSoAndGivesItBack(t *testing.T) {
+	for _, command := range []string{"pnpm test", "pnpm test -- --grep \"it's here\""} {
+		line := routing.Invocation{Command: command, Agent: "codex", Sandboxed: true}.Line()
+		w := words(t, line)
+		if strings.Join(w[:5], " ") != "ibx run --agent codex --sandboxed" {
+			t.Errorf("%q doesn't start with ibx run --agent codex --sandboxed", line)
+			continue
+		}
+		got, err := routing.ParseCall(w[2:])
+		if err != nil || got != (routing.Invocation{Command: command, Agent: "codex", Sandboxed: true}) {
+			t.Errorf("%q gave back %+v, %v", line, got, err)
+		}
 	}
 }

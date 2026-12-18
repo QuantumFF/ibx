@@ -115,18 +115,18 @@ func resolveDirs() dirs.Dirs {
 }
 
 func runCommand(args []string, port int) {
-	command, agent, err := routing.ParseCall(args)
+	call, err := routing.ParseCall(args)
 	if err != nil {
 		report.Fail(err.Error())
 	}
-	if agent == "" {
-		agent = os.Getenv("IBX_AGENT")
+	if call.Agent == "" {
+		call.Agent = os.Getenv("IBX_AGENT")
 	}
 	dir, err := os.Getwd()
 	if err != nil {
 		report.Fail(err.Error())
 	}
-	code, err := run.Execute(run.Request{Command: command, Dir: dir, Agent: agent, Port: port, Dirs: resolveDirs()}, os.Stdout, os.Stderr)
+	code, err := run.Execute(run.Request{Command: call.Command, Dir: dir, Agent: call.Agent, Sandboxed: call.Sandboxed, Port: port, Dirs: resolveDirs()}, os.Stdout, os.Stderr)
 	if err != nil {
 		report.Fail(err.Error())
 	}
