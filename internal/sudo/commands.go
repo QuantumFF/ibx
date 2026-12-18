@@ -97,7 +97,7 @@ func runsSudo(args []*syntax.Word) bool {
 	for len(words) > 0 {
 		var o options
 		switch path.Base(words[0]) {
-		case "sudo":
+		case "sudo", "doas":
 			return true
 		case "command":
 			if o = parseOptions(words[1:], ""); strings.ContainsAny(o.flags, "vV") {
@@ -113,8 +113,13 @@ func runsSudo(args []*syntax.Word) bool {
 			if split, ok := o.values['S']; ok {
 				o.rest = append(strings.Fields(split), o.rest...)
 			}
-		default:
+		case "echo", "printf":
 			return false
+		default:
+			return slices.ContainsFunc(words, func(w string) bool {
+				name := path.Base(w)
+				return name == "sudo" || name == "doas"
+			})
 		}
 		words = o.rest
 	}
@@ -165,7 +170,7 @@ func literal(w *syntax.Word) string {
 	for _, part := range w.Parts {
 		switch p := part.(type) {
 		case *syntax.Lit:
-			b.WriteString(p.Value)
+			b.WriteString(unescape(p.Value))
 		case *syntax.SglQuoted:
 			b.WriteString(p.Value)
 		case *syntax.DblQuoted:
@@ -179,6 +184,17 @@ func literal(w *syntax.Word) string {
 		default:
 			return ""
 		}
+	}
+	return b.String()
+}
+
+func unescape(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) {
+			i++
+		}
+		b.WriteByte(s[i])
 	}
 	return b.String()
 }
