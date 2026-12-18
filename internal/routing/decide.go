@@ -235,41 +235,39 @@ func unwrap(args []string) []string {
 	return args
 }
 
-func keepLocalValue(f *syntax.File) (string, bool) {
-	if len(f.Stmts) == 0 {
-		return "", false
-	}
-	stmt := f.Stmts[0]
-	for {
-		b, ok := stmt.Cmd.(*syntax.BinaryCmd)
-		if !ok {
-			break
+func keepLocalValue(f *syntax.File) (value string, given bool) {
+	syntax.Walk(f, func(n syntax.Node) bool {
+		if given {
+			return false
 		}
-		stmt = b.X
-	}
-	var assigns []*syntax.Assign
-	switch c := stmt.Cmd.(type) {
-	case *syntax.CallExpr:
-		assigns = c.Assigns
-	case *syntax.DeclClause:
-		if c.Variant.Value == "export" {
-			assigns = append(slices.Clone(c.Assigns), c.Args...)
+		var assigns []*syntax.Assign
+		switch c := n.(type) {
+		case *syntax.CallExpr:
+			assigns = c.Assigns
+		case *syntax.DeclClause:
+			assigns = c.Assigns
+			if c.Variant.Value == "export" {
+				assigns = append(slices.Clone(assigns), c.Args...)
+			}
 		}
-	}
-	for _, a := range assigns {
-		if a.Name == nil || a.Name.Value != KeepLocalVariable {
-			continue
+		for _, a := range assigns {
+			if a.Name == nil || a.Name.Value != KeepLocalVariable {
+				continue
+			}
+			given = true
+			if a.Value == nil {
+				return false
+			}
+			lit, ok := literal(a.Value)
+			if !ok {
+				lit = "\x00"
+			}
+			value = lit
+			return false
 		}
-		if a.Value == nil {
-			return "", true
-		}
-		value, ok := literal(a.Value)
-		if !ok {
-			return "\x00", true
-		}
-		return value, true
-	}
-	return "", false
+		return true
+	})
+	return value, given
 }
 
 var meaninglessWords = []string{

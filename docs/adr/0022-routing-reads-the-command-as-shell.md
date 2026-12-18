@@ -22,7 +22,7 @@ The list is about where a command can work, not about speed, so it is built in r
 
 ## Keeping one command local
 
-An agent keeps a command local by starting it with `IBX_LOCAL=<reason>`, as a prefix of the first command or as an assignment or `export` before it. The value has to be written out and hold at least two words that say something; values such as `1`, `true` or `local`, a value taken from a variable, or an empty one are refused with an explanation, but only for a command that would have been sent. A command that is local anyway runs unchanged. The command keeps the variable, which the shell sets harmlessly, so the agent's own sandbox still applies.
+An agent keeps a command local by setting `IBX_LOCAL=<reason>` at its start, as a prefix of a command or as an assignment or `export`. Routing accepts the variable on any command of the line, not only the first, because agents in the Bash version's transcripts most often wrote it after a leading `cd`; text that only mentions it, such as `echo 'IBX_LOCAL=1'`, doesn't count. The value has to be written out and hold at least two words that say something; values such as `1`, `true` or `local`, a value taken from a variable, or an empty one are refused with an explanation, but only for a command that would have been sent. A command that is local anyway runs unchanged. The command keeps the variable, which the shell sets harmlessly, so the agent's own sandbox still applies.
 
 The Bash version took `IBX_LOCAL=1` anywhere in the text. Agents learnt to add it whenever something went wrong, and about one heavy command in five stayed local with no way to tell why. Asking for a reason and logging it turns that into something a person can read and fix.
 

@@ -85,7 +85,11 @@ func replay(args []string) error {
 	var disagreed func(routing.Record, routing.Decision)
 	if show {
 		disagreed = func(r routing.Record, d routing.Decision) {
-			fmt.Printf("expected %s, got %s: %s\n", r.Expected, d.Action, r.Command)
+			why := ""
+			if d.Reason != "" {
+				why = " (" + d.Reason + ")"
+			}
+			fmt.Printf("expected %s, got %s%s: %s\n", r.Expected, d.Action, why, r.Command)
 		}
 	}
 	var total routing.Tally

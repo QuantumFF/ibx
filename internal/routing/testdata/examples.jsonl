@@ -64,3 +64,6 @@
 {"command": "IBX_LOCAL=flaky pnpm test", "expected": "refuse"}
 {"command": "IBX_LOCAL=\"$REASON\" pnpm test", "expected": "refuse"}
 {"command": "IBX_LOCAL=1 ls", "expected": "local"}
+{"command": "cd web && IBX_LOCAL='needs the phone on this computer' pnpm test", "expected": "local"}
+{"command": "cd web && IBX_LOCAL=1 pnpm test", "expected": "refuse"}
+{"command": "echo 'IBX_LOCAL=1' && pnpm test", "expected": "send"}
