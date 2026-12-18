@@ -26,8 +26,8 @@ func TestUnknownCommandFails(t *testing.T) {
 	cmd.Stderr = &stderr
 
 	var exit *exec.ExitError
-	if err := cmd.Run(); !errors.As(err, &exit) || exit.ExitCode() != 2 {
-		t.Errorf("got %v, want exit code 2", err)
+	if err := cmd.Run(); !errors.As(err, &exit) || exit.ExitCode() != 125 {
+		t.Errorf("got %v, want exit code 125", err)
 	}
 	if !strings.HasPrefix(stderr.String(), "ibx: ") {
 		t.Errorf("got stderr %q, want it to start with %q", stderr.String(), "ibx: ")
@@ -47,14 +47,14 @@ func dirs(t *testing.T, version string, env ...string) string {
 }
 
 func TestDevelopmentBuildKeepsOutOfTheBashVersionsFolders(t *testing.T) {
-	want := "config ~/.config/ibx-dev\nstate ~/.local/state/ibx-dev\nmirrors .local/state/ibx-dev/mirrors\n"
+	want := "config ~/.config/ibx-dev\nstate ~/.local/state/ibx-dev\nmirrors .local/state/ibx-dev/mirrors\nhelpers .local/state/ibx-dev/helpers\n"
 	if got := dirs(t, ""); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
 
 func TestReleaseBuildUsesTheIbxFolders(t *testing.T) {
-	want := "config ~/.config/ibx\nstate ~/.local/state/ibx\nmirrors .local/state/ibx/mirrors\n"
+	want := "config ~/.config/ibx\nstate ~/.local/state/ibx\nmirrors .local/state/ibx/mirrors\nhelpers .local/state/ibx/helpers\n"
 	if got := dirs(t, "1.2.3"); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
@@ -67,7 +67,7 @@ func TestFoldersComeFromTheEnvironment(t *testing.T) {
 		"IBX_STATE_DIR="+filepath.Join(other, "s"),
 		"IBX_MIRROR_DIR=/srv/mirrors",
 	)
-	want := "config " + other + "/c\nstate " + other + "/s\nmirrors /srv/mirrors\n"
+	want := "config " + other + "/c\nstate " + other + "/s\nmirrors /srv/mirrors\nhelpers .local/state/ibx/helpers\n"
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
@@ -79,7 +79,7 @@ func TestFoldersFollowXDG(t *testing.T) {
 		"XDG_CONFIG_HOME="+filepath.Join(other, "c"),
 		"XDG_STATE_HOME="+filepath.Join(other, "s"),
 	)
-	want := "config " + other + "/c/ibx-dev\nstate " + other + "/s/ibx-dev\nmirrors .local/state/ibx-dev/mirrors\n"
+	want := "config " + other + "/c/ibx-dev\nstate " + other + "/s/ibx-dev\nmirrors .local/state/ibx-dev/mirrors\nhelpers .local/state/ibx-dev/helpers\n"
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}

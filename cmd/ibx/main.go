@@ -3,28 +3,78 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/QuantumFF/ibx/internal/dirs"
+	"github.com/QuantumFF/ibx/internal/helper"
+	"github.com/QuantumFF/ibx/internal/pool"
+	"github.com/QuantumFF/ibx/internal/report"
+	"github.com/QuantumFF/ibx/internal/run"
 )
 
 var version = dirs.DevelopmentVersion
 
+const usage = "usage: ibx run COMMAND | ibx machine add NAME | ibx machine list | ibx dirs | ibx version"
+
 func main() {
+	args := os.Args[1:]
 	switch {
-	case len(os.Args) == 2 && os.Args[1] == "version":
+	case len(args) == 1 && args[0] == "version":
 		fmt.Println("ibx", version)
-	case len(os.Args) == 2 && os.Args[1] == "dirs":
-		d, err := dirs.Resolve(version, os.Getenv)
-		if err != nil {
-			fail(err.Error())
+	case len(args) == 1 && args[0] == "dirs":
+		d := resolveDirs()
+		fmt.Printf("config %s\nstate %s\nmirrors %s\nhelpers %s\n", d.Config, d.State, d.Mirrors, d.Helpers)
+	case len(args) == 1 && args[0] == "helper":
+		if err := helper.Serve(os.Stdin, os.Stdout); err != nil {
+			report.Fail(err.Error())
 		}
-		fmt.Printf("config %s\nstate %s\nmirrors %s\n", d.Config, d.State, d.Mirrors)
+	case len(args) >= 2 && args[0] == "run":
+		runCommand(strings.Join(args[1:], " "))
+	case len(args) == 3 && args[0] == "machine" && args[1] == "add":
+		addMachine(args[2])
+	case len(args) == 2 && args[0] == "machine" && args[1] == "list":
+		listMachines()
 	default:
-		fail("only `ibx version` and `ibx dirs` work so far")
+		report.Fail(usage)
 	}
 }
 
-func fail(message string) {
-	fmt.Fprintln(os.Stderr, "ibx:", message)
-	os.Exit(2)
+func resolveDirs() dirs.Dirs {
+	d, err := dirs.Resolve(version, os.Getenv)
+	if err != nil {
+		report.Fail(err.Error())
+	}
+	return d
+}
+
+func addMachine(name string) {
+	added, err := pool.Add(resolveDirs().Config, name)
+	if err != nil {
+		report.Fail(err.Error())
+	}
+	if !added {
+		report.Say(name + " is already in the Pool")
+	}
+}
+
+func listMachines() {
+	p, err := pool.Load(resolveDirs().Config)
+	if err != nil {
+		report.Fail(err.Error())
+	}
+	for _, m := range p.Machines {
+		fmt.Println(m.Name)
+	}
+}
+
+func runCommand(command string) {
+	dir, err := os.Getwd()
+	if err != nil {
+		report.Fail(err.Error())
+	}
+	code, err := run.Execute(run.Request{Command: command, Dir: dir, Dirs: resolveDirs()}, os.Stdout, os.Stderr)
+	if err != nil {
+		report.Fail(err.Error())
+	}
+	os.Exit(code)
 }

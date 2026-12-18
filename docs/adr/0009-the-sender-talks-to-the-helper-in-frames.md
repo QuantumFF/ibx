@@ -1,0 +1,25 @@
+# The Sender talks to the helper in frames over one SSH session
+
+Each Run Part opens one SSH session to the Machine and starts `ibx helper` there. The Sender writes one line of JSON on the session's standard input: the Run's identifier, the Part's number, the folder and the command. The helper answers on standard output in frames. Each frame is one byte for its kind, four bytes for its length and the payload. The kinds are the command's standard output, its standard error, the result as JSON, and an error from the helper itself. The helper's own standard error carries nothing in normal use, so the Sender keeps it only to explain a failure.
+
+The result travels in a frame, not in the exit status of `ssh`, because `ssh` uses 255 for its own failures, and a command may exit with 255 too. A session that ends without a result frame is a lost connection, whatever `ssh` exited with. Standard output and standard error stay apart because each has its own frame kind.
+
+A request and a result name the Run and the Part, so a Run split into Parts later needs no new format.
+
+## Installing the helper
+
+The helper is the `ibx` program built for the Machine's processor. Its file on the Machine is named after the first 16 hex digits of the SHA-256 of that program, in `.local/state/ibx/helpers` under the Machine's home folder (`ibx-dev` for a development build, as in [ADR 0008](0008-development-builds-have-their-own-folders.md)). Before a Run, one SSH command prints the Machine's system and processor and lists that folder. If the file is missing, the Sender copies the program over the same SSH connection to a temporary name and renames it, so a half-copied helper never runs.
+
+Because the name follows the content, the Sender always starts a helper built from the same source as itself. The two never need to agree on a protocol version. A Run under way keeps the file it started from when a newer helper arrives.
+
+The Sender sends its own executable when the Machine's processor matches its own. For another processor it looks for `ibx-linux-<arch>` beside its executable, which `scripts/check` builds into `bin/`. Builds set `CGO_ENABLED=0`, because a program linked against glibc doesn't start on a Machine with musl, such as Alpine.
+
+## Commands for any login shell
+
+`ssh` hands its command to the Machine user's login shell, which may be fish. Every script the Sender sends is encoded in base64 and run as `sh -c 'eval "$(echo <base64> | base64 -d)"'`. Bash, zsh and fish all read that line the same way. The Bash version did the same.
+
+## Considered options
+
+- **Exit status of `ssh` as the result.** Rejected because it can't tell an `ssh` failure from a command that exits with 255.
+- **JSON lines for output.** Rejected because every chunk of output would need escaping or base64, and test suites print a lot.
+- **A helper named after the ibx version.** Rejected because development builds all carry the version `dev`, so a changed helper would not replace the old one.

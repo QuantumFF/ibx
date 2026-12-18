@@ -34,6 +34,11 @@ func NewSender(t testing.TB, machines ...*Machine) *Sender {
 		t.Fatal(err)
 	}
 
+	gitconfig := "[user]\n\tname = ibx test\n\temail = test@ibx.invalid\n[init]\n\tdefaultBranch = main\n"
+	if err := os.WriteFile(filepath.Join(home, ".gitconfig"), []byte(gitconfig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
 	realSSH, err := exec.LookPath("ssh")
 	if err != nil {
 		t.Fatalf("container tests need an ssh client on PATH: %v", err)
@@ -86,4 +91,36 @@ func shellQuote(s string) string {
 func fileExists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
+}
+
+func (s *Sender) NewCheckout(t testing.TB, files map[string]string) string {
+	t.Helper()
+	root := filepath.Join(s.Home, "src", "project-"+randomHex(t))
+	for name, content := range files {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s.Git(t, root, "init", "--quiet")
+	s.Git(t, root, "add", "--all")
+	s.Git(t, root, "commit", "--quiet", "--allow-empty", "--message", "start")
+	return root
+}
+
+func (s *Sender) Git(t testing.TB, dir string, args ...string) string {
+	t.Helper()
+	cmd := s.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+	return string(out)
 }
