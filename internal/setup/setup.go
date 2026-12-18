@@ -10,14 +10,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"mvdan.cc/sh/v3/syntax"
-
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/project"
 	"github.com/QuantumFF/ibx/internal/settings"
+	"github.com/QuantumFF/ibx/internal/sudo"
 )
-
-const SudoIssue = "https://github.com/QuantumFF/ibx/issues/38"
 
 type Script struct {
 	Shared string
@@ -32,11 +29,25 @@ func (s Script) Name() string {
 	return "the Project's Setup Script"
 }
 
+const sudoPrelude = `ibx_sudo_password=
+{ IFS= read -r ibx_sudo_password <&3; } 2>/dev/null
+exec 3<&-
+sudo() { IBX_SUDO_PASSWORD="$ibx_sudo_password" command sudo -A "$@"; }
+`
+
+func (s Script) Sudo() []string {
+	return sudo.Commands(s.Text)
+}
+
 func (s Script) Command() string {
-	if s.Shared != "" {
-		return "set -e\ncd\n" + s.Text
+	prelude := "set -e\n"
+	if len(s.Sudo()) > 0 {
+		prelude = sudoPrelude + prelude
 	}
-	return "set -e\n" + s.Text
+	if s.Shared != "" {
+		prelude += "cd\n"
+	}
+	return prelude + s.Text
 }
 
 func (s Script) HowToFix() string {
@@ -90,33 +101,6 @@ func Scripts(c project.Checkout, s settings.Setup, configDir string) ([]Script, 
 	}
 	key := "project-" + digest(c.ProjectID)[:16]
 	return append(scripts, Script{Text: s.Script, Mark: helper.SetupMark{Key: key, Digest: digest(strings.Join(parts, "\x00"))}}), nil
-}
-
-func sudo(text string) (string, bool) {
-	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(text), "")
-	if err != nil {
-		return "", false
-	}
-	var found *syntax.CallExpr
-	syntax.Walk(file, func(node syntax.Node) bool {
-		call, ok := node.(*syntax.CallExpr)
-		if ok && found == nil && len(call.Args) > 0 && call.Args[0].Lit() == "sudo" {
-			found = call
-		}
-		return found == nil
-	})
-	if found == nil {
-		return "", false
-	}
-	line := strings.Split(text, "\n")[found.Pos().Line()-1]
-	return strings.TrimSpace(line), true
-}
-
-func CheckSudo(s Script) error {
-	if line, found := sudo(s.Text); found {
-		return fmt.Errorf("%s has a sudo command, `%s`, and ibx can't run sudo commands yet. Install into the home folder instead; approving sudo commands comes later (%s)", s.Name(), line, SudoIssue)
-	}
-	return nil
 }
 
 func digest(s string) string {

@@ -1,11 +1,12 @@
 package approval
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/QuantumFF/ibx/internal/terminal"
 )
 
 type Request struct {
@@ -13,6 +14,14 @@ type Request struct {
 	Summary string
 	Detail  string
 	Grant   func() error
+	Also    []Choice
+	After   func(*terminal.Prompt) error
+}
+
+type Choice struct {
+	Answer string
+	Means  string
+	Grant  func() error
 }
 
 type Source func() ([]Request, error)
@@ -56,21 +65,42 @@ func List(w io.Writer, requests []Request) error {
 }
 
 func Ask(r Request, in io.Reader, out io.Writer) (approved bool, err error) {
-	if _, err := fmt.Fprintf(out, "%s\n\n%s\nApprove? [y/N] ", r.Summary, r.Detail); err != nil {
+	p := terminal.NewPrompt(in, out)
+	choices := append([]Choice{{Answer: "y", Means: "yes", Grant: r.Grant}}, r.Also...)
+	question := "\nApprove? [y/N] "
+	if len(r.Also) > 0 {
+		var b strings.Builder
+		answers := make([]string, len(choices))
+		b.WriteString("\n")
+		for i, c := range choices {
+			answers[i] = c.Answer
+			fmt.Fprintf(&b, "  %s  %s\n", c.Answer, c.Means)
+		}
+		fmt.Fprintf(&b, "  N  no, it still waits\nApprove? [%s/N] ", strings.Join(answers, "/"))
+		question = b.String()
+	}
+	answer, err := p.Line(fmt.Sprintf("%s\n\n%s%s", r.Summary, r.Detail, question))
+	if err != nil {
 		return false, err
 	}
-	answer, err := bufio.NewReader(in).ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		return false, err
+	answer = strings.ToLower(strings.TrimSpace(answer))
+	if answer == "yes" {
+		answer = "y"
 	}
-	switch strings.ToLower(strings.TrimSpace(answer)) {
-	case "y", "yes":
-		if err := r.Grant(); err != nil {
+	for _, c := range choices {
+		if answer != c.Answer {
+			continue
+		}
+		if err := c.Grant(); err != nil {
 			return false, err
 		}
-		_, err = fmt.Fprintln(out, "Approved.")
-		return true, err
+		if err := p.Say("Approved."); err != nil {
+			return true, err
+		}
+		if r.After != nil {
+			return true, r.After(p)
+		}
+		return true, nil
 	}
-	_, err = fmt.Fprintln(out, "Not approved; it still waits.")
-	return false, err
+	return false, p.Say("Not approved; it still waits.")
 }

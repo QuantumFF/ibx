@@ -24,7 +24,7 @@ const (
 )
 
 const dockerfile = `FROM alpine:3.22
-RUN apk add --no-cache openssh-server rsync bash git iptables busybox-extras \
+RUN apk add --no-cache openssh-server rsync bash git iptables busybox-extras sudo \
  && sed -i "s/^AllowTcpForwarding no/AllowTcpForwarding yes/" /etc/ssh/sshd_config \
  && ssh-keygen -A \
  && adduser -D -s /bin/bash ` + User + ` \
@@ -197,6 +197,40 @@ func (m *Machine) Exec(t testing.TB, script string) string {
 		t.Fatal(err)
 	}
 	return out
+}
+
+func (m *Machine) ExecAsRoot(t testing.TB, script string) string {
+	t.Helper()
+	out, err := docker("exec", m.Name, "bash", "-c", script)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func (m *Machine) RequireSudoPassword(t testing.TB, password string) {
+	t.Helper()
+	cmd := exec.Command("docker", "exec", "-i", m.Name, "sh", "-c", "chpasswd && echo '"+User+" ALL=(ALL) ALL' > /etc/sudoers.d/"+User+" && chmod 440 /etc/sudoers.d/"+User)
+	cmd.Stdin = strings.NewReader(User + ":" + password + "\n")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("setting the sudo password on %s: %v\n%s", m.Name, err, out)
+	}
+}
+
+func (m *Machine) FilesContaining(t testing.TB, secret string) []string {
+	t.Helper()
+	cmd := exec.Command("docker", "exec", "-i", m.Name, "sh", "-c", "grep -r -l -a -F -f - / --exclude-dir=proc --exclude-dir=sys --exclude-dir=dev || true")
+	cmd.Stdin = strings.NewReader(secret + "\n")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("searching %s for a secret: %v", m.Name, err)
+	}
+	return strings.Fields(string(out))
+}
+
+func (m *Machine) AllowSudoWithoutPassword(t testing.TB) {
+	t.Helper()
+	m.ExecAsRoot(t, "echo '"+User+" ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/"+User+" && chmod 440 /etc/sudoers.d/"+User)
 }
 
 var image struct {

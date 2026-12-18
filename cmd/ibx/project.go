@@ -127,8 +127,10 @@ on every Machine your person adds later. Add it to ibx.toml:
   shared = ["node"]
 
 The script runs with bash in the Checkout's folder on the Machine, and stops
-at the first command that fails. Install into the home folder: ibx can't run
-sudo yet, so a script with sudo fails. Tools that several Projects use, such
+at the first command that fails. Prefer installing into the home folder. Each
+sudo command waits until your person approves its exact text with "ibx
+approve", so the first Run after adding one fails with exit code 125 and
+names the approval to ask for. Tools that several Projects use, such
 as a language runtime, go in a shared Setup Script, which runs in the home
 folder once on each Machine for every Project that lists its name under
 "shared". Save one with:

@@ -201,6 +201,8 @@ func start(d runDir, req Request) error {
 	if err := os.MkdirAll(string(d), 0o700); err != nil {
 		return fmt.Errorf("the helper could not make the Run's folder: %w", err)
 	}
+	password := req.Password
+	req.Password = ""
 	request, err := json.Marshal(req)
 	if err != nil {
 		return err
@@ -220,6 +222,11 @@ func start(d runDir, req Request) error {
 		return err
 	}
 	defer func() { _ = ready.Close() }()
+	secret, secretW, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = secret.Close() }()
 	log, err := os.Create(d.file("supervisor.log"))
 	if err != nil {
 		return err
@@ -227,10 +234,15 @@ func start(d runDir, req Request) error {
 	cmd := exec.Command(self, "helper", "supervise", string(d))
 	cmd.Stdout = log
 	cmd.Stderr = log
-	cmd.ExtraFiles = []*os.File{readyW}
+	cmd.ExtraFiles = []*os.File{readyW, secret}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	startErr := cmd.Start()
 	_ = readyW.Close()
+	_ = secret.Close()
+	if startErr == nil {
+		_, _ = io.WriteString(secretW, password)
+	}
+	_ = secretW.Close()
 	_ = log.Close()
 	if startErr != nil {
 		d.remove()

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"syscall"
@@ -21,12 +22,18 @@ import (
 const (
 	stopGrace    = 5 * time.Second
 	supervisorFD = 3
+	passwordFD   = 4
 	killAttempts = 100
 )
 
 func supervise(d runDir) error {
 	syscall.CloseOnExec(supervisorFD)
+	syscall.CloseOnExec(passwordFD)
 	ready := os.NewFile(supervisorFD, "ready")
+	password, err := readPassword()
+	if err != nil {
+		return notReady(ready, err)
+	}
 	lock, err := os.OpenFile(d.lock(), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return notReady(ready, err)
@@ -69,7 +76,7 @@ func supervise(d runDir) error {
 	signals := make(chan os.Signal, 2)
 	signal.Ignore(syscall.SIGHUP)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
-	r := &supervisedRun{dir: d, req: req, paths: paths, limit: settings.UnattendedLimit, frames: frames}
+	r := &supervisedRun{dir: d, req: req, paths: paths, limit: settings.UnattendedLimit, frames: frames, password: password}
 	if err := r.start(); err != nil {
 		return notReady(ready, fmt.Errorf("the helper could not start the Run: %w", err))
 	}
@@ -122,19 +129,20 @@ func notReady(ready *os.File, err error) error {
 }
 
 type supervisedRun struct {
-	dir     runDir
-	req     Request
-	paths   mirrorpath.Map
-	limit   time.Duration
-	frames  frameWriter
-	pgid    int
-	copying sync.WaitGroup
-	exited  chan syscall.WaitStatus
-	status  syscall.WaitStatus
-	ending  Ending
-	tidied  chan struct{}
-	forgot  []string
-	tidyErr error
+	password string
+	dir      runDir
+	req      Request
+	paths    mirrorpath.Map
+	limit    time.Duration
+	frames   frameWriter
+	pgid     int
+	copying  sync.WaitGroup
+	exited   chan syscall.WaitStatus
+	status   syscall.WaitStatus
+	ending   Ending
+	tidied   chan struct{}
+	forgot   []string
+	tidyErr  error
 }
 
 func (r *supervisedRun) tidy(store mirrors.Store) {
@@ -163,9 +171,16 @@ func (r *supervisedRun) start() error {
 	cmd.Stdout = outW
 	cmd.Stderr = errW
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	secret, err := r.givePassword(cmd)
+	if err != nil {
+		return err
+	}
 	startErr := cmd.Start()
 	_ = outW.Close()
 	_ = errW.Close()
+	if secret != nil {
+		_ = secret.Close()
+	}
 	if startErr != nil {
 		return startErr
 	}
@@ -275,4 +290,43 @@ func exitCode(status syscall.WaitStatus) int {
 		return 128 + int(status.Signal())
 	}
 	return status.ExitStatus()
+}
+
+const askpass = "#!/bin/sh\nprintf '%s\\n' \"$IBX_SUDO_PASSWORD\"\n"
+
+func readPassword() (string, error) {
+	f := os.NewFile(passwordFD, "password")
+	if f == nil {
+		return "", nil
+	}
+	defer func() { _ = f.Close() }()
+	password, err := io.ReadAll(f)
+	if errors.Is(err, syscall.EBADF) {
+		return "", nil
+	}
+	return string(password), err
+}
+
+func (r *supervisedRun) givePassword(cmd *exec.Cmd) (*os.File, error) {
+	if r.password == "" {
+		return nil, nil
+	}
+	path, err := filepath.Abs(r.dir.file("askpass"))
+	if err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(path, []byte(askpass), 0o700); err != nil {
+		return nil, err
+	}
+	secret, secretW, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	go func() {
+		_, _ = io.WriteString(secretW, r.password+"\n")
+		_ = secretW.Close()
+	}()
+	cmd.Env = append(os.Environ(), "SUDO_ASKPASS="+path)
+	cmd.ExtraFiles = []*os.File{secret}
+	return secret, nil
 }

@@ -22,7 +22,7 @@ A record that says this digest failed makes the Chooser skip the Machine for the
 
 ## `sudo`
 
-Until `sudo` commands can be approved (story 83), the Sender parses the script as shell, as Routing does ([ADR 0025](0025-routing-reads-the-command-as-shell.md)), and refuses one that calls `sudo`, naming the line and pointing to installing in the home folder instead.
+A `sudo` command waits for a person's approval of its exact text, and the password reaches it as [ADR 0039](0039-sudo-commands-wait-for-approval-and-the-password-reaches-sudo-through-askpass.md) records.
 
 ## The Sender runs no Setup Scripts
 

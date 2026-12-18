@@ -5,20 +5,24 @@ import (
 	"os"
 
 	"github.com/QuantumFF/ibx/internal/approval"
+	"github.com/QuantumFF/ibx/internal/machine"
 	"github.com/QuantumFF/ibx/internal/project"
+	"github.com/QuantumFF/ibx/internal/remote"
 	"github.com/QuantumFF/ibx/internal/settings"
+	"github.com/QuantumFF/ibx/internal/sudo"
 	"github.com/QuantumFF/ibx/internal/terminal"
 )
 
 func waitingApprovals() ([]approval.Request, error) {
-	var sources []approval.Source
+	d := resolveDirs()
+	sources := []approval.Source{sudo.WaitingApprovals(d.State, sudo.Keyring(d.Keyring), func() ([]remote.Machine, error) { return machine.Pool(d) })}
 	wd, err := os.Getwd()
 	if err != nil {
 		return nil, err
 	}
 	switch c, err := project.Find(wd); {
 	case err == nil:
-		sources = append(sources, settings.WaitingApprovals(c, resolveDirs().State))
+		sources = append(sources, settings.WaitingApprovals(c, d.State))
 	case !errors.Is(err, project.ErrNotACheckout):
 		return nil, err
 	}
