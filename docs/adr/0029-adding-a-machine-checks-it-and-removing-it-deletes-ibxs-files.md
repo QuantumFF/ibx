@@ -24,7 +24,7 @@ After installing the helper, ibx asks it for its Runs, which goes through the fr
 
 ## Removing
 
-Removing deletes, on the Machine, the mirror folder, the helpers folder, and the Mirror records, Runs, Machine settings with their lock files and test readings in the Machine's state folder, then the state folder if it is empty. It deletes named folders, never the whole state folder, because when the Sender is also a Machine both use the same state folder. It refuses while a Run is going there.
+Removing deletes, on the Machine, the mirror folder, the helpers folder, and the Mirror records, Runs, Machine settings with their lock files, the Run Environment ([ADR 0055](0055-a-machines-run-environment-is-a-bash-file-on-it-sourced-before-each-run.md)) and test readings in the Machine's state folder, then the state folder if it is empty. It deletes named folders, never the whole state folder, because when the Sender is also a Machine both use the same state folder. It refuses while a Run is going there.
 
 On the Sender it drops the Machine from the Pool and deletes its list of sent Mirrors ([ADR 0021](0021-the-helper-deletes-old-mirrors.md)), its sync records ([ADR 0019](0019-files-come-back-by-comparing-with-the-last-sync.md)), its Rejoin records ([ADR 0027](0027-rejoin-finds-the-run-through-a-record-on-the-sender.md)) and every permission given for it ([ADR 0023](0023-withheld-files-wait-for-a-permission-per-project-and-machine.md)), then closes the shared connection ([ADR 0028](0028-runs-share-one-ssh-connection-per-machine.md)).
 

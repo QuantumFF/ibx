@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -47,6 +48,8 @@ func machineCommand(args []string) error {
 		return showMachineSettings(d, args[1], helper.SettingChange{Name: "paused", Value: "true"})
 	case len(args) == 2 && args[0] == "resume":
 		return showMachineSettings(d, args[1], helper.SettingChange{Name: "paused", Value: "false"})
+	case len(args) == 2 && args[0] == "env":
+		return machineEnv(d, args[1])
 	case len(args) >= 4 && args[0] == "set":
 		return showMachineSettings(d, args[1], helper.SettingChange{Name: args[2], Value: strings.Join(args[3:], " ")})
 	}
@@ -96,6 +99,56 @@ func addMachine(name string) error {
 		return err
 	}
 	fmt.Printf("Added %s to the Pool.\n", name)
+	_ = warnMissingPrograms(d, name, nil)
+	return nil
+}
+
+func machineEnv(d dirs.Dirs, name string) error {
+	var text *string
+	if !terminal.Is(os.Stdin) {
+		input, err := io.ReadAll(os.Stdin)
+		if err != nil {
+			return err
+		}
+		if len(input) > 0 {
+			text = new(string(input))
+		}
+	}
+	if text == nil {
+		env, err := machine.Env(d, name, nil, nil)
+		if err != nil {
+			return err
+		}
+		if env.Text == "" {
+			report.Say(fmt.Sprintf("%s has no Run Environment; `ibx machine env %[1]s < FILE` saves one", name))
+		}
+		fmt.Print(env.Text)
+		return nil
+	}
+	if err := warnMissingPrograms(d, name, text); err != nil {
+		return err
+	}
+	if strings.TrimSpace(*text) == "" {
+		fmt.Printf("Emptied the Run Environment of %s.\n", name)
+	} else {
+		fmt.Printf("Saved the Run Environment of %s; its Runs and Setup Scripts source it first.\n", name)
+	}
+	return nil
+}
+
+func warnMissingPrograms(d dirs.Dirs, name string, text *string) error {
+	wd, _ := os.Getwd()
+	env, err := machine.Env(d, name, text, machine.HeavyPrograms(d, wd))
+	switch {
+	case err != nil && text != nil:
+		return err
+	case err != nil:
+		report.Say(fmt.Sprintf("ibx couldn't look for the programs of heavy commands on %s: %v", name, err))
+	default:
+		if warning := machine.MissingWarning(name, env.Missing); warning != "" {
+			report.Say(warning)
+		}
+	}
 	return nil
 }
 
