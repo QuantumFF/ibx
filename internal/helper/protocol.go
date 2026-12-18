@@ -34,6 +34,7 @@ type Request struct {
 	Checkout  string          `json:"checkout,omitempty"`
 	GitDir    string          `json:"git_dir,omitempty"`
 	Mirrored  []string        `json:"mirrored,omitempty"`
+	InPlace   bool            `json:"in_place,omitempty"`
 	Offset    int64           `json:"offset,omitempty"`
 	Interrupt bool            `json:"interrupt,omitempty"`
 	Helpers   string          `json:"helpers,omitempty"`

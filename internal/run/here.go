@@ -1,0 +1,49 @@
+package run
+
+import (
+	"os"
+	"path"
+	"time"
+
+	"github.com/QuantumFF/ibx/internal/checkoutsync"
+	"github.com/QuantumFF/ibx/internal/helper"
+	"github.com/QuantumFF/ibx/internal/rejoin"
+	"github.com/QuantumFF/ibx/internal/remote"
+	"github.com/QuantumFF/ibx/internal/runlog"
+	"github.com/QuantumFF/ibx/internal/terminal"
+)
+
+func (r *remoteRun) here(m remote.Machine, h helper.Helper) (int, error) {
+	if r.req.Sandboxed {
+		r.entry.Kind = runlog.KindLocal
+		return 0, handBack(r.req, "the Chooser chose this computer, the Sender")
+	}
+	target, err := r.target(m, h)
+	if err != nil {
+		return 0, err
+	}
+	files, err := checkoutsync.Fingerprint(target)
+	if err != nil {
+		return 0, err
+	}
+	id := r.entry.Run
+	if err := rejoin.Remember(r.req.Dirs.State, r.same, rejoin.Record{Run: id, Machine: m.Name, Files: files}); err != nil {
+		return 0, err
+	}
+	if terminal.Is(os.Stdin) {
+		defer stopOnInterrupt(h, id)()
+	}
+	step := time.Now()
+	result, err := h.Start(helper.Request{
+		Run:     id,
+		Dir:     path.Join(r.checkout.Root, r.checkout.Subfolder),
+		Command: r.req.Command,
+		InPlace: true,
+		Helpers: r.req.Dirs.Helpers,
+	}, r.stdout, r.stderr)
+	r.entry.Timing.Command = runlog.Since(step)
+	if err != nil {
+		return 0, err
+	}
+	return r.finish(m, target, result)
+}

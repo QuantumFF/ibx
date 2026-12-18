@@ -91,11 +91,12 @@ func TestAFailureOfIBXIsLogged(t *testing.T) {
 	ibx := harness.BuildIBX(t, "")
 	sender := harness.NewSender(t)
 	checkout := sender.NewCheckout(t, map[string]string{"a.txt": "a\n"})
+	sender.Pause(t, ibx)
 
 	cmd := sender.Command(ibx, "run", "echo should not run")
 	cmd.Dir = checkout
 	if exit, _, stderr := run(t, cmd); exit != ibxFailure {
-		t.Fatalf("ibx run with an empty Pool exited %d, want %d\n%s", exit, ibxFailure, stderr)
+		t.Fatalf("ibx run with every Machine Paused exited %d, want %d\n%s", exit, ibxFailure, stderr)
 	}
 
 	entries := readLog(t, sender, ibx)
@@ -103,8 +104,8 @@ func TestAFailureOfIBXIsLogged(t *testing.T) {
 		t.Fatalf("the log holds %d entries, want 1: %+v", len(entries), entries)
 	}
 	e := entries[0]
-	if e.Kind != "run" || e.Checkout != checkout || e.ExitCode == nil || *e.ExitCode != ibxFailure || !strings.Contains(e.Error, "Pool") {
-		t.Errorf("entry %+v, want a Run in %s that exited %d with an error about the Pool", e, checkout, ibxFailure)
+	if e.Kind != "run" || e.Checkout != checkout || e.ExitCode == nil || *e.ExitCode != ibxFailure || !strings.Contains(e.Error, "Paused") {
+		t.Errorf("entry %+v, want a Run in %s that exited %d with an error that every Machine is Paused", e, checkout, ibxFailure)
 	}
 }
 

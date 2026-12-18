@@ -98,6 +98,9 @@ func refused(name string, err error) chooser.Machine {
 }
 
 func (r *remoteRun) mirrorOn(m remote.Machine, h helper.Helper) chooser.Mirror {
+	if m.Here {
+		return chooser.MirrorCurrent
+	}
 	target, err := r.target(m, h)
 	if err != nil {
 		return chooser.MirrorMissing

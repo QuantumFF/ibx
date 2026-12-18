@@ -31,6 +31,15 @@ const (
 type Machine struct {
 	Name    string
 	Sockets string
+	Here    bool
+}
+
+func Sender() Machine {
+	name, err := os.Hostname()
+	if err != nil {
+		name = "localhost"
+	}
+	return Machine{Name: name, Here: true}
 }
 
 type UnreachableError struct {
@@ -47,12 +56,19 @@ func (e *UnreachableError) Error() string {
 }
 
 func (m Machine) Command(script string) *exec.Cmd {
+	if m.Here {
+		cmd := exec.Command("sh", "-c", script)
+		if home, err := os.UserHomeDir(); err == nil {
+			cmd.Dir = home
+		}
+		return cmd
+	}
 	args := append(m.options(), "--", m.Name, portable(script))
 	return exec.Command("ssh", args...)
 }
 
 func (m Machine) Disconnect() {
-	if !m.shared() {
+	if m.Here || !m.shared() {
 		return
 	}
 	_ = exec.Command("ssh", append(m.options(), "-O", "exit", "--", m.Name)...).Run()
@@ -98,11 +114,14 @@ func (m Machine) Run(script string, stdin io.Reader) (string, error) {
 
 func (m Machine) Failure(err error, stderr string) error {
 	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.ExitCode() == sshUnreachable {
+	if !m.Here && errors.As(err, &exit) && exit.ExitCode() == sshUnreachable {
 		return &UnreachableError{Machine: m.Name, Detail: stderr}
 	}
 	if errors.As(err, &exit) {
 		return fmt.Errorf("the Machine %s: %w: %s", m.Name, err, strings.TrimSpace(stderr))
+	}
+	if m.Here {
+		return fmt.Errorf("the Sender %s: %w", m.Name, err)
 	}
 	return fmt.Errorf("ssh to the Machine %s: %w", m.Name, err)
 }

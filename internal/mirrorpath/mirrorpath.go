@@ -12,6 +12,9 @@ type Map struct {
 }
 
 func (m Map) Path(senderPath string) string {
+	if len(m.Mirrors) == 0 {
+		return senderPath
+	}
 	return m.Mirrors[0] + senderPath
 }
 

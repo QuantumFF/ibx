@@ -94,6 +94,7 @@ func TestRunFailsAsIBXWhenItCantReachTheMachine(t *testing.T) {
 	m := harness.StartMachines(t, 1)[0]
 	sender := harness.NewSender(t, m)
 	checkout := sender.NewCheckout(t, map[string]string{"a.txt": "a\n"})
+	sender.Pause(t, ibx)
 
 	send := func() (int, string, string) {
 		cmd := sender.Command(ibx, "run", "echo should not run")
@@ -103,7 +104,7 @@ func TestRunFailsAsIBXWhenItCantReachTheMachine(t *testing.T) {
 
 	exit, stdout, stderr := send()
 	if exit != ibxFailure || stdout != "" || !hasIBXPrefix(stderr) {
-		t.Errorf("with no Machine, exited %d with stdout %q and stderr %q, want %d, nothing and an ibx message", exit, stdout, stderr, ibxFailure)
+		t.Errorf("with only the Sender, Paused, exited %d with stdout %q and stderr %q, want %d, nothing and an ibx message", exit, stdout, stderr, ibxFailure)
 	}
 
 	sender.AddMachine(t, ibx, m)
