@@ -21,6 +21,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/permission"
 	"github.com/QuantumFF/ibx/internal/pool"
 	"github.com/QuantumFF/ibx/internal/project"
+	"github.com/QuantumFF/ibx/internal/rejoin"
 	"github.com/QuantumFF/ibx/internal/remote"
 	"github.com/QuantumFF/ibx/internal/report"
 	"github.com/QuantumFF/ibx/internal/runlog"
@@ -75,44 +76,122 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 	}
 	entry.Checkout = checkout.Root
 	entry.Project = checkout.ProjectID
-	m, reason, err := choose(req.Dirs)
-	if err != nil {
-		return 0, err
-	}
-	entry.Machine = m.Name
-	entry.Reason = reason
-	h, err := install(m, req.Dirs)
-	if err != nil {
-		return 0, err
-	}
 	loaded, err := settings.Load(checkout, req.Dirs.Config)
 	if err != nil {
 		return 0, err
 	}
-	mirror := checkoutsync.MirrorPath(req.Dirs.Mirrors, checkout)
-	gone, err := mirrors.Remember(req.Dirs.State, m.Name, mirrors.Sent{Checkout: checkout.Root, Mirror: mirror})
+	same := rejoin.Request{Checkout: checkout.Root, Dir: checkout.Subfolder, Command: req.Command}
+	pool, err := machines(req.Dirs)
 	if err != nil {
 		return 0, err
 	}
-	allowed, err := permission.Open(req.Dirs.State).Allowed(checkout.ProjectID, m.Name)
+	r := &remoteRun{id: entry.Run, req: req, entry: entry, checkout: checkout, same: same, returned: loaded.Settings.Returned, withheld: loaded.Settings.Withheld, stdout: stdout, stderr: stderr}
+	if code, rejoined, err := r.rejoin(pool); rejoined || err != nil {
+		return code, err
+	}
+	return r.fresh(pool)
+}
+
+type remoteRun struct {
+	id       string
+	req      Request
+	entry    *runlog.Entry
+	checkout project.Checkout
+	same     rejoin.Request
+	returned []string
+	withheld []string
+	stdout   io.Writer
+	stderr   io.Writer
+}
+
+func (r *remoteRun) target(m remote.Machine, h helper.Helper) (checkoutsync.Target, error) {
+	d := r.req.Dirs
+	allowed, err := permission.Open(d.State).Allowed(r.checkout.ProjectID, m.Name)
+	if err != nil {
+		return checkoutsync.Target{}, err
+	}
+	return checkoutsync.Target{
+		Machine: m, Helper: h.Path, Checkout: r.checkout, Mirrors: d.Mirrors, Mirror: checkoutsync.MirrorPath(d.Mirrors, r.checkout), State: d.State,
+		Withheld: withheld.Rules{Patterns: r.withheld}, WithheldAllowed: allowed,
+	}, nil
+}
+
+func (r *remoteRun) rejoin(pool []remote.Machine) (int, bool, error) {
+	rec, found, err := rejoin.Find(r.req.Dirs.State, r.same)
+	if err != nil || !found {
+		return 0, false, err
+	}
+	i := slices.IndexFunc(pool, func(m remote.Machine) bool { return m.Name == rec.Machine })
+	if i < 0 {
+		return 0, false, nil
+	}
+	m := pool[i]
+	h, err := install(m, r.req.Dirs)
+	if err != nil {
+		return 0, false, err
+	}
+	target, err := r.target(m, h)
+	if err != nil {
+		return 0, false, err
+	}
+	files, err := checkoutsync.Fingerprint(target)
+	if err != nil || files != rec.Files {
+		return 0, false, err
+	}
+	r.entry.Run = rec.Run
+	r.entry.Machine = m.Name
+	r.entry.Reason = "Rejoined the Run already there, which the same command started with the same files"
+	r.entry.Rejoined = true
+	if terminal.Is(os.Stdin) {
+		defer stopOnInterrupt(h, rec.Run)()
+	}
+	result, found, err := h.Rejoin(rec.Run, r.stdout, r.stderr)
+	if err != nil {
+		return 0, true, err
+	}
+	if !found {
+		r.entry.Run, r.entry.Rejoined = r.id, false
+		return 0, false, rejoin.Forget(r.req.Dirs.State, r.same, rec.Run)
+	}
+	report.Say("Rejoined the Run " + rec.Run + " on " + m.Name + ", which the same command started with the same files")
+	code, err := r.finish(m, target, result)
+	return code, true, err
+}
+
+func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
+	m, reason := choose(pool)
+	r.entry.Machine = m.Name
+	r.entry.Reason = reason
+	h, err := install(m, r.req.Dirs)
 	if err != nil {
 		return 0, err
 	}
-	target := checkoutsync.Target{
-		Machine: m, Helper: h.Path, Checkout: checkout, Mirrors: req.Dirs.Mirrors, Mirror: mirror, State: req.Dirs.State,
-		Withheld: withheld.Rules{Patterns: loaded.Settings.Withheld}, WithheldAllowed: allowed,
+	target, err := r.target(m, h)
+	if err != nil {
+		return 0, err
+	}
+	gone, err := mirrors.Remember(r.req.Dirs.State, m.Name, mirrors.Sent{Checkout: r.checkout.Root, Mirror: target.Mirror})
+	if err != nil {
+		return 0, err
+	}
+	files, err := checkoutsync.Fingerprint(target)
+	if err != nil {
+		return 0, err
 	}
 	pushed, err := checkoutsync.Push(target)
 	if err != nil {
 		return 0, err
 	}
-	gitDir, err := filepath.Rel(checkout.Root, checkout.GitDir)
+	gitDir, err := filepath.Rel(r.checkout.Root, r.checkout.GitDir)
 	if err != nil {
 		return 0, err
 	}
-	id := entry.Run
-	if req.Port != 0 {
-		f, err := openForward(m, req.Port)
+	id := r.entry.Run
+	if err := rejoin.Remember(r.req.Dirs.State, r.same, rejoin.Record{Run: id, Machine: m.Name, Files: files}); err != nil {
+		return 0, err
+	}
+	if r.req.Port != 0 {
+		f, err := openForward(m, r.req.Port)
 		if err != nil {
 			return 0, err
 		}
@@ -124,45 +203,54 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 	result, err := h.Start(helper.Request{
 		Run:      id,
 		Part:     0,
-		Dir:      path.Join(checkout.Root, checkout.Subfolder),
-		Command:  req.Command,
-		Mirrors:  req.Dirs.Mirrors,
-		Checkout: checkout.Root,
+		Dir:      path.Join(r.checkout.Root, r.checkout.Subfolder),
+		Command:  r.req.Command,
+		Mirrors:  r.req.Dirs.Mirrors,
+		Checkout: r.checkout.Root,
 		GitDir:   filepath.ToSlash(gitDir),
-		Mirrored: []string{checkout.Root, checkout.CommonDir},
-		Mirror:   mirror,
+		Mirrored: []string{r.checkout.Root, r.checkout.CommonDir},
+		Mirror:   target.Mirror,
 		Uses:     target.Uses(),
 		Gone:     gone,
-		Helpers:  req.Dirs.Helpers,
-	}, stdout, stderr)
+		Helpers:  r.req.Dirs.Helpers,
+	}, r.stdout, r.stderr)
 	if err != nil {
 		return 0, err
 	}
 	if len(pushed.Withheld) > 0 {
-		report.Say(withheldMessage(m.Name, checkout.Root, pushed.Withheld))
+		report.Say(withheldMessage(m.Name, r.checkout.Root, pushed.Withheld))
 	}
 	if result.Tidying != "" {
 		report.Say("deleting old Mirrors on " + m.Name + ": " + result.Tidying)
 	}
-	if err := mirrors.Forget(req.Dirs.State, m.Name, result.Forgotten); err != nil {
+	if err := mirrors.Forget(r.req.Dirs.State, m.Name, result.Forgotten); err != nil {
 		report.Say(err.Error())
 	}
+	return r.finish(m, target, result)
+}
+
+func (r *remoteRun) finish(m remote.Machine, target checkoutsync.Target, result helper.Result) (int, error) {
+	id := r.entry.Run
 	switch result.Ending {
 	case helper.Stopped:
 		report.Say("the Run " + id + " was stopped with `ibx stop`")
-		return result.ExitCode, nil
+		return result.ExitCode, r.forget()
 	case helper.Unattended:
 		report.Say(fmt.Sprintf("nobody was waiting for the Run %s for %s, so the Machine %s stopped it", id, result.UnattendedLimit, m.Name))
-		return result.ExitCode, nil
+		return result.ExitCode, r.forget()
 	}
-	returned, err := checkoutsync.Pull(target, loaded.Settings.Returned)
+	returned, err := checkoutsync.Pull(target, r.returned)
 	if err != nil {
 		return 0, err
 	}
 	for _, message := range returned.Messages() {
 		report.Say(message)
 	}
-	return result.ExitCode, nil
+	return result.ExitCode, r.forget()
+}
+
+func (r *remoteRun) forget() error {
+	return rejoin.Forget(r.req.Dirs.State, r.same, r.entry.Run)
 }
 
 func withheldMessage(machine, root string, files []string) string {
@@ -178,15 +266,11 @@ func install(m remote.Machine, d dirs.Dirs) (helper.Helper, error) {
 	return helper.Helper{Machine: m, Path: path, State: d.Machine}, nil
 }
 
-func choose(d dirs.Dirs) (remote.Machine, string, error) {
-	machines, err := machines(d)
-	if err != nil {
-		return remote.Machine{}, "", err
-	}
+func choose(machines []remote.Machine) (remote.Machine, string) {
 	if len(machines) == 1 {
-		return machines[0], "the only Machine in the Pool", nil
+		return machines[0], "the only Machine in the Pool"
 	}
-	return machines[0], "the first Machine in the Pool", nil
+	return machines[0], "the first Machine in the Pool"
 }
 
 func sender() string {
