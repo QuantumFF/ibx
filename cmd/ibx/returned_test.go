@@ -2,6 +2,9 @@ package main_test
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -286,4 +289,48 @@ func TestAFileAnAgentChangedKeepsTheFolderTheRunMadeBesideIt(t *testing.T) {
 	if want := ".git\nconfig\nother.txt\nagent\n"; exit != 0 || stdout != want {
 		t.Errorf("the next Run exited %d with stdout %q, want 0 and %q\nstderr %q", exit, stdout, want, stderr)
 	}
+}
+
+func (s returnedSetup) addToSyncRecord(t *testing.T, name, content string) {
+	t.Helper()
+	records, err := filepath.Glob(filepath.Join(s.sender.Home, ".local", "state", "*", "sync", "*.json"))
+	if err != nil || len(records) != 1 {
+		t.Fatalf("found sync records %q (%v), want one", records, err)
+	}
+	data, err := os.ReadFile(records[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var record map[string]any
+	if err := json.Unmarshal(data, &record); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte(content))
+	record["files"].(map[string]any)[name] = map[string]any{"version": "f:" + hex.EncodeToString(sum[:]), "mirror": map[string]any{"path": name, "kind": "f"}}
+	if data, err = json.Marshal(record); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(records[0], data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAConflictCopyTheSyncRecordNamesStaysOnTheSender(t *testing.T) {
+	t.Parallel()
+
+	s := newReturnedSetup(t, map[string]string{"other.txt": "original\n"})
+	s.mustRun(t, "echo run > other.txt")
+	if err := os.Mkdir(filepath.Join(s.checkout, "config.ibx-conflict"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"config.ibx-conflict/main", "shared.txt.ibx-conflict"} {
+		write(t, s.checkout, name, "run\n")
+		s.addToSyncRecord(t, name, "run\n")
+	}
+
+	s.mustRun(t, "echo again > other.txt")
+
+	wantContent(t, s.checkout, "config.ibx-conflict/main", "run\n")
+	wantContent(t, s.checkout, "shared.txt.ibx-conflict", "run\n")
+	wantContent(t, s.checkout, "other.txt", "again\n")
 }

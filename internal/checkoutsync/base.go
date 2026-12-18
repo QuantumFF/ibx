@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -104,15 +105,23 @@ func lockBaseFile(file string) (*base, func(), error) {
 		unlock()
 		return nil, nil, err
 	default:
-		if err := json.Unmarshal(data, b); err != nil {
+		if err := decodeBase(file, data, b); err != nil {
 			unlock()
-			return nil, nil, fmt.Errorf("reading %s: %w", file, err)
-		}
-		if b.Files == nil {
-			b.Files = map[string]entry{}
+			return nil, nil, err
 		}
 	}
 	return b, unlock, nil
+}
+
+func decodeBase(file string, data []byte, b *base) error {
+	if err := json.Unmarshal(data, b); err != nil {
+		return fmt.Errorf("reading %s: %w", file, err)
+	}
+	if b.Files == nil {
+		b.Files = map[string]entry{}
+	}
+	maps.DeleteFunc(b.Files, func(p string, _ entry) bool { return IsConflictCopy(p) })
+	return nil
 }
 
 func (b *base) save() error {
