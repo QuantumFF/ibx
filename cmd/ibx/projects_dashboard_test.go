@@ -53,7 +53,7 @@ func TestTheDashboardChangesProjectSettingsSecretsAndPermissions(t *testing.T) {
 	}
 	s.mustRun(t, "true")
 
-	d := startDashboard(t, s.sender, s.ibx)
+	d := startDashboardInTerminal(t, s.sender, s.ibx)
 	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/projects")), chromedp.WaitVisible(chromedp.CSS("[data-permission]"))); err != nil {
 		t.Fatalf("opening the Projects page: %v", err)
 	}

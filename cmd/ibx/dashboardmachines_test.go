@@ -45,7 +45,7 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 	s := &senderOnly{ibx: harness.BuildIBX(t, ""), sender: harness.NewSender(t, m)}
 	s.sender.NoticeCutsWithin(t, 3*time.Second)
 	s.sender.Pause(t, s.ibx)
-	d := startDashboard(t, s.sender, s.ibx)
+	d := startDashboardInTerminal(t, s.sender, s.ibx)
 	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/machines")), chromedp.WaitVisible(chromedp.ID("add-name"))); err != nil {
 		t.Fatalf("opening the Machines page: %v", err)
 	}

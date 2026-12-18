@@ -175,7 +175,7 @@ func TestChangingAnOfflineMachineSaysWhy(t *testing.T) {
 
 func TestAddingAMachineWaitsForApproval(t *testing.T) {
 	ops := newManaged()
-	s := open(t, ops, defaults())
+	s := open(t, ops, fromTerminal())
 	if !strings.Contains(s.page(t, "/machines"), "attic") {
 		t.Error("the page doesn't suggest attic")
 	}
@@ -238,5 +238,21 @@ func TestRemovingAMachineAsksFirst(t *testing.T) {
 	s.post(t, "/machines", url.Values{"action": {"forget"}, "machine": {"laptop"}, "confirmed": {"yes"}})
 	if want := []string{"remove desk", "forget laptop"}; !slices.Equal(ops.removed, want) {
 		t.Errorf("removed %v, want %v", ops.removed, want)
+	}
+}
+
+func TestADashboardWithoutATerminalAddsNoMachine(t *testing.T) {
+	t.Parallel()
+	ops := newManaged()
+	s := open(t, ops, defaults())
+	status, body := s.post(t, "/machines", url.Values{"action": {"check"}, "machine": {"attic"}})
+	if status != http.StatusOK || !strings.Contains(body, "ibx machine add attic") || strings.Contains(body, `value="add"`) {
+		t.Errorf("checking attic answered %d\n%s", status, body)
+	}
+	if status, _ := s.post(t, "/machines", url.Values{"action": {"add"}, "machine": {"attic"}}); status != http.StatusForbidden {
+		t.Errorf("adding attic answered %d, want %d", status, http.StatusForbidden)
+	}
+	if len(ops.added) != 0 || !slices.Equal(ops.declined, []string{"attic"}) {
+		t.Errorf("added %v and declined %v, want only attic declined", ops.added, ops.declined)
 	}
 }

@@ -70,7 +70,7 @@ func (p *projects) Withdraw(project, machine string) (string, error) {
 
 func TestTheProjectsPageShowsSettingsSecretsAndPermissions(t *testing.T) {
 	t.Parallel()
-	s := open(t, newProjects(), defaults())
+	s := open(t, newProjects(), fromTerminal())
 	status, body := s.get(t, "/projects")
 	if status != http.StatusOK {
 		t.Fatalf("answered %d\n%s", status, body)
@@ -113,7 +113,7 @@ func TestInvalidSettingsAreRefusedAndKeptOnThePage(t *testing.T) {
 func TestAProjectSecretIsSetAndDeletedButNeverShown(t *testing.T) {
 	t.Parallel()
 	ops := newProjects()
-	s := open(t, ops, defaults())
+	s := open(t, ops, fromTerminal())
 	status, body := s.post(t, "/projects/secrets/set", url.Values{"project": {"app-0123456789ab"}, "name": {"DB_URL"}, "value": {typedSecret}})
 	if status != http.StatusOK || ops.secrets["DB_URL"] != typedSecret || !strings.Contains(body, "Saved the Project Secret DB_URL.") {
 		t.Fatalf("answered %d, saved %q\n%s", status, ops.secrets, body)
@@ -137,7 +137,7 @@ func TestAProjectSecretIsSetAndDeletedButNeverShown(t *testing.T) {
 func TestAPermissionIsGivenAndWithdrawn(t *testing.T) {
 	t.Parallel()
 	ops := newProjects()
-	s := open(t, ops, defaults())
+	s := open(t, ops, fromTerminal())
 	form := url.Values{"project": {"app-0123456789ab"}, "machine": {"desk"}}
 	status, body := s.post(t, "/projects/permissions/allow", form)
 	if status != http.StatusOK || !ops.allowed["desk"] || !strings.Contains(body, "Withdraw") {
@@ -146,5 +146,24 @@ func TestAPermissionIsGivenAndWithdrawn(t *testing.T) {
 	status, body = s.post(t, "/projects/permissions/withdraw", form)
 	if status != http.StatusOK || ops.allowed["desk"] || !strings.Contains(body, "deleted .env from desk") {
 		t.Errorf("answered %d, allowed %v\n%s", status, ops.allowed, body)
+	}
+}
+
+func TestADashboardWithoutATerminalGivesNoPermissionAndSavesNoProjectSecret(t *testing.T) {
+	t.Parallel()
+	ops := newProjects()
+	s := open(t, ops, defaults())
+	_, body := s.get(t, "/projects")
+	if strings.Contains(body, ">Allow<") || strings.Contains(body, `action="/projects/secrets/set"`) {
+		t.Errorf("the page offers an Allow button or the Project Secret form\n%s", body)
+	}
+	if status, body := s.post(t, "/projects/permissions/allow", url.Values{"project": {"app-0123456789ab"}, "machine": {"desk"}}); status != http.StatusForbidden || !strings.Contains(body, "interactive terminal") {
+		t.Errorf("allowing answered %d\n%s", status, body)
+	}
+	if status, _ := s.post(t, "/projects/secrets/set", url.Values{"project": {"app-0123456789ab"}, "name": {"DB_URL"}, "value": {typedSecret}}); status != http.StatusForbidden {
+		t.Errorf("saving a Project Secret answered %d, want %d", status, http.StatusForbidden)
+	}
+	if len(ops.allowed) != 0 || len(ops.secrets) != 0 {
+		t.Errorf("allowed %v and saved %v, want nothing", ops.allowed, ops.secrets)
 	}
 }

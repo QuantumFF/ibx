@@ -19,6 +19,7 @@ const (
 )
 
 type addView struct {
+	Give         bool
 	Check        *machine.Report
 	Approvable   bool
 	Confirm      *removal
@@ -36,7 +37,7 @@ func loadMachines(ops Operations, _ url.Values) (any, error) {
 }
 
 func loadAddMachine(ops Operations, _ url.Values) (any, error) {
-	v := &addView{}
+	v := &addView{Give: gives(ops)}
 	suggestions, err := ops.SuggestMachines()
 	if err != nil {
 		v.SuggestError = err.Error()
@@ -96,6 +97,10 @@ func (s *Server) manageMachine(w http.ResponseWriter, r *http.Request) {
 	case "check":
 		err = s.checkMachine(v, name)
 	case "add":
+		if !s.desk.give {
+			http.Error(w, refusedWithoutTerminal("add Machines", "ibx machine add NAME"), http.StatusForbidden)
+			return
+		}
 		text, err = s.addMachine(name)
 	case "decline":
 		if report, ok := s.checks.take(name); ok {
@@ -137,6 +142,10 @@ func (s *Server) checkMachine(v *addView, name string) error {
 	if err := report.Ready(); err != nil {
 		s.ops.DeclineMachine(report)
 		return err
+	}
+	if !s.desk.give {
+		s.ops.DeclineMachine(report)
+		return nil
 	}
 	s.checks.put(report)
 	v.Approvable = true
