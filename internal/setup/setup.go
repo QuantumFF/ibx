@@ -32,7 +32,7 @@ func (s Script) Name() string {
 const sudoPrelude = `ibx_sudo_password=
 { IFS= read -r ibx_sudo_password <&3; } 2>/dev/null
 exec 3<&-
-sudo() { IBX_SUDO_PASSWORD="$ibx_sudo_password" command sudo -A "$@"; }
+sudo() { IBX_SUDO_PASSWORD="$ibx_sudo_password" command sudo -k -A "$@"; }
 `
 
 func (s Script) Sudo() ([]string, error) {
