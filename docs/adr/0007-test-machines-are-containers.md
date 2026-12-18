@@ -1,0 +1,26 @@
+# Test Machines are Docker containers with a real SSH server
+
+End-to-end tests build `ibx` and drive it against Machines that are Docker containers running `sshd`, as the spec's Testing Decisions ask. `internal/harness` owns this. Each container gets a random `ibx-test-…` name, so test runs in parallel worktrees don't collide, and it reaches the Sender on a port that Docker publishes on `127.0.0.1` only. A test gets the Machine's name, port and key, can cut or restore its network and pause or resume it, and can read its disk.
+
+Tests fail rather than skip when Docker is missing or not running. A skipped test passes without notice in `scripts/check`, and CI would then run less than a person thinks it does.
+
+## Cutting the network
+
+Cutting adds `iptables` rules inside the container that drop every packet on `eth0`, so the container needs `NET_ADMIN`. The address and the published port stay the same, so restoring removes the rules and nothing else changes. Connections that were open hang as they do on a real network drop, and new ones time out instead of being refused.
+
+Pausing uses `docker pause`, which freezes every process of the Machine, like a computer that has hung or gone to sleep.
+
+## The Sender's SSH settings
+
+`ssh` reads `~/.ssh/config` from the home folder in the system's user database, not from `$HOME`. To keep the developer's own SSH settings out of tests, the harness puts a wrapper named `ssh` first on the Sender's `PATH`, and the wrapper passes its own config file with `-F`. `rsync` and anything else that runs `ssh` through `PATH` gets the same settings. The Sender also gets a temporary `HOME` and XDG folders, and loses every `IBX_` variable and the SSH agent, so a test sees neither the developer's settings nor theirs.
+
+## Containers that outlive a test
+
+Each test removes its containers when it ends. A test process that is killed can't, so containers also start with `--rm` and stop `sshd` after 30 minutes, which removes them.
+
+## Considered options
+
+- **`docker network disconnect` to cut the network.** Rejected because the container loses its published port, and reconnecting it gives a different port, so the Machine's SSH settings would change under the test.
+- **Connecting to the container's own address.** Rejected because it works only with Docker's bridge network on a Linux host, not with rootless Docker or Docker Desktop.
+- **A pretend SSH server in Go.** Rejected because tests would not show how the real `ssh`, `sshd` and `rsync` behave when a connection drops.
+- **An image from a registry.** Rejected because the harness builds a small Alpine image from its own Dockerfile, tagged by its hash, and Docker caches it. Changing the packages is a one-line change and needs no registry.
