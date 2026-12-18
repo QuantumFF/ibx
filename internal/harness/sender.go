@@ -11,6 +11,7 @@ import (
 )
 
 type Sender struct {
+	Name       string
 	Home       string
 	Env        []string
 	bin        string
@@ -49,7 +50,11 @@ func NewSender(t testing.TB, machines ...*Machine) *Sender {
 	if err != nil {
 		t.Fatalf("container tests need an ssh client on PATH: %v", err)
 	}
-	s := &Sender{Home: home, bin: bin, realSSH: realSSH, config: configPath}
+	name, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Sender{Name: name, Home: home, bin: bin, realSSH: realSSH, config: configPath}
 	s.writeSSH(t)
 
 	env := []string{
@@ -165,6 +170,7 @@ func (s *Sender) Git(t testing.TB, dir string, args ...string) string {
 
 func (s *Sender) AddMachine(t testing.TB, ibx string, m *Machine) {
 	t.Helper()
+	s.Pause(t, ibx)
 	term := StartInTerminal(t, s.Command(ibx, "machine", "add", m.Name))
 	term.WaitFor(t, "[y/N]")
 	term.Type(t, "y\n")
@@ -178,5 +184,12 @@ func (s *Sender) InstallProgram(t testing.TB, name, script string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(s.bin, name), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func (s *Sender) Pause(t testing.TB, ibx string) {
+	t.Helper()
+	if out, err := s.Command(ibx, "machine", "pause", s.Name).CombinedOutput(); err != nil {
+		t.Fatalf("ibx machine pause %s: %v\n%s", s.Name, err, out)
 	}
 }

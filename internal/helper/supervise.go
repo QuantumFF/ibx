@@ -43,12 +43,8 @@ func supervise(d runDir) error {
 	if err != nil {
 		return notReady(ready, err)
 	}
-	paths, err := mirrorPaths(req)
-	if err != nil {
-		return notReady(ready, err)
-	}
 	store := mirrors.NewStore(req.State, readings.ForMachine(req.State))
-	release, err := store.Hold(req.Mirror, req.Uses...)
+	paths, release, err := prepare(req, store)
 	if err != nil {
 		return notReady(ready, err)
 	}
@@ -65,8 +61,6 @@ func supervise(d runDir) error {
 		func() error { return frames.write(frameStarted, nil) },
 		func() error { return os.WriteFile(d.heartbeat(), nil, 0o600) },
 		func() error { return os.WriteFile(d.pid(), []byte(strconv.Itoa(os.Getpid())), 0o600) },
-		func() error { return os.MkdirAll(paths.Path(req.Dir), 0o755) },
-		func() error { return linkGitDir(paths.Path(req.Checkout), req.GitDir) },
 	} {
 		if err := step(); err != nil {
 			return notReady(ready, err)
@@ -97,6 +91,30 @@ func supervise(d runDir) error {
 	return nil
 }
 
+func prepare(req Request, store mirrors.Store) (mirrorpath.Map, func(), error) {
+	if req.InPlace {
+		return mirrorpath.Map{}, func() {}, nil
+	}
+	paths, err := mirrorPaths(req)
+	if err != nil {
+		return paths, nil, err
+	}
+	release, err := store.Hold(req.Mirror, req.Uses...)
+	if err != nil {
+		return paths, nil, err
+	}
+	for _, step := range []func() error{
+		func() error { return os.MkdirAll(paths.Path(req.Dir), 0o755) },
+		func() error { return linkGitDir(paths.Path(req.Checkout), req.GitDir) },
+	} {
+		if err := step(); err != nil {
+			release()
+			return paths, nil, err
+		}
+	}
+	return paths, release, nil
+}
+
 func notReady(ready *os.File, err error) error {
 	_, _ = io.WriteString(ready, err.Error())
 	_ = ready.Close()
@@ -121,6 +139,10 @@ type supervisedRun struct {
 
 func (r *supervisedRun) tidy(store mirrors.Store) {
 	r.tidied = make(chan struct{})
+	if r.req.InPlace {
+		close(r.tidied)
+		return
+	}
 	go func() {
 		defer close(r.tidied)
 		r.forgot, r.tidyErr = store.Tidy(r.req.Mirror, r.req.Gone)

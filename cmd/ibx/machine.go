@@ -111,11 +111,11 @@ func showMachineSettings(d dirs.Dirs, name string, changes ...helper.SettingChan
 }
 
 func listMachines() error {
-	p, err := pool.Load(resolveDirs().Config)
+	machines, err := machine.Pool(resolveDirs())
 	if err != nil {
 		return err
 	}
-	for _, m := range p.Machines {
+	for _, m := range machines {
 		fmt.Println(m.Name)
 	}
 	return nil

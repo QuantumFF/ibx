@@ -11,6 +11,7 @@ import (
 
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/helper"
+	"github.com/QuantumFF/ibx/internal/machine"
 	"github.com/QuantumFF/ibx/internal/remote"
 )
 
@@ -38,7 +39,7 @@ type machineAnswer struct {
 }
 
 func eachMachine(d dirs.Dirs, ask func(helper.Helper) error) ([]machineAnswer, error) {
-	machines, err := machines(d)
+	machines, err := machine.Pool(d)
 	if err != nil {
 		return nil, err
 	}

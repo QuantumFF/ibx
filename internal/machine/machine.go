@@ -166,8 +166,23 @@ func test(r Report) (TestResult, error) {
 	return result, err
 }
 
+func Pool(d dirs.Dirs) ([]remote.Machine, error) {
+	p, err := pool.Load(d.Config)
+	if err != nil {
+		return nil, err
+	}
+	sender := remote.Sender()
+	machines := make([]remote.Machine, 0, len(p.Machines)+1)
+	for _, m := range p.Machines {
+		if m.Name != sender.Name {
+			machines = append(machines, remote.Machine{Name: m.Name, Sockets: d.Sockets})
+		}
+	}
+	return append(machines, sender), nil
+}
+
 func Remove(d dirs.Dirs, name string) error {
-	if err := mustBeInPool(d, name); err != nil {
+	if err := mustBeAdded(d, name); err != nil {
 		return err
 	}
 	m := remote.Machine{Name: name, Sockets: d.Sockets}
@@ -213,7 +228,7 @@ func deleteScript(d dirs.Dirs) string {
 }
 
 func Forget(d dirs.Dirs, name string) error {
-	if err := mustBeInPool(d, name); err != nil {
+	if err := mustBeAdded(d, name); err != nil {
 		return err
 	}
 	if _, err := pool.Remove(d.Config, name); err != nil {
@@ -229,10 +244,10 @@ func Forget(d dirs.Dirs, name string) error {
 }
 
 func Settings(d dirs.Dirs, name string, changes ...helper.SettingChange) (helper.Settings, error) {
-	if err := mustBeInPool(d, name); err != nil {
+	m, err := inPool(d, name)
+	if err != nil {
 		return helper.Settings{}, err
 	}
-	m := remote.Machine{Name: name, Sockets: d.Sockets}
 	settings, err := machineSettings(m, d, changes)
 	var unreachable *remote.UnreachableError
 	if errors.As(err, &unreachable) {
@@ -249,7 +264,22 @@ func machineSettings(m remote.Machine, d dirs.Dirs, changes []helper.SettingChan
 	return helper.Helper{Machine: m, Path: path, State: d.Machine}.Settings(changes...)
 }
 
-func mustBeInPool(d dirs.Dirs, name string) error {
+func inPool(d dirs.Dirs, name string) (remote.Machine, error) {
+	machines, err := Pool(d)
+	if err != nil {
+		return remote.Machine{}, err
+	}
+	i := slices.IndexFunc(machines, func(m remote.Machine) bool { return m.Name == name })
+	if i < 0 {
+		return remote.Machine{}, fmt.Errorf("%s is not in the Pool; `ibx machine list` names the Machines", name)
+	}
+	return machines[i], nil
+}
+
+func mustBeAdded(d dirs.Dirs, name string) error {
+	if name == remote.Sender().Name {
+		return fmt.Errorf("%s is the Sender, which is always in the Pool; `ibx machine pause %[1]s` keeps Runs off it", name)
+	}
 	in, err := pool.Contains(d.Config, name)
 	if err != nil {
 		return err

@@ -18,9 +18,9 @@ import (
 	"github.com/QuantumFF/ibx/internal/chooser"
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/helper"
+	"github.com/QuantumFF/ibx/internal/machine"
 	"github.com/QuantumFF/ibx/internal/mirrors"
 	"github.com/QuantumFF/ibx/internal/permission"
-	"github.com/QuantumFF/ibx/internal/pool"
 	"github.com/QuantumFF/ibx/internal/project"
 	"github.com/QuantumFF/ibx/internal/rejoin"
 	"github.com/QuantumFF/ibx/internal/remote"
@@ -86,7 +86,7 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 		return 0, err
 	}
 	same := rejoin.Request{Checkout: checkout.Root, Dir: checkout.Subfolder, Command: req.Command}
-	pool, err := machines(req.Dirs)
+	pool, err := machine.Pool(req.Dirs)
 	if err != nil {
 		return 0, err
 	}
@@ -121,6 +121,9 @@ func (r *remoteRun) install(m remote.Machine) (helper.Helper, error) {
 
 func (r *remoteRun) target(m remote.Machine, h helper.Helper) (checkoutsync.Target, error) {
 	d := r.req.Dirs
+	if m.Here {
+		return checkoutsync.Target{Machine: m, Checkout: r.checkout, Mirror: r.checkout.Root, State: d.State, Withheld: withheld.Rules{Patterns: r.withheld}, WithheldAllowed: true}, nil
+	}
 	allowed, err := permission.Open(d.State).Allowed(r.checkout.ProjectID, m.Name)
 	if err != nil {
 		return checkoutsync.Target{}, err
@@ -141,6 +144,9 @@ func (r *remoteRun) rejoin(pool []remote.Machine) (int, bool, error) {
 		return 0, false, nil
 	}
 	m := pool[i]
+	if m.Here && r.req.Sandboxed {
+		return 0, false, nil
+	}
 	h, err := r.install(m)
 	if err != nil {
 		return 0, false, err
@@ -177,6 +183,9 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 	m, h, held, err := r.choose(pool)
 	if err != nil {
 		return 0, err
+	}
+	if m.Here {
+		return r.here(m, h, held)
 	}
 	starting := false
 	defer func() {
@@ -263,6 +272,9 @@ func (r *remoteRun) finish(m remote.Machine, target checkoutsync.Target, result 
 		report.Say(fmt.Sprintf("nobody was waiting for the Run %s for %s, so the Machine %s stopped it", id, result.UnattendedLimit, m.Name))
 		return result.ExitCode, r.forget()
 	}
+	if m.Here {
+		return result.ExitCode, r.forget()
+	}
 	step := time.Now()
 	returned, err := checkoutsync.Pull(target, r.returned)
 	r.entry.Timing.Return = runlog.Since(step)
@@ -298,21 +310,6 @@ func sender() string {
 		return "unknown"
 	}
 	return name
-}
-
-func machines(d dirs.Dirs) ([]remote.Machine, error) {
-	p, err := pool.Load(d.Config)
-	if err != nil {
-		return nil, err
-	}
-	if len(p.Machines) == 0 {
-		return nil, errors.New("the Pool has no Machines yet; add one with `ibx machine add NAME`")
-	}
-	machines := make([]remote.Machine, len(p.Machines))
-	for i, m := range p.Machines {
-		machines[i] = remote.Machine{Name: m.Name, Sockets: d.Sockets}
-	}
-	return machines, nil
 }
 
 func handBack(req Request, reason string) error {

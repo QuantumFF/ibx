@@ -16,7 +16,11 @@ func machineList(t *testing.T, ibx string, sender *harness.Sender) string {
 	if err != nil {
 		t.Fatalf("ibx machine list: %v", err)
 	}
-	return string(out)
+	added, found := strings.CutSuffix(string(out), sender.Name+"\n")
+	if !found {
+		t.Errorf("ibx machine list printed %q, which doesn't end with the Sender %s", out, sender.Name)
+	}
+	return added
 }
 
 func machineHas(t *testing.T, m *harness.Machine, path string) bool {
