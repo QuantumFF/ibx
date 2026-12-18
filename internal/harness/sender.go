@@ -149,3 +149,10 @@ func (s *Sender) AddMachine(t testing.TB, ibx string, m *Machine) {
 		t.Fatalf("ibx machine add %s exited %d: %v\n%s", m.Name, exit, err, output)
 	}
 }
+
+func (s *Sender) InstallProgram(t testing.TB, name, script string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(s.bin, name), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
