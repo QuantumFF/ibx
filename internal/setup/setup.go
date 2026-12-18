@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/QuantumFF/ibx/internal/helper"
+	"github.com/QuantumFF/ibx/internal/mirrors"
 	"github.com/QuantumFF/ibx/internal/project"
 	"github.com/QuantumFF/ibx/internal/settings"
 	"github.com/QuantumFF/ibx/internal/sudo"
@@ -87,7 +88,7 @@ func SaveShared(configDir, name string, content []byte) error {
 	return os.WriteFile(path, content, 0o644)
 }
 
-func Scripts(c project.Checkout, s settings.Setup, configDir string) ([]Script, error) {
+func Scripts(c project.Checkout, s settings.Setup, configDir, mirror string) ([]Script, error) {
 	var scripts []Script
 	for _, name := range s.Shared {
 		text, err := os.ReadFile(SharedFile(configDir, name))
@@ -114,8 +115,7 @@ func Scripts(c project.Checkout, s settings.Setup, configDir string) ([]Script, 
 			parts = append(parts, name, digest(string(content)))
 		}
 	}
-	key := "project-" + digest(c.ProjectID)[:16]
-	return append(scripts, Script{Text: s.Script, Mark: helper.SetupMark{Key: key, Digest: digest(strings.Join(parts, "\x00"))}}), nil
+	return append(scripts, Script{Text: s.Script, Mark: helper.SetupMark{Key: mirrors.SetupKey(mirror), Digest: digest(strings.Join(parts, "\x00"))}}), nil
 }
 
 func digest(s string) string {

@@ -3,6 +3,7 @@ package main_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/QuantumFF/ibx/internal/harness"
 )
@@ -204,5 +205,52 @@ func TestASetupScriptThatDoesntParseDoesNotRun(t *testing.T) {
 	}
 	if n := countLines(t, p.machines[0], "~/project-setups"); n != 0 {
 		t.Errorf("the Setup Script that doesn't parse ran %d times", n)
+	}
+}
+
+const mirrorScript = `[setup]
+script = """
+echo ran >> ~/project-setups
+mkdir -p deps && echo installed > deps/marker
+"""
+`
+
+func TestEachWorktreesMirrorGetsTheFilesItsSetupScriptMakes(t *testing.T) {
+	t.Parallel()
+	p := newSetupPool(t, 1, map[string]string{".gitignore": "deps/\n"})
+	m := p.machines[0]
+	p.save(t, p.checkout, mirrorScript)
+	p.sender.Git(t, p.checkout, "add", "ibx.toml")
+	p.sender.Git(t, p.checkout, "commit", "--quiet", "-m", "settings")
+	worktree := p.checkout + "-feature"
+	p.sender.Git(t, p.checkout, "worktree", "add", "--quiet", "-b", "feature", worktree)
+
+	for _, dir := range []string{p.checkout, worktree, p.checkout} {
+		if got := p.mustRun(t, dir, "cat deps/marker"); got != "installed\n" {
+			t.Errorf("a Run in %s printed %q, want the file its Mirror's Setup Script made", dir, got)
+		}
+	}
+	if n := countLines(t, m, "~/project-setups"); n != 2 {
+		t.Errorf("the Setup Script ran %d times for two worktrees on one Machine, want once in each Mirror", n)
+	}
+}
+
+func TestAMirrorCopiedAgainGetsTheSetupScriptAgain(t *testing.T) {
+	t.Parallel()
+	p := newSetupPool(t, 1, map[string]string{".gitignore": "deps/\n"})
+	m := p.machines[0]
+	other := p.sender.NewCheckout(t, map[string]string{"b.txt": "b\n"})
+	p.save(t, p.checkout, mirrorScript)
+	start := time.Now()
+	p.mustRun(t, p.checkout, "true")
+
+	setReadings(t, m, map[string]any{"now": start.Add(15 * 24 * time.Hour)})
+	p.mustRun(t, other, "true")
+	if hasMirror(t, m, p.checkout) {
+		t.Fatalf("the Mirror of %s is still on the Machine after 15 days unused", p.checkout)
+	}
+
+	if got := p.mustRun(t, p.checkout, "cat deps/marker"); got != "installed\n" {
+		t.Errorf("the Run in the Mirror copied again printed %q, want the file its Setup Script made", got)
 	}
 }

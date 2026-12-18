@@ -97,7 +97,7 @@ func execute(req Request, entry *runlog.Entry, values map[string]string, stdout,
 	if err != nil {
 		return 0, err
 	}
-	scripts, err := setup.Scripts(checkout, loaded.Settings.Setup, req.Dirs.Config)
+	scripts, err := setup.Scripts(checkout, loaded.Settings.Setup, req.Dirs.Config, checkoutsync.MirrorPath(req.Dirs.Mirrors, checkout))
 	if err != nil {
 		return 0, err
 	}
