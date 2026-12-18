@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -18,6 +19,10 @@ import (
 )
 
 const ConflictSuffix = ".ibx-conflict"
+
+func (t Target) Uses() []string {
+	return []string{path.Join(t.Mirrors, t.Checkout.CommonDir)}
+}
 
 type Target struct {
 	Machine  remote.Machine

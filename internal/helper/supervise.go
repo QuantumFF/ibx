@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/QuantumFF/ibx/internal/mirrorpath"
+	"github.com/QuantumFF/ibx/internal/mirrors"
+	"github.com/QuantumFF/ibx/internal/readings"
 )
 
 const (
@@ -44,6 +46,12 @@ func supervise(d runDir) error {
 	if err != nil {
 		return notReady(ready, err)
 	}
+	store := mirrors.NewStore(req.State, readings.ForMachine(req.State))
+	release, err := store.Hold(req.Mirror, req.Uses...)
+	if err != nil {
+		return notReady(ready, err)
+	}
+	defer release()
 	if err := becomeSubreaper(); err != nil {
 		return notReady(ready, fmt.Errorf("the helper could not adopt the Run's processes: %w", err))
 	}
@@ -71,11 +79,13 @@ func supervise(d runDir) error {
 		return notReady(ready, fmt.Errorf("the helper could not start the Run: %w", err))
 	}
 	_ = ready.Close()
+	r.tidy(store)
 	r.watch(signals)
 	if err := r.finish(); err != nil {
 		return err
 	}
 	_ = output.Close()
+	release()
 	if err := os.WriteFile(d.done(), nil, 0o600); err != nil {
 		return err
 	}
@@ -103,6 +113,17 @@ type supervisedRun struct {
 	exited  chan syscall.WaitStatus
 	status  syscall.WaitStatus
 	ending  Ending
+	tidied  chan struct{}
+	forgot  []string
+	tidyErr error
+}
+
+func (r *supervisedRun) tidy(store mirrors.Store) {
+	r.tidied = make(chan struct{})
+	go func() {
+		defer close(r.tidied)
+		r.forgot, r.tidyErr = store.Tidy(r.req.Mirror, r.req.Gone)
+	}()
 }
 
 func (r *supervisedRun) start() error {
@@ -204,7 +225,11 @@ func (r *supervisedRun) finish() error {
 		}
 	}
 	r.copying.Wait()
-	result := Result{Run: r.req.Run, Part: r.req.Part, ExitCode: exitCode(r.status), Ending: r.ending}
+	<-r.tidied
+	result := Result{Run: r.req.Run, Part: r.req.Part, ExitCode: exitCode(r.status), Ending: r.ending, Forgotten: r.forgot}
+	if r.tidyErr != nil {
+		result.Tidying = r.tidyErr.Error()
+	}
 	if r.ending == Unattended {
 		result.UnattendedLimit = r.limit
 	}

@@ -1,0 +1,79 @@
+package readings_test
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/QuantumFF/ibx/internal/readings"
+)
+
+func TestSystemReadsThisLinuxComputer(t *testing.T) {
+	s := readings.NewSystem()
+	if d, err := s.Disk(t.TempDir()); err != nil || d.Total == 0 || d.Free > d.Total {
+		t.Errorf("Disk: %+v, %v", d, err)
+	}
+	if m, err := s.Memory(); err != nil || m.Total == 0 || m.Available > m.Total {
+		t.Errorf("Memory: %+v, %v", m, err)
+	}
+	if c, err := s.CPU(); err != nil || c.Cores == 0 || c.Total == 0 || c.Busy > c.Total {
+		t.Errorf("CPU: %+v, %v", c, err)
+	}
+	programs, err := s.Programs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, p := range programs {
+		found = found || p.PID == os.Getpid()
+	}
+	if !found {
+		t.Errorf("Programs has no entry for this test, PID %d", os.Getpid())
+	}
+}
+
+func supplies(t *testing.T, sys string, supplies map[string]map[string]string) {
+	t.Helper()
+	for name, files := range supplies {
+		for file, content := range files {
+			path := filepath.Join(sys, "class", "power_supply", name, file)
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(content+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func TestPower(t *testing.T) {
+	cases := []struct {
+		name     string
+		supplies map[string]map[string]string
+		want     readings.Power
+	}{
+		{"a desktop has no battery and counts as plugged in", nil, readings.Power{Plugged: true}},
+		{"a laptop on mains", map[string]map[string]string{
+			"AC":   {"type": "Mains", "online": "1"},
+			"BAT0": {"type": "Battery", "status": "Charging"},
+		}, readings.Power{Battery: true, Plugged: true}},
+		{"a laptop off mains", map[string]map[string]string{
+			"ACAD": {"type": "Mains", "online": "0"},
+			"BAT1": {"type": "Battery", "status": "Discharging"},
+		}, readings.Power{Battery: true, Plugged: false}},
+		{"a battery with no mains entry goes by its status", map[string]map[string]string{
+			"BAT0": {"type": "Battery", "status": "Discharging"},
+		}, readings.Power{Battery: true, Plugged: false}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			sys := t.TempDir()
+			supplies(t, sys, c.supplies)
+			got, err := readings.System{Proc: "/proc", Sys: sys}.Power()
+			if err != nil || got != c.want {
+				t.Errorf("Power() = %+v, %v; want %+v", got, err, c.want)
+			}
+		})
+	}
+}

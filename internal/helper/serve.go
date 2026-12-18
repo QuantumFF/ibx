@@ -2,6 +2,7 @@ package helper
 
 import (
 	"bufio"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -10,10 +11,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/QuantumFF/ibx/internal/mirrorpath"
+	"github.com/QuantumFF/ibx/internal/mirrors"
+	"github.com/QuantumFF/ibx/internal/readings"
 )
 
 const outputPoll = 25 * time.Millisecond
@@ -87,6 +91,33 @@ func reply(frames frameWriter, v any) error {
 		return err
 	}
 	return frames.write(frameResult, payload)
+}
+
+func RsyncPath(helperPath, mirror string, uses []string) string {
+	held := strings.Join(append([]string{mirror}, uses...), "\x00")
+	return helperPath + " helper hold " + base64.RawURLEncoding.EncodeToString([]byte(held)) + " rsync"
+}
+
+func Hold(stateDir, encodedMirror string, command []string) (int, error) {
+	held, err := base64.RawURLEncoding.DecodeString(encodedMirror)
+	if err != nil || len(command) == 0 {
+		return 0, fmt.Errorf("the helper got a bad hold request: %q %q", encodedMirror, command)
+	}
+	mirror, uses, _ := strings.Cut(string(held), "\x00")
+	var used []string
+	if uses != "" {
+		used = strings.Split(uses, "\x00")
+	}
+	release, err := mirrors.NewStore(stateDir, readings.ForMachine(stateDir)).Hold(mirror, used...)
+	if err != nil {
+		return 0, err
+	}
+	defer release()
+	cmd := exec.Command(command[0], command[1:]...)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return ExitCode(cmd.Run())
 }
 
 func start(d runDir, req Request) error {

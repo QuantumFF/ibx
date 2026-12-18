@@ -26,6 +26,9 @@ type Request struct {
 	Dir       string   `json:"dir,omitempty"`
 	Command   string   `json:"command,omitempty"`
 	Mirrors   string   `json:"mirrors,omitempty"`
+	Mirror    string   `json:"mirror,omitempty"`
+	Uses      []string `json:"uses,omitempty"`
+	Gone      []string `json:"gone,omitempty"`
 	Checkout  string   `json:"checkout,omitempty"`
 	GitDir    string   `json:"git_dir,omitempty"`
 	Mirrored  []string `json:"mirrored,omitempty"`
@@ -48,6 +51,8 @@ type Result struct {
 	ExitCode        int           `json:"exit_code"`
 	Ending          Ending        `json:"ending,omitempty"`
 	UnattendedLimit time.Duration `json:"unattended_limit,omitempty"`
+	Forgotten       []string      `json:"forgotten,omitempty"`
+	Tidying         string        `json:"tidying,omitempty"`
 }
 
 type StopResult struct {

@@ -32,6 +32,12 @@ func main() {
 		if err := checkoutsync.ServeScan(os.Stdin, os.Stdout); err != nil {
 			report.Fail(err.Error())
 		}
+	case len(args) >= 4 && args[0] == "helper" && args[1] == "hold":
+		code, err := helper.Hold(resolveDirs().Machine, args[2], args[3:])
+		if err != nil {
+			report.Fail(err.Error())
+		}
+		os.Exit(code)
 	case len(args) >= 1 && args[0] == "helper":
 		if err := helper.Main(args[1:], os.Stdin, os.Stdout); err != nil {
 			report.Fail(err.Error())

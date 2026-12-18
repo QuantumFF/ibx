@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/project"
-	"github.com/QuantumFF/ibx/internal/remote"
 )
 
 const rsyncVanished = 24
@@ -89,7 +89,7 @@ func pushGit(t Target) error {
 	c := t.Checkout
 	args := append([]string{"--archive", "--delete", "--mkpath"}, gitScratch...)
 	args = append(args, c.CommonDir+"/", t.Machine.RsyncPath(path.Join(t.Mirrors, c.CommonDir)+"/"))
-	return rsyncDirs(t.Machine, "copying "+c.CommonDir+" to the Machine "+t.Machine.Name, args...)
+	return rsyncDirs(t, "copying "+c.CommonDir+" to the Machine "+t.Machine.Name, args...)
 }
 
 func listCheckout(root string) ([]string, error) {
@@ -112,18 +112,18 @@ func copyToMirror(t Target, files []string, option string) error {
 	if len(files) == 0 {
 		return nil
 	}
-	return rsync(t.Machine, files, "copying "+t.Checkout.Root+" to the Machine "+t.Machine.Name,
+	return rsync(t, files, "copying "+t.Checkout.Root+" to the Machine "+t.Machine.Name,
 		option, "--mkpath", t.Checkout.Root+"/", t.Machine.RsyncPath(t.Mirror+"/"))
 }
 
-func rsync(m remote.Machine, files []string, doing string, args ...string) error {
-	cmd := exec.Command("rsync", append([]string{"--archive", "--from0", "--files-from=-", "--rsh", m.RsyncShell()}, args...)...)
+func rsync(t Target, files []string, doing string, args ...string) error {
+	cmd := exec.Command("rsync", append([]string{"--archive", "--from0", "--files-from=-", "--rsh", t.Machine.RsyncShell(), "--rsync-path", helper.RsyncPath(t.Helper, t.Mirror, t.Uses())}, args...)...)
 	cmd.Stdin = strings.NewReader(strings.Join(files, "\x00") + "\x00")
 	return copied(cmd, doing)
 }
 
-func rsyncDirs(m remote.Machine, doing string, args ...string) error {
-	return copied(exec.Command("rsync", append([]string{"--rsh", m.RsyncShell()}, args...)...), doing)
+func rsyncDirs(t Target, doing string, args ...string) error {
+	return copied(exec.Command("rsync", append([]string{"--rsh", t.Machine.RsyncShell(), "--rsync-path", helper.RsyncPath(t.Helper, t.Mirror, t.Uses())}, args...)...), doing)
 }
 
 func copied(cmd *exec.Cmd, doing string) error {

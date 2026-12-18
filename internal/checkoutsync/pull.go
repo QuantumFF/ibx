@@ -170,7 +170,7 @@ func fetch(t Target, files []Stat, staging string) error {
 	for i, s := range files {
 		paths[i] = s.Path
 	}
-	return rsync(t.Machine, paths, "copying the Run's files back from the Machine "+t.Machine.Name,
+	return rsync(t, paths, "copying the Run's files back from the Machine "+t.Machine.Name,
 		t.Machine.RsyncPath(t.Mirror+"/"), staging+"/")
 }
 
