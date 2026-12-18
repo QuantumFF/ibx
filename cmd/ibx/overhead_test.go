@@ -21,9 +21,7 @@ func BenchmarkOverhead(b *testing.B) {
 	ibx := harness.BuildIBX(b, "")
 	m := harness.StartMachines(b, 1)[0]
 	sender := harness.NewSender(b, m)
-	if out, err := sender.Command(ibx, "machine", "add", m.Name).CombinedOutput(); err != nil {
-		b.Fatalf("ibx machine add: %v\n%s", err, out)
-	}
+	sender.AddMachine(b, ibx, m)
 	checkout := benchCheckout(b, sender)
 	send := func(command string) time.Duration {
 		b.Helper()

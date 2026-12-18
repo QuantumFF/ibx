@@ -20,9 +20,7 @@ func newPathsSetup(t *testing.T) pathsSetup {
 	ibx := harness.BuildIBX(t, "")
 	m := harness.StartMachines(t, 1)[0]
 	sender := harness.NewSender(t, m)
-	if out, err := sender.Command(ibx, "machine", "add", m.Name).CombinedOutput(); err != nil {
-		t.Fatalf("ibx machine add: %v\n%s", err, out)
-	}
+	sender.AddMachine(t, ibx, m)
 	return pathsSetup{ibx: ibx, m: m, sender: sender}
 }
 

@@ -27,9 +27,7 @@ func TestRunOnAMachine(t *testing.T) {
 	ibx := harness.BuildIBX(t, "")
 	m := harness.StartMachines(t, 1)[0]
 	sender := harness.NewSender(t, m)
-	if out, err := sender.Command(ibx, "machine", "add", m.Name).CombinedOutput(); err != nil {
-		t.Fatalf("ibx machine add: %v\n%s", err, out)
-	}
+	sender.AddMachine(t, ibx, m)
 	checkout := sender.NewCheckout(t, map[string]string{
 		"tracked.txt":     "committed\n",
 		"gone.txt":        "deleted before the Run\n",
@@ -93,7 +91,8 @@ func TestRunOnAMachine(t *testing.T) {
 
 func TestRunFailsAsIBXWhenItCantReachTheMachine(t *testing.T) {
 	ibx := harness.BuildIBX(t, "")
-	sender := harness.NewSender(t)
+	m := harness.StartMachines(t, 1)[0]
+	sender := harness.NewSender(t, m)
 	checkout := sender.NewCheckout(t, map[string]string{"a.txt": "a\n"})
 
 	send := func() (int, string, string) {
@@ -107,11 +106,10 @@ func TestRunFailsAsIBXWhenItCantReachTheMachine(t *testing.T) {
 		t.Errorf("with no Machine, exited %d with stdout %q and stderr %q, want %d, nothing and an ibx message", exit, stdout, stderr, ibxFailure)
 	}
 
-	if out, err := sender.Command(ibx, "machine", "add", "unreachable.invalid").CombinedOutput(); err != nil {
-		t.Fatalf("ibx machine add: %v\n%s", err, out)
-	}
+	sender.AddMachine(t, ibx, m)
+	m.Remove(t)
 	exit, stdout, stderr = send()
-	if exit != ibxFailure || stdout != "" || !hasIBXPrefix(stderr) || !strings.Contains(stderr, "unreachable.invalid") {
+	if exit != ibxFailure || stdout != "" || !hasIBXPrefix(stderr) || !strings.Contains(stderr, m.Name) {
 		t.Errorf("exited %d with stdout %q and stderr %q, want %d, nothing and an ibx message naming the Machine", exit, stdout, stderr, ibxFailure)
 	}
 }

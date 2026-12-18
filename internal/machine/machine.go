@@ -1,0 +1,248 @@
+package machine
+
+import (
+	"errors"
+	"fmt"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/QuantumFF/ibx/internal/checkoutsync"
+	"github.com/QuantumFF/ibx/internal/dirs"
+	"github.com/QuantumFF/ibx/internal/helper"
+	"github.com/QuantumFF/ibx/internal/mirrors"
+	"github.com/QuantumFF/ibx/internal/permission"
+	"github.com/QuantumFF/ibx/internal/pool"
+	"github.com/QuantumFF/ibx/internal/readings"
+	"github.com/QuantumFF/ibx/internal/rejoin"
+	"github.com/QuantumFF/ibx/internal/remote"
+)
+
+var requiredTools = []string{"bash", "rsync", "base64"}
+
+const toolMissing = "missing"
+
+type Tool struct {
+	Name  string
+	Found bool
+}
+
+type Report struct {
+	Name     string
+	System   string
+	Tools    []Tool
+	Disk     readings.Disk
+	Memory   readings.Memory
+	Problems []string
+	plan     helper.Plan
+	dirs     dirs.Dirs
+}
+
+type TestResult struct {
+	Command string
+	Output  string
+}
+
+func Check(d dirs.Dirs, name string) (Report, error) {
+	if err := pool.CheckName(name); err != nil {
+		return Report{}, err
+	}
+	m := remote.Machine{Name: name, Sockets: d.Sockets}
+	r := Report{Name: name, dirs: d}
+	plan, err := helper.PlanInstall(m, d.Helpers)
+	var unsupported *helper.UnsupportedError
+	switch {
+	case errors.As(err, &unsupported):
+		r.Problems = append(r.Problems, unsupported.Error())
+	case err != nil:
+		return Report{}, fmt.Errorf("%w; ibx didn't add it", err)
+	}
+	r.plan, r.System = plan, plan.System
+	var script strings.Builder
+	for _, t := range requiredTools {
+		fmt.Fprintf(&script, "command -v %s >/dev/null 2>&1 || echo %s %s; ", t, toolMissing, t)
+	}
+	script.WriteString(readings.ShellScript(d.Machine, d.Mirrors))
+	out, err := m.Run(script.String(), nil)
+	if err != nil {
+		return Report{}, fmt.Errorf("checking the Machine %s: %w; ibx didn't add it", name, err)
+	}
+	var missing []string
+	for line := range strings.Lines(out) {
+		if tool, ok := strings.CutPrefix(strings.TrimSpace(line), toolMissing+" "); ok {
+			missing = append(missing, tool)
+		}
+	}
+	for _, t := range requiredTools {
+		found := !slices.Contains(missing, t)
+		r.Tools = append(r.Tools, Tool{Name: t, Found: found})
+		if !found {
+			r.Problems = append(r.Problems, t+" is missing on "+name+"; install it with the Machine's package manager")
+		}
+	}
+	if r.Disk, r.Memory, err = readings.ParseShell(out); err != nil {
+		return Report{}, fmt.Errorf("reading the disk and memory of %s: %w", name, err)
+	}
+	if plan.Size > 0 && !plan.Present && r.Disk.Free < uint64(plan.Size)*2 {
+		r.Problems = append(r.Problems, fmt.Sprintf("%s has %s free, too little for the helper", name, size(r.Disk.Free)))
+	}
+	return r, nil
+}
+
+func (r Report) Ready() error {
+	if len(r.Problems) == 0 {
+		return nil
+	}
+	return fmt.Errorf("ibx can't add %s: %s", r.Name, strings.Join(r.Problems, "; "))
+}
+
+func (r Report) Describe() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Connected to %s over SSH: %s\n", r.Name, r.System)
+	var tools []string
+	for _, t := range r.Tools {
+		state := "found"
+		if !t.Found {
+			state = "missing"
+		}
+		tools = append(tools, t.Name+" "+state)
+	}
+	fmt.Fprintf(&b, "Tools: %s\n", strings.Join(tools, ", "))
+	fmt.Fprintf(&b, "Disk: %s free of %s where Mirrors go\n", size(r.Disk.Free), size(r.Disk.Total))
+	fmt.Fprintf(&b, "Memory: %s available of %s\n", size(r.Memory.Available), size(r.Memory.Total))
+	for _, p := range r.Problems {
+		fmt.Fprintf(&b, "Problem: %s\n", p)
+	}
+	if len(r.Problems) > 0 {
+		return b.String()
+	}
+	b.WriteString("ibx will install:\n")
+	if r.plan.Present {
+		fmt.Fprintf(&b, "  nothing new for the helper, which is already at %s\n", r.plan.Path)
+	} else {
+		fmt.Fprintf(&b, "  the helper, %s, at %s\n", size(uint64(r.plan.Size)), r.plan.Path)
+	}
+	fmt.Fprintf(&b, "  Mirrors in %s and Run records in %s, as Runs need them\n", r.dirs.Mirrors, r.dirs.Machine)
+	return b.String()
+}
+
+func (r Report) Decline() {
+	r.machine().Disconnect()
+}
+
+func (r Report) machine() remote.Machine {
+	return remote.Machine{Name: r.Name, Sockets: r.dirs.Sockets}
+}
+
+func Add(r Report) (TestResult, error) {
+	if err := r.Ready(); err != nil {
+		return TestResult{}, err
+	}
+	if err := r.plan.Install(); err != nil {
+		return TestResult{}, fmt.Errorf("installing the helper on %s: %w; ibx didn't add it", r.Name, err)
+	}
+	result, err := test(r)
+	if err != nil {
+		if !r.plan.Present {
+			_, _ = r.machine().Run("rm -f "+remote.Quote(r.plan.Path), nil)
+		}
+		return result, fmt.Errorf("the test command on %s failed, so ibx didn't add it: %w", r.Name, err)
+	}
+	if _, err := pool.Add(r.dirs.Config, r.Name); err != nil {
+		return result, err
+	}
+	return result, nil
+}
+
+func test(r Report) (TestResult, error) {
+	m := r.machine()
+	h := helper.Helper{Machine: m, Path: r.plan.Path, State: r.dirs.Machine}
+	if _, err := h.Runs(); err != nil {
+		return TestResult{}, err
+	}
+	result := TestResult{Command: "ibx version"}
+	out, err := m.Run("exec "+remote.Quote(r.plan.Path)+" version", nil)
+	result.Output = strings.TrimSpace(out)
+	return result, err
+}
+
+func Remove(d dirs.Dirs, name string) error {
+	if err := mustBeInPool(d, name); err != nil {
+		return err
+	}
+	m := remote.Machine{Name: name, Sockets: d.Sockets}
+	if err := removeFromMachine(m, d); err != nil {
+		return fmt.Errorf("%w; `ibx machine remove --forget %s` takes it out of the Pool and leaves its Mirrors and helper there", err, name)
+	}
+	return Forget(d, name)
+}
+
+func removeFromMachine(m remote.Machine, d dirs.Dirs) error {
+	path, err := helper.Install(m, d.Helpers)
+	if err != nil {
+		return err
+	}
+	runs, err := helper.Helper{Machine: m, Path: path, State: d.Machine}.Runs()
+	if err != nil {
+		return err
+	}
+	var going []string
+	for _, run := range runs {
+		if !run.Finished {
+			going = append(going, run.Run)
+		}
+	}
+	if len(going) > 0 {
+		return fmt.Errorf("the Machine %s has Runs going (%s); wait for them or stop them with `ibx stop RUN`, then remove it again", m.Name, strings.Join(going, ", "))
+	}
+	if _, err := m.Run(deleteScript(d), nil); err != nil {
+		return fmt.Errorf("deleting ibx's files on %s: %w", m.Name, err)
+	}
+	return nil
+}
+
+func deleteScript(d dirs.Dirs) string {
+	mirrorsDir := remote.Quote(d.Mirrors)
+	state := d.Machine
+	targets := []string{mirrorsDir, remote.Quote(d.Helpers)}
+	for _, name := range []string{"mirror-records", "runs", "settings.toml", readings.OverrideFile} {
+		targets = append(targets, remote.Quote(path.Join(state, name)))
+	}
+	return "chmod -R u+w " + mirrorsDir + " 2>/dev/null; rm -rf -- " + strings.Join(targets, " ") +
+		" && { rmdir " + remote.Quote(state) + " 2>/dev/null || true; }"
+}
+
+func Forget(d dirs.Dirs, name string) error {
+	if err := mustBeInPool(d, name); err != nil {
+		return err
+	}
+	if _, err := pool.Remove(d.Config, name); err != nil {
+		return err
+	}
+	defer remote.Machine{Name: name, Sockets: d.Sockets}.Disconnect()
+	return errors.Join(
+		mirrors.ForgetMachine(d.State, name),
+		checkoutsync.ForgetMachine(d.State, name),
+		rejoin.ForgetMachine(d.State, name),
+		permission.Open(d.State).WithdrawMachine(name),
+	)
+}
+
+func mustBeInPool(d dirs.Dirs, name string) error {
+	in, err := pool.Contains(d.Config, name)
+	if err != nil {
+		return err
+	}
+	if !in {
+		return fmt.Errorf("%s is not in the Pool; `ibx machine list` names the Machines", name)
+	}
+	return nil
+}
+
+func size(bytes uint64) string {
+	const mib, gib = 1 << 20, 1 << 30
+	if bytes >= gib {
+		return fmt.Sprintf("%.1f GiB", float64(bytes)/gib)
+	}
+	return fmt.Sprintf("%.1f MiB", float64(bytes)/mib)
+}
