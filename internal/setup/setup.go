@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -29,10 +30,10 @@ func (s Script) Name() string {
 	return "the Project's Setup Script"
 }
 
-const sudoPrelude = `ibx_sudo_password=
-{ IFS= read -r ibx_sudo_password <&3; } 2>/dev/null
+const sudoPrelude = `ibx_sudo_password_%[1]s=
+{ IFS= read -r ibx_sudo_password_%[1]s <&3; } 2>/dev/null
 exec 3<&-
-sudo() { IBX_SUDO_PASSWORD="$ibx_sudo_password" command sudo -k -A "$@"; }
+ibx_sudo_%[1]s() { { local -; set +x; } 2>/dev/null; IBX_SUDO_PASSWORD="$ibx_sudo_password_%[1]s" command sudo -k -A "$@"; }
 `
 
 func (s Script) Sudo() ([]string, error) {
@@ -43,15 +44,24 @@ func (s Script) Sudo() ([]string, error) {
 	return commands, nil
 }
 
-func (s Script) Command(usesSudo bool) string {
-	prelude := "set -e\n"
+func (s Script) Command(usesSudo bool) (string, error) {
+	prelude, text := "set -e\n", s.Text
 	if usesSudo {
-		prelude = sudoPrelude + prelude
+		token := make([]byte, 16)
+		if _, err := rand.Read(token); err != nil {
+			return "", err
+		}
+		name := hex.EncodeToString(token)
+		rewritten, err := sudo.Rewrite(s.Text, "ibx_sudo_"+name)
+		if err != nil {
+			return "", err
+		}
+		prelude, text = fmt.Sprintf(sudoPrelude, name)+prelude, rewritten
 	}
 	if s.Shared != "" {
 		prelude += "cd\n"
 	}
-	return prelude + s.Text
+	return prelude + text, nil
 }
 
 func (s Script) HowToFix() string {

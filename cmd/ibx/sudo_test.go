@@ -232,3 +232,31 @@ func TestAKeyringThatStaysLockedCountsAsNoKeyring(t *testing.T) {
 	}
 	assertNoPasswordAnywhere(t, p)
 }
+
+const bypassScript = "[setup]\nscript = '''\n" + `sudo sh -c 'id -u >> /root/ran-as'
+\sudo -A sh -c 'echo escaped >> /root/ran-as' || true
+eval "sudo -A sh -c 'echo evaluated >> /root/ran-as'" || true
+run() { "$@"; }
+run sudo -A sh -c 'echo wrapped >> /root/ran-as' || true
+` + "'''\n"
+
+func TestOnlyTheApprovedSudoCommandsGetThePassword(t *testing.T) {
+	t.Parallel()
+	p := newSetupPool(t, 1, nil)
+	m := p.machines[0]
+	m.RequireSudoPassword(t, sudoPassword)
+	p.sender.UseKeyring(harness.StartKeyring(t))
+	p.save(t, p.checkout, bypassScript)
+	p.ibxIn(t, p.checkout, "", "run", "true")
+
+	answers := sudoAnswers{approve: "y", password: sudoPassword, save: "y"}
+	for id := p.waitingSudo(t); id != ""; id = p.waitingSudo(t) {
+		p.approveSudo(t, id, answers)
+		answers = sudoAnswers{approve: "y"}
+	}
+	p.mustRun(t, p.checkout, "true")
+	if got := m.ExecAsRoot(t, "cat /root/ran-as"); got != "0\n" {
+		t.Errorf("root ran %q, want only the approved sudo command, which prints 0", got)
+	}
+	assertNoPasswordAnywhere(t, p)
+}
