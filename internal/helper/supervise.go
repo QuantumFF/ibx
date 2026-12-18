@@ -159,6 +159,7 @@ type supervisedRun struct {
 	tidied  chan struct{}
 	forgot  []string
 	tidyErr error
+	memory  uint64
 }
 
 func (r *supervisedRun) tidy(store mirrors.Store) {
@@ -265,6 +266,7 @@ func (r *supervisedRun) watch(signals <-chan os.Signal) {
 				stop(Stopped, syscall.SIGTERM)
 			}
 		case <-tick.C:
+			r.memory = max(r.memory, treeMemory(os.Getpid()))
 			if time.Since(r.dir.lastBeat()) > r.limit {
 				stop(Unattended, syscall.SIGTERM)
 			}
@@ -314,7 +316,7 @@ func (r *supervisedRun) finish() error {
 	}
 	r.copying.Wait()
 	<-r.tidied
-	result := Result{Run: r.req.Run, Part: r.req.Part, ExitCode: exitCode(r.status), Ending: r.ending, Forgotten: r.forgot}
+	result := Result{Run: r.req.Run, Part: r.req.Part, ExitCode: exitCode(r.status), Ending: r.ending, Forgotten: r.forgot, PeakMemory: max(r.memory, largestReapedChild())}
 	if r.tidyErr != nil {
 		result.Tidying = r.tidyErr.Error()
 	}

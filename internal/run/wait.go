@@ -33,7 +33,7 @@ func (w *waiting) wait(pool []remote.Machine, helpers []helper.Helper, choice ch
 	var wg sync.WaitGroup
 	for i, m := range pool {
 		h := helpers[i]
-		if !slices.Contains(choice.Full, m.Name) || h.Path == "" {
+		if w.run.needs.Short || !slices.Contains(choice.Full, m.Name) || h.Path == "" {
 			if left, ok := w.joined[m.Name]; ok {
 				delete(w.joined, m.Name)
 				wg.Go(func() { _ = left.Leave(entry.Run) })
@@ -54,7 +54,10 @@ func (w *waiting) wait(pool []remote.Machine, helpers []helper.Helper, choice ch
 
 func (w *waiting) say(places []place, reason string) {
 	where := "not in any Machine's Queue yet, since none can take it now"
-	if len(places) > 0 {
+	switch {
+	case w.run.needs.Short:
+		where = "outside the Queues, since it is a short command, and it takes the first room a Machine has"
+	case len(places) > 0:
 		best := slices.MinFunc(places, func(a, b place) int { return a.position - b.position })
 		where = fmt.Sprintf("number %d in the Queue of %s", best.position, best.machine)
 	}
@@ -71,6 +74,9 @@ func (w *waiting) say(places []place, reason string) {
 
 func (w *waiting) waited() string {
 	waited := time.Since(w.began).Round(time.Second)
+	if w.run.needs.Short {
+		return fmt.Sprintf("waited %s for room outside the Queues; ", waited)
+	}
 	if w.run.needs.PastWaitLimit {
 		return fmt.Sprintf("waited %s in the Queue, past the wait limit of %s, so it went to the least busy Machine with enough memory; ", waited, w.run.waitLimit)
 	}

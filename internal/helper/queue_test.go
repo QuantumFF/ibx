@@ -109,3 +109,21 @@ func TestMovingARunChangesItsPlaceInTheQueue(t *testing.T) {
 		t.Errorf("moving a Run that isn't waiting answered the Queue %v and failure %q, want the Queue without it", queued(r), failure)
 	}
 }
+
+func TestAShortRunReservesPastTheRunsWaitingInTheQueue(t *testing.T) {
+	state := t.TempDir()
+	askSettings(t, state, SettingChange{Name: "run_limit", Value: "1"})
+	wait(t, state, "aa")
+	wait(t, state, "bb")
+
+	r, failure := ask[Reservation](t, Request{Op: OpReserve, State: state, Run: "cc", Seen: 0, Short: true})
+	if failure != "" || r.Refused != "" {
+		t.Fatalf("a short Run reserving past the Queue answered %+v, %q, want room", r, failure)
+	}
+	if got := queued(r.Report); !slices.Equal(got, []string{"aa", "bb"}) {
+		t.Errorf("the Queue is %v after a short Run reserved room, want [aa bb] still waiting", got)
+	}
+	if r, _ := ask[Reservation](t, Request{Op: OpReserve, State: state, Run: "dd", Seen: 1, Short: true}); !strings.Contains(r.Refused, "limit") {
+		t.Errorf("a second short Run reserving at the Run limit answered %+v, want a refusal naming the limit", r)
+	}
+}

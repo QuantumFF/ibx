@@ -53,6 +53,39 @@ func TestChoose(t *testing.T) {
 			want: "big",
 		},
 		{
+			name: "without a known memory need a Run needs 1 GiB free",
+			machines: []chooser.Machine{
+				with(idle("tight"), func(m *chooser.Machine) { m.MemoryAvailable = 512 << 20 }),
+				with(idle("busy"), func(m *chooser.Machine) { m.Load = 7 }),
+			},
+			want:   "busy",
+			reason: []string{"tight has 512 MiB of memory free, and the Run needs 1 GiB"},
+		},
+		{
+			name: "without a known memory need a small Machine needs half its memory free",
+			machines: []chooser.Machine{
+				with(idle("small"), func(m *chooser.Machine) { m.MemoryTotal, m.MemoryAvailable = 1<<30, 600<<20 }),
+			},
+			want: "small",
+		},
+		{
+			name:  "a short Run goes to a Machine with a Run for each core",
+			needs: chooser.Needs{Short: true},
+			machines: []chooser.Machine{
+				with(idle("full"), func(m *chooser.Machine) { m.Runs = 8 }),
+			},
+			want: "full",
+		},
+		{
+			name:  "a short Run stays within the Run limit",
+			needs: chooser.Needs{Short: true},
+			machines: []chooser.Machine{
+				with(idle("limited"), func(m *chooser.Machine) { m.Runs, m.RunLimit = 2, 2 }),
+			},
+			reason: []string{"limited is full"},
+			full:   []string{"limited"},
+		},
+		{
 			name: "a Machine that refused the Run is left out",
 			machines: []chooser.Machine{
 				with(idle("refusing"), func(m *chooser.Machine) { m.Refused = "it said no" }),

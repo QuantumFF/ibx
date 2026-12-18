@@ -136,8 +136,8 @@ func (h Helper) Report(setups ...string) (Report, error) {
 	return r, json.Unmarshal(s.result, &r)
 }
 
-func (h Helper) Reserve(run string, seen int) (Reservation, error) {
-	s, err := h.session(Request{Op: OpReserve, State: h.State, Run: run, Seen: seen}, false, io.Discard, io.Discard)
+func (h Helper) Reserve(run string, seen int, short bool) (Reservation, error) {
+	s, err := h.session(Request{Op: OpReserve, State: h.State, Run: run, Seen: seen, Short: short}, false, io.Discard, io.Discard)
 	if err != nil {
 		return Reservation{}, err
 	}

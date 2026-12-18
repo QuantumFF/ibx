@@ -29,7 +29,7 @@ A Machine is never chosen when:
 - it has as many unfinished Runs as its Run limit;
 - it has less free memory than the Run needs.
 
-Among the rest, the Machine with the most free room wins. A Machine within one core, or a tenth of the most free room if that is larger, counts as a close call. In a close call, an up-to-date Mirror beats one that is behind, and one that is behind beats a missing one. Then more free room wins, then more free memory, then the earlier Machine in the Pool. Memory decides only ties because a Run's memory need, when known, already excludes Machines without enough.
+Among the rest, the Machine with the most free room wins. A Machine within one core, or a tenth of the most free room if that is larger, counts as a close call. In a close call, an up-to-date Mirror beats one that is behind, and one that is behind beats a missing one. Then more free room wins, then more free memory, then the earlier Machine in the Pool. Memory decides only ties because a Run's memory need already excludes Machines without enough. The need comes from earlier Runs of the command, the Project's `memory` setting, or a default ([ADR 0045](0045-short-runs-skip-the-queue-and-memory-needs-come-from-the-log.md)).
 
 When no Machine is left, the Chooser says to wait and lists why it skipped each Machine. The Run then waits in the Queue ([ADR 0042](0042-each-machine-keeps-a-queue-of-the-runs-waiting-for-it.md)), which adds a Machine with as many Runs as cores to the list above until the wait limit.
 
