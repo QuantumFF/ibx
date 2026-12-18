@@ -6,8 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"os/exec"
 	"strings"
+	"syscall"
 )
 
 var sshOptions = []string{
@@ -18,10 +21,16 @@ var sshOptions = []string{
 	"-o", "LogLevel=ERROR",
 }
 
-const sshUnreachable = 255
+const (
+	sshUnreachable = 255
+	socketPathMax  = 104
+	controlHashLen = 40
+	sharedFor      = "10m"
+)
 
 type Machine struct {
-	Name string
+	Name    string
+	Sockets string
 }
 
 type UnreachableError struct {
@@ -38,8 +47,41 @@ func (e *UnreachableError) Error() string {
 }
 
 func (m Machine) Command(script string) *exec.Cmd {
-	args := append(append([]string{}, sshOptions...), "--", m.Name, portable(script))
+	args := append(m.options(), "--", m.Name, portable(script))
 	return exec.Command("ssh", args...)
+}
+
+func (m Machine) Disconnect() {
+	if !m.shared() {
+		return
+	}
+	_ = exec.Command("ssh", append(m.options(), "-O", "exit", "--", m.Name)...).Run()
+}
+
+func (m Machine) options() []string {
+	options := append([]string{}, sshOptions...)
+	if m.shared() {
+		options = append(options,
+			"-o", "ControlMaster=auto",
+			"-o", "ControlPath="+m.Sockets+"/%C",
+			"-o", "ControlPersist="+sharedFor)
+	}
+	return options
+}
+
+func (m Machine) shared() bool {
+	if m.Sockets == "" || len(m.Sockets)+1+controlHashLen > socketPathMax || strings.ContainsAny(m.Sockets, "%'\" \t\n") {
+		return false
+	}
+	if err := os.Mkdir(m.Sockets, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return false
+	}
+	info, err := os.Lstat(m.Sockets)
+	if err != nil || !info.IsDir() || info.Mode().Perm()&0o077 != 0 {
+		return false
+	}
+	sys, ok := info.Sys().(*syscall.Stat_t)
+	return ok && int(sys.Uid) == os.Getuid()
 }
 
 func (m Machine) Run(script string, stdin io.Reader) (string, error) {
@@ -66,7 +108,7 @@ func (m Machine) Failure(err error, stderr string) error {
 }
 
 func (m Machine) RsyncShell() string {
-	return "ssh " + strings.Join(sshOptions, " ")
+	return "ssh " + strings.Join(m.options(), " ")
 }
 
 func (m Machine) RsyncPath(path string) string {

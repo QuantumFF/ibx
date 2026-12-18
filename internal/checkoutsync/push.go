@@ -37,9 +37,6 @@ type Pushed struct {
 
 func Push(t Target) (Pushed, error) {
 	var out Pushed
-	if err := pushGit(t); err != nil {
-		return out, err
-	}
 	b, unlock, err := lockBase(t)
 	if err != nil {
 		return out, err
@@ -101,10 +98,23 @@ func Push(t Target) (Pushed, error) {
 			delete(b.Files, p)
 		}
 	}
+	senderGit, err := gitFingerprint(t.Checkout.CommonDir)
+	if err != nil {
+		return out, err
+	}
+	mirror, err := probeMirror(t, unchanged)
+	if err != nil {
+		return out, err
+	}
+	if senderGit == "" || mirror.Git != senderGit {
+		if err := pushGit(t); err != nil {
+			return out, err
+		}
+	}
 	if err := copyToMirror(t, changed, "--delete-missing-args"); err != nil {
 		return out, err
 	}
-	if err := copyToMirror(t, unchanged, "--ignore-existing"); err != nil {
+	if err := copyToMirror(t, mirror.Missing, "--ignore-existing", "--ignore-missing-args"); err != nil {
 		return out, err
 	}
 	return out, b.save()
@@ -118,7 +128,7 @@ func pushGit(t Target) error {
 }
 
 func listCheckout(root string, rules withheld.Rules) ([]string, error) {
-	list, err := gitList(root, "--cached", "--others", "--exclude-standard")
+	list, err := gitList(root, append([]string{"--cached", "--others", "--exclude-standard"}, dependencyExcludes()...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +167,7 @@ func gitList(root string, args ...string) ([]string, error) {
 	}
 	var list []string
 	for p := range strings.SplitSeq(strings.TrimSuffix(string(out), "\x00"), "\x00") {
-		if p != "" && !IsConflictCopy(p) {
+		if p != "" && !IsConflictCopy(p) && !inDependencyFolder(p) {
 			list = append(list, p)
 		}
 	}
@@ -169,6 +179,9 @@ func filesIn(root, folder string) ([]string, error) {
 	err := filepath.WalkDir(filepath.Join(root, folder), func(file string, d fs.DirEntry, err error) error {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
+		}
+		if err == nil && d.IsDir() && isDependencyFolder(d.Name()) {
+			return filepath.SkipDir
 		}
 		if err != nil || d.IsDir() || IsConflictCopy(d.Name()) {
 			return err
@@ -183,12 +196,12 @@ func filesIn(root, folder string) ([]string, error) {
 	return list, err
 }
 
-func copyToMirror(t Target, files []string, option string) error {
+func copyToMirror(t Target, files []string, options ...string) error {
 	if len(files) == 0 {
 		return nil
 	}
-	return rsync(t, files, "copying "+t.Checkout.Root+" to the Machine "+t.Machine.Name,
-		option, "--mkpath", t.Checkout.Root+"/", t.Machine.RsyncPath(t.Mirror+"/"))
+	args := append(options, "--mkpath", t.Checkout.Root+"/", t.Machine.RsyncPath(t.Mirror+"/"))
+	return rsync(t, files, "copying "+t.Checkout.Root+" to the Machine "+t.Machine.Name, args...)
 }
 
 func rsync(t Target, files []string, doing string, args ...string) error {

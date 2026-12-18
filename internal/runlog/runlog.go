@@ -41,6 +41,20 @@ type Entry struct {
 	Rejoined bool      `json:"rejoined,omitempty"`
 	ExitCode *int      `json:"exit_code,omitempty"`
 	Error    string    `json:"error,omitempty"`
+	Timing   *Timing   `json:"timing,omitempty"`
+}
+
+type Timing struct {
+	Connect Millis `json:"connect_ms"`
+	Push    Millis `json:"push_ms"`
+	Command Millis `json:"command_ms"`
+	Return  Millis `json:"return_ms"`
+}
+
+type Millis float64
+
+func Since(start time.Time) Millis {
+	return Millis(time.Since(start).Round(100*time.Microsecond).Microseconds()) / 1000
 }
 
 func (e Entry) Duration() time.Duration {

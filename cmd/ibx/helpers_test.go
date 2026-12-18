@@ -11,7 +11,7 @@ import (
 
 const ibxFailure = 125
 
-func run(t *testing.T, cmd *exec.Cmd) (exit int, stdout, stderr string) {
+func run(t testing.TB, cmd *exec.Cmd) (exit int, stdout, stderr string) {
 	t.Helper()
 	var out, errOut strings.Builder
 	cmd.Stdout = &out

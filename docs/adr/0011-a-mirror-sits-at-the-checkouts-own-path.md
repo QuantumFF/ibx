@@ -34,4 +34,4 @@ A commit made in a Run changes only the Mirror's copy, and the next sync replace
 - An untracked file deleted on the Sender is deleted from the Mirror too, because the record of the last sync ([ADR 0019](0019-files-come-back-by-comparing-with-the-last-sync.md)) still lists it.
 - `.git` is never in the file list, and a scan of the Mirror skips it, so nothing in it comes back to the Checkout. Code that deletes files from a Mirror has to leave it alone.
 - The copied common folder of a worktree may sit inside another Checkout's Mirror, the main one's. Deleting a Mirror has to keep a git folder that another Mirror still points to.
-- Every sync compares the whole git folder, which grows with the repository's history.
+- Every sync walks the whole git folder on both sides to compare fingerprints ([ADR 0019](0019-files-come-back-by-comparing-with-the-last-sync.md)), which grows with the number of loose objects, but copies it only when it differs.

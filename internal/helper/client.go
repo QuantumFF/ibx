@@ -128,7 +128,10 @@ func (h Helper) session(req Request, watched bool, stdout, stderr io.Writer) (se
 	ended := make(chan struct{})
 	contact := func() {}
 	if watched {
-		silence := time.AfterFunc(silentFor, func() { _ = cmd.Process.Kill() })
+		silence := time.AfterFunc(silentFor, func() {
+			_ = cmd.Process.Kill()
+			h.Machine.Disconnect()
+		})
 		defer silence.Stop()
 		contact = func() { silence.Reset(silentFor) }
 		go sendHeartbeats(stdin, ended)

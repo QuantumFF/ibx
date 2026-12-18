@@ -74,6 +74,9 @@ func scan(req ScanRequest) (ScanResult, error) {
 			}
 			return nil
 		}
+		if d.IsDir() && isDependencyFolder(d.Name()) {
+			return filepath.SkipDir
+		}
 		if d.IsDir() || IsConflictCopy(d.Name()) {
 			return nil
 		}

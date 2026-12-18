@@ -85,6 +85,7 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 	if err != nil {
 		return 0, err
 	}
+	entry.Timing = &runlog.Timing{}
 	r := &remoteRun{id: entry.Run, req: req, entry: entry, checkout: checkout, same: same, returned: loaded.Settings.Returned, withheld: loaded.Settings.Withheld, stdout: stdout, stderr: stderr}
 	if code, rejoined, err := r.rejoin(pool); rejoined || err != nil {
 		return code, err
@@ -102,6 +103,13 @@ type remoteRun struct {
 	withheld []string
 	stdout   io.Writer
 	stderr   io.Writer
+}
+
+func (r *remoteRun) install(m remote.Machine) (helper.Helper, error) {
+	step := time.Now()
+	h, err := install(m, r.req.Dirs)
+	r.entry.Timing.Connect = runlog.Since(step)
+	return h, err
 }
 
 func (r *remoteRun) target(m remote.Machine, h helper.Helper) (checkoutsync.Target, error) {
@@ -126,7 +134,7 @@ func (r *remoteRun) rejoin(pool []remote.Machine) (int, bool, error) {
 		return 0, false, nil
 	}
 	m := pool[i]
-	h, err := install(m, r.req.Dirs)
+	h, err := r.install(m)
 	if err != nil {
 		return 0, false, err
 	}
@@ -162,7 +170,7 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 	m, reason := choose(pool)
 	r.entry.Machine = m.Name
 	r.entry.Reason = reason
-	h, err := install(m, r.req.Dirs)
+	h, err := r.install(m)
 	if err != nil {
 		return 0, err
 	}
@@ -174,6 +182,7 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	step := time.Now()
 	files, err := checkoutsync.Fingerprint(target)
 	if err != nil {
 		return 0, err
@@ -182,6 +191,7 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	r.entry.Timing.Push = runlog.Since(step)
 	gitDir, err := filepath.Rel(r.checkout.Root, r.checkout.GitDir)
 	if err != nil {
 		return 0, err
@@ -200,6 +210,7 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 	if terminal.Is(os.Stdin) {
 		defer stopOnInterrupt(h, id)()
 	}
+	step = time.Now()
 	result, err := h.Start(helper.Request{
 		Run:      id,
 		Part:     0,
@@ -214,6 +225,7 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 		Gone:     gone,
 		Helpers:  r.req.Dirs.Helpers,
 	}, r.stdout, r.stderr)
+	r.entry.Timing.Command = runlog.Since(step)
 	if err != nil {
 		return 0, err
 	}
@@ -239,7 +251,9 @@ func (r *remoteRun) finish(m remote.Machine, target checkoutsync.Target, result 
 		report.Say(fmt.Sprintf("nobody was waiting for the Run %s for %s, so the Machine %s stopped it", id, result.UnattendedLimit, m.Name))
 		return result.ExitCode, r.forget()
 	}
+	step := time.Now()
 	returned, err := checkoutsync.Pull(target, r.returned)
+	r.entry.Timing.Return = runlog.Since(step)
 	if err != nil {
 		return 0, err
 	}
@@ -291,7 +305,7 @@ func machines(d dirs.Dirs) ([]remote.Machine, error) {
 	}
 	machines := make([]remote.Machine, len(p.Machines))
 	for i, m := range p.Machines {
-		machines[i] = remote.Machine{Name: m.Name}
+		machines[i] = remote.Machine{Name: m.Name, Sockets: d.Sockets}
 	}
 	return machines, nil
 }

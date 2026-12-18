@@ -164,6 +164,15 @@ func (m *Machine) Resume(t testing.TB) {
 	}
 }
 
+func (m *Machine) Logins(t testing.TB) int {
+	t.Helper()
+	logs, err := docker("logs", m.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Count(logs, "Accepted publickey for "+User)
+}
+
 func (m *Machine) Exec(t testing.TB, script string) string {
 	t.Helper()
 	out, err := docker("exec", "--user", User, m.Name, "bash", "-c", script)

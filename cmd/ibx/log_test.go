@@ -24,9 +24,17 @@ type logEntry struct {
 	End      time.Time `json:"end"`
 	ExitCode *int      `json:"exit_code"`
 	Error    string    `json:"error"`
+	Timing   *timing   `json:"timing"`
 }
 
-func readLog(t *testing.T, sender *harness.Sender, ibx string, args ...string) []logEntry {
+type timing struct {
+	Connect float64 `json:"connect_ms"`
+	Push    float64 `json:"push_ms"`
+	Command float64 `json:"command_ms"`
+	Return  float64 `json:"return_ms"`
+}
+
+func readLog(t testing.TB, sender *harness.Sender, ibx string, args ...string) []logEntry {
 	t.Helper()
 	cmd := sender.Command(ibx, append([]string{"log", "--json"}, args...)...)
 	exit, stdout, stderr := run(t, cmd)
@@ -208,6 +216,11 @@ func TestRunsOnAMachineAreLogged(t *testing.T) {
 	}
 	if took := entries[1].End.Sub(entries[1].Start); took < time.Second {
 		t.Errorf("the Run that slept 1s took %s in the log", took)
+	}
+	took := entries[1].End.Sub(entries[1].Start)
+	if s := entries[1].Timing; s == nil || s.Connect <= 0 || s.Push <= 0 || s.Command < 1000 || s.Return <= 0 ||
+		s.Connect+s.Push+s.Command+s.Return > float64(took.Milliseconds()+1) {
+		t.Errorf("the Run that slept 1s took %s and logged the steps %+v, want each step timed and the command at least 1000 ms", took, s)
 	}
 	if entries[0].Run == entries[1].Run {
 		t.Errorf("both Runs share the id %q", entries[0].Run)

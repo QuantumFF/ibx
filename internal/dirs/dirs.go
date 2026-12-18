@@ -2,6 +2,8 @@ package dirs
 
 import (
 	"errors"
+	"fmt"
+	"os"
 	"path"
 	"path/filepath"
 )
@@ -14,6 +16,7 @@ type Dirs struct {
 	Mirrors string
 	Helpers string
 	Machine string
+	Sockets string
 }
 
 func Resolve(version string, getenv func(string) string) (Dirs, error) {
@@ -35,7 +38,14 @@ func Resolve(version string, getenv func(string) string) (Dirs, error) {
 	if mirrors == "" {
 		mirrors = path.Join(machine, "mirrors")
 	}
-	return Dirs{Config: config, State: state, Mirrors: mirrors, Helpers: path.Join(machine, "helpers"), Machine: machine}, nil
+	return Dirs{Config: config, State: state, Mirrors: mirrors, Helpers: path.Join(machine, "helpers"), Machine: machine, Sockets: sockets(getenv("XDG_RUNTIME_DIR"), name)}, nil
+}
+
+func sockets(runtime, name string) string {
+	if filepath.IsAbs(runtime) {
+		return filepath.Join(runtime, name)
+	}
+	return filepath.Join(os.TempDir(), fmt.Sprintf("%s-%d", name, os.Getuid()))
 }
 
 func pick(override, xdg, home, fallback, name string) (string, error) {
