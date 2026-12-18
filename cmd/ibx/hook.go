@@ -8,34 +8,26 @@ import (
 	"os/exec"
 	"path/filepath"
 
+	"github.com/QuantumFF/ibx/internal/hooks/antigravity"
 	"github.com/QuantumFF/ibx/internal/hooks/claudecode"
 	"github.com/QuantumFF/ibx/internal/routing"
+	"github.com/QuantumFF/ibx/internal/terminal"
 )
 
-const hookUsage = "usage: ibx hook AGENT | ibx hook install AGENT | ibx hook remove AGENT (AGENT: claude-code)"
+const hookUsage = "usage: ibx hook AGENT | ibx hook install AGENT | ibx hook remove AGENT (AGENT: claude-code, antigravity)"
 
 func hookCommand(args []string) error {
 	switch {
 	case len(args) == 1 && args[0] == claudecode.Agent:
 		return answerHook(claudecode.Reply)
+	case len(args) == 1 && args[0] == antigravity.Agent:
+		wd, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		return antigravity.Hook(os.Stdin, os.Stdout, wd, resolveDirs())
 	case len(args) == 2 && args[0] == "install" && args[1] == claudecode.Agent:
-		ibx, err := os.Executable()
-		if err != nil {
-			return err
-		}
-		file := claudecode.SettingsFile(os.Getenv)
-		approvals, err := claudecode.Install(file, ibx)
-		if err != nil {
-			return err
-		}
-		fmt.Printf("Installed the Claude Code hook in %s.\n", file)
-		for _, a := range approvals {
-			fmt.Println("\n" + a)
-		}
-		if note := pathNote(ibx); note != "" {
-			fmt.Println("\n" + note)
-		}
-		return nil
+		return installClaudeCode()
 	case len(args) == 2 && args[0] == "remove" && args[1] == claudecode.Agent:
 		file := claudecode.SettingsFile(os.Getenv)
 		if err := claudecode.Remove(file); err != nil {
@@ -43,8 +35,55 @@ func hookCommand(args []string) error {
 		}
 		fmt.Printf("Removed the Claude Code hook from %s.\n", file)
 		return nil
+	case len(args) == 2 && args[0] == "install" && args[1] == antigravity.Agent:
+		return installAntigravity()
+	case len(args) == 2 && args[0] == "remove" && args[1] == antigravity.Agent:
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		return antigravity.Remove(antigravity.FilesIn(home), resolveDirs().State, os.Stdout)
 	}
 	return errors.New(hookUsage)
+}
+
+func installClaudeCode() error {
+	ibx, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	file := claudecode.SettingsFile(os.Getenv)
+	approvals, err := claudecode.Install(file, ibx)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Installed the Claude Code hook in %s.\n", file)
+	for _, a := range approvals {
+		fmt.Println("\n" + a)
+	}
+	if note := pathNote(ibx); note != "" {
+		fmt.Println("\n" + note)
+	}
+	return nil
+}
+
+func installAntigravity() error {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return antigravity.Install(antigravity.Setup{
+		Files:       antigravity.FilesIn(home),
+		IBX:         self,
+		State:       resolveDirs().State,
+		In:          os.Stdin,
+		Out:         os.Stdout,
+		Interactive: terminal.Is(os.Stdin),
+	})
 }
 
 func answerHook(reply func([]byte, func(routing.Request) (routing.Decision, error)) ([]byte, error)) error {
