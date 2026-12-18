@@ -1,6 +1,7 @@
 package setup_test
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,10 +14,19 @@ import (
 const (
 	password = "pw-5c1e"
 	askpass  = "#!/bin/sh\nprintf '%s\\n' \"$IBX_SUDO_PASSWORD\"\n"
-	fakeSudo = "#!/usr/bin/env bash\ngot=\nfor arg; do [ \"$arg\" = -A ] && got=$(\"$SUDO_ASKPASS\"); done\nprintf '%s:%s\\n' \"${!#}\" \"$got\" >> \"$SUDO_LOG\"\n"
+	fakeSudo = "#!/usr/bin/env bash\ngot=\nfor arg; do [ \"$arg\" = -A ] && got=$(\"$SUDO_ASKPASS\"); done\nprintf '%s:%s\\n' \"${!#}\" \"$got\" >> \"$SUDO_LOG\"\n[ \"${!#}\" != fail ] || exit 3\n"
 )
 
 func runWithPassword(t *testing.T, script string) (log, output string) {
+	t.Helper()
+	log, output, err := runScript(t, script)
+	if err != nil {
+		t.Fatalf("the script failed: %v\n%s", err, output)
+	}
+	return log, output
+}
+
+func runScript(t *testing.T, script string) (log, output string, err error) {
 	t.Helper()
 	dir := t.TempDir()
 	for name, content := range map[string]string{"askpass": askpass, "bin/sudo": fakeSudo} {
@@ -44,15 +54,12 @@ func runWithPassword(t *testing.T, script string) (log, output string) {
 	cmd := exec.Command("bash", "-c", command)
 	cmd.Env = append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+":"+os.Getenv("PATH"), "SUDO_ASKPASS="+filepath.Join(dir, "askpass"), "SUDO_LOG="+filepath.Join(dir, "log"))
 	cmd.ExtraFiles = []*os.File{secret}
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("the script failed: %v\n%s", err, out)
-	}
+	out, runErr := cmd.CombinedOutput()
 	logged, err := os.ReadFile(filepath.Join(dir, "log"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(logged), string(out)
+	return string(logged), string(out), runErr
 }
 
 func TestOnlyTheApprovedSudoStatementsGetThePassword(t *testing.T) {
@@ -105,5 +112,28 @@ func TestASudoStatementInsideAFunctionOrLoopKeepsThePasswordToTheEnd(t *testing.
 	want := "top:" + password + "\nlooped:" + password + "\ninner:" + password + "\n"
 	if got, _ := runWithPassword(t, script); got != want {
 		t.Errorf("sudo saw\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestTheScriptKeepsTheStatusOfAFailingLastSudoStatement(t *testing.T) {
+	t.Parallel()
+	got, output, err := runScript(t, "set +e\nsudo fail\n")
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 3 {
+		t.Errorf("the script ended with %v, want exit status 3 from its last sudo statement\n%s", err, output)
+	}
+	if want := "fail:" + password + "\n"; got != want {
+		t.Errorf("sudo saw\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestANegatedLastSudoStatementDoesntStopTheScript(t *testing.T) {
+	t.Parallel()
+	got, output := runWithPassword(t, "! sudo fail\nset\n")
+	if want := "fail:" + password + "\n"; got != want {
+		t.Errorf("sudo saw\n%s\nwant\n%s", got, want)
+	}
+	if strings.Contains(output, password) {
+		t.Errorf("set showed the password after the last sudo statement:\n%s", output)
 	}
 }

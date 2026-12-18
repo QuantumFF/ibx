@@ -1,7 +1,6 @@
 package sudo
 
 import (
-	"cmp"
 	"path"
 	"slices"
 	"strings"
@@ -73,57 +72,46 @@ func Commands(script string) ([]string, error) {
 	return commands, nil
 }
 
-type edit struct {
-	from, to uint
-	text     string
-}
-
-func Rewrite(script, function, afterLast string) (string, error) {
+func Rewrite(script, function, last string) (string, error) {
 	file, found, err := parse(script)
 	if err != nil {
 		return "", err
 	}
 	var bare []statement
-	var edits []edit
 	for _, s := range found {
 		if s.bare != nil {
 			bare = append(bare, s)
-			edits = append(edits, edit{from: s.bare.Pos().Offset(), to: s.bare.End().Offset(), text: function})
 		}
 	}
-	if forget, ok := afterLastStatement(script, file, bare, afterLast); ok {
-		edits = append(edits, forget)
-	}
-	slices.SortFunc(edits, func(a, b edit) int { return cmp.Compare(a.from, b.from) })
+	final := lastStatement(file, bare)
 	var b strings.Builder
 	var at uint
-	for _, e := range edits {
-		b.WriteString(script[at:e.from])
-		b.WriteString(e.text)
-		at = e.to
+	for _, s := range bare {
+		b.WriteString(script[at:s.bare.Pos().Offset()])
+		if s.stmt == final {
+			b.WriteString(last)
+		} else {
+			b.WriteString(function)
+		}
+		at = s.bare.End().Offset()
 	}
 	b.WriteString(script[at:])
 	return b.String(), nil
 }
 
-func afterLastStatement(script string, file *syntax.File, bare []statement, text string) (edit, bool) {
+func lastStatement(file *syntax.File, bare []statement) *syntax.Stmt {
 	last := -1
 	for _, s := range bare {
 		i := slices.Index(file.Stmts, s.stmt)
 		if i < 0 {
-			return edit{}, false
+			return nil
 		}
 		last = max(last, i)
 	}
-	switch {
-	case last < 0:
-		return edit{}, false
-	case last+1 < len(file.Stmts):
-		next := file.Stmts[last+1].Pos().Offset()
-		return edit{from: next, to: next, text: text + "; "}, true
+	if last < 0 || file.Stmts[last].Background || file.Stmts[last].Coprocess {
+		return nil
 	}
-	end := uint(len(script))
-	return edit{from: end, to: end, text: "\n" + text + "\n"}, true
+	return file.Stmts[last]
 }
 
 func runsSudo(args []*syntax.Word) bool {

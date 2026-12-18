@@ -302,3 +302,24 @@ func TestAFailedSetupScriptThatPrintsItsVariablesDoesntShowTheSudoPassword(t *te
 	}
 	assertNoPasswordAnywhere(t, p)
 }
+
+func TestASetupScriptEndingInAFailingSudoCommandWithoutErrexitFails(t *testing.T) {
+	t.Parallel()
+	p := newSetupPool(t, 1, nil)
+	m := p.machines[0]
+	m.RequireSudoPassword(t, sudoPassword)
+	p.sender.UseKeyring(harness.StartKeyring(t))
+	p.save(t, p.checkout, "[setup]\nscript = '''\nset +e\nsudo sh -c 'id -u >> /root/ran-as; exit 3'\n'''\n")
+	p.ibxIn(t, p.checkout, "", "run", "true")
+	p.approveSudo(t, p.waitingSudo(t), sudoAnswers{approve: "y", password: sudoPassword, save: "y"})
+
+	for range 2 {
+		exit, _, stderr := p.ibxIn(t, p.checkout, "", "run", "true")
+		if exit != ibxFailure || !strings.Contains(stderr, "with exit code 3") {
+			t.Fatalf("ibx run exited %d with stderr %q, want %d for the failed Setup Script", exit, stderr, ibxFailure)
+		}
+	}
+	if got := m.ExecAsRoot(t, "cat /root/ran-as"); got != "0\n" {
+		t.Errorf("the approved sudo command ran as %q, want root once", got)
+	}
+}
