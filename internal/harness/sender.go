@@ -193,3 +193,15 @@ func (s *Sender) Pause(t testing.TB, ibx string) {
 		t.Fatalf("ibx machine pause %s: %v\n%s", s.Name, err, out)
 	}
 }
+
+func (s *Sender) Know(t testing.TB, m *Machine) {
+	t.Helper()
+	f, err := os.OpenFile(s.config, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	if _, err := f.WriteString(m.sshConfig()); err != nil {
+		t.Fatal(err)
+	}
+}

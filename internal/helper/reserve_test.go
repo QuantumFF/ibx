@@ -145,7 +145,7 @@ func TestStartingTheReservedRunTakesItsReservation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := startUnlessRefused(d, req); err != nil {
+	if _, _, err := startUnlessRefused(d, req); err != nil {
 		t.Fatalf("starting the reserved Run on a Machine with a limit of 1 failed: %v", err)
 	}
 	t.Cleanup(func() {

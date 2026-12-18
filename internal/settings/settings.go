@@ -25,6 +25,13 @@ type Settings struct {
 	Arch     string             `toml:"arch"`
 	Memory   Memory             `toml:"memory"`
 	Commands map[string]Command `toml:"commands"`
+	Setup    Setup              `toml:"setup"`
+}
+
+type Setup struct {
+	Script   string   `toml:"script"`
+	ReplayOn []string `toml:"replay_on"`
+	Shared   []string `toml:"shared"`
 }
 
 type Command struct {

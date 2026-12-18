@@ -67,6 +67,15 @@ func TestChoose(t *testing.T) {
 			want: "quiet",
 		},
 		{
+			name: "a Machine whose Setup Script failed is skipped",
+			machines: []chooser.Machine{
+				with(idle("broken"), func(m *chooser.Machine) { m.SetupFailed = "the Project's Setup Script failed there with exit code 3" }),
+				with(idle("ready"), func(m *chooser.Machine) { m.Load = 6 }),
+			},
+			want:   "ready",
+			reason: []string{"broken can't take this Project's Runs: the Project's Setup Script failed there with exit code 3"},
+		},
+		{
 			name: "an up-to-date Mirror wins a close call",
 			machines: []chooser.Machine{
 				with(idle("roomier"), func(m *chooser.Machine) { m.Load = 1; m.Mirror = chooser.MirrorMissing }),

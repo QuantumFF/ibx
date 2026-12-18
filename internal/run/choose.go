@@ -12,6 +12,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/mirrors"
 	"github.com/QuantumFF/ibx/internal/remote"
 	"github.com/QuantumFF/ibx/internal/runlog"
+	"github.com/QuantumFF/ibx/internal/setup"
 )
 
 const (
@@ -24,6 +25,7 @@ type answer struct {
 	helper helper.Helper
 	state  chooser.Machine
 	ok     bool
+	setups []setup.Script
 }
 
 func (r *remoteRun) choose(pool []remote.Machine) (remote.Machine, helper.Helper, *reserved, error) {
@@ -34,6 +36,7 @@ func (r *remoteRun) choose(pool []remote.Machine) (remote.Machine, helper.Helper
 	}
 	states := make([]chooser.Machine, len(pool))
 	helpers := make([]helper.Helper, len(pool))
+	setups := make([][]setup.Script, len(pool))
 	for i, m := range pool {
 		states[i] = chooser.Machine{Name: m.Name, Unreachable: fmt.Sprintf("no answer within %s", answerWithin)}
 	}
@@ -42,7 +45,7 @@ func (r *remoteRun) choose(pool []remote.Machine) (remote.Machine, helper.Helper
 	for waiting := len(pool); waiting > 0 && (!expired || !usable); {
 		select {
 		case a := <-answers:
-			states[a.index], helpers[a.index] = a.state, a.helper
+			states[a.index], helpers[a.index], setups[a.index] = a.state, a.helper, a.setups
 			usable = usable || a.ok
 			waiting--
 		case <-limit:
@@ -65,13 +68,15 @@ func (r *remoteRun) choose(pool []remote.Machine) (remote.Machine, helper.Helper
 		case err != nil:
 			states[i] = chooser.Machine{Name: pool[i].Name, Unreachable: err.Error()}
 		case reservation.Refused != "":
-			seen := states[i].Runs
+			seen, failed := states[i].Runs, states[i].SetupFailed
 			states[i] = machineState(pool[i].Name, reservation.Report, states[i].Mirror)
+			states[i].SetupFailed = failed
 			if states[i].Runs <= seen {
 				states[i].Refused = reservation.Refused
 			}
 		default:
 			r.entry.Machine = pool[i].Name
+			r.needed = setups[i]
 			return pool[i], helpers[i], keepReserved(helpers[i], r.entry.Run, states[i].Runs), nil
 		}
 	}
@@ -85,13 +90,20 @@ func (r *remoteRun) ask(index int, m remote.Machine) answer {
 		a.state = refused(m.Name, err)
 		return a
 	}
-	report, err := h.Report()
+	keys := make([]string, len(r.scripts))
+	for i, s := range r.scripts {
+		keys[i] = s.Mark.Key
+	}
+	report, err := h.Report(keys...)
 	if err != nil {
 		a.state = refused(m.Name, err)
 		return a
 	}
 	a.helper, a.ok = h, true
 	a.state = machineState(m.Name, report, r.mirrorOn(m, h))
+	if !m.Here {
+		a.setups, a.state.SetupFailed = r.setupsFor(report.Setups)
+	}
 	return a
 }
 

@@ -58,7 +58,7 @@ func reserveRoom(state, run string, seen int) (Reservation, error) {
 			return Reservation{}, err
 		}
 	}
-	r, err := report(state)
+	r, err := report(state, nil)
 	return Reservation{Refused: refused, Report: r}, err
 }
 

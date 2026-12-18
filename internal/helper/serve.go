@@ -63,11 +63,15 @@ func serve(req Request, input *bufio.Reader, frames frameWriter) error {
 		if err != nil {
 			return err
 		}
-		if err := startUnlessRefused(d, req); err != nil {
+		started, done, err := startUnlessRefused(d, req)
+		if err != nil {
 			return err
 		}
+		if done != nil {
+			return reply(frames, *done)
+		}
 		deleteUnusedHelpers(req.Helpers, req.State)
-		return attach(d, 0, input, frames)
+		return attach(started, 0, input, frames)
 	case OpAttach:
 		d, err := findRun(req.State, req.Run, req.Part)
 		if err != nil {
@@ -101,7 +105,13 @@ func serve(req Request, input *bufio.Reader, frames frameWriter) error {
 		}
 		return reply(frames, struct{}{})
 	case OpReport:
-		r, err := report(req.State)
+		r, err := report(req.State, req.Setups)
+		if err != nil {
+			return err
+		}
+		return reply(frames, r)
+	case OpRetry:
+		r, err := retrySetups(req.State, req.Setups)
 		if err != nil {
 			return err
 		}
@@ -151,20 +161,37 @@ func Hold(stateDir, encodedMirror string, command []string) (int, error) {
 	return ExitCode(cmd.Run())
 }
 
-func startUnlessRefused(d runDir, req Request) error {
+func startUnlessRefused(d runDir, req Request) (runDir, *Result, error) {
 	if err := os.MkdirAll(req.State, 0o700); err != nil {
-		return err
+		return "", nil, err
 	}
 	unlock, err := lockFile(filepath.Join(req.State, StartLockFile))
 	if err != nil {
-		return err
+		return "", nil, err
 	}
 	defer unlock()
-	if err := refuseNewRun(req.State, req.Run); err != nil {
-		return err
-	}
 	defer func() { _ = releaseRoom(req.State, req.Run) }()
-	return start(d, req)
+	if req.Setup == nil {
+		if err := refuseNewRun(req.State, req.Run); err != nil {
+			return "", nil, err
+		}
+		return d, nil, start(d, req)
+	}
+	other, done, err := joinSetup(req)
+	if err != nil || done != nil || other != "" {
+		return other, done, err
+	}
+	if err := refuseNewRun(req.State, req.Run); err != nil {
+		return "", nil, err
+	}
+	if err := writeSetup(req.State, req.Setup.Key, SetupRecord{Digest: req.Setup.Digest, Status: SetupRunning, Run: req.Run}); err != nil {
+		return "", nil, err
+	}
+	if err := start(d, req); err != nil {
+		_ = removeSetup(req.State, req.Setup.Key)
+		return "", nil, err
+	}
+	return d, nil, nil
 }
 
 func start(d runDir, req Request) error {

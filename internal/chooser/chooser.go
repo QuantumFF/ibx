@@ -47,6 +47,7 @@ type Machine struct {
 	Paused          bool
 	RunLimit        int
 	Mirror          Mirror
+	SetupFailed     string
 }
 
 type Choice struct {
@@ -123,6 +124,8 @@ func excluded(needs Needs, m Machine) string {
 		return fmt.Sprintf("runs %s, and the Project needs %s", m.OS, needs.OS)
 	case needs.Arch != "" && m.Arch != needs.Arch:
 		return fmt.Sprintf("has an %s processor, and the Project needs %s", m.Arch, needs.Arch)
+	case m.SetupFailed != "":
+		return "can't take this Project's Runs: " + m.SetupFailed
 	case m.Paused:
 		return "is Paused"
 	case m.RunLimit > 0 && m.Runs >= m.RunLimit:
