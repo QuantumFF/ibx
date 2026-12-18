@@ -63,7 +63,7 @@ func serve(req Request, input *bufio.Reader, frames frameWriter) error {
 		if err != nil {
 			return err
 		}
-		if err := start(d, req); err != nil {
+		if err := startUnlessRefused(d, req); err != nil {
 			return err
 		}
 		deleteUnusedHelpers(req.Helpers, req.State)
@@ -83,6 +83,12 @@ func serve(req Request, input *bufio.Reader, frames frameWriter) error {
 			return err
 		}
 		return reply(frames, StopResult{Found: found})
+	case OpSettings:
+		settings, err := changeMachineSettings(req.State, req.Settings)
+		if err != nil {
+			return err
+		}
+		return reply(frames, settings)
 	case OpList:
 		runs, err := listRuns(req.State)
 		if err != nil {
@@ -126,6 +132,21 @@ func Hold(stateDir, encodedMirror string, command []string) (int, error) {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	return ExitCode(cmd.Run())
+}
+
+func startUnlessRefused(d runDir, req Request) error {
+	if err := os.MkdirAll(req.State, 0o700); err != nil {
+		return err
+	}
+	unlock, err := lockFile(filepath.Join(req.State, StartLockFile))
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := refuseNewRun(req.State); err != nil {
+		return err
+	}
+	return start(d, req)
 }
 
 func start(d runDir, req Request) error {

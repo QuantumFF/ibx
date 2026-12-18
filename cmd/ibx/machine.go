@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/QuantumFF/ibx/internal/dirs"
+	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/machine"
 	"github.com/QuantumFF/ibx/internal/pool"
 	"github.com/QuantumFF/ibx/internal/report"
@@ -40,6 +41,14 @@ func machineCommand(args []string) error {
 			return err
 		}
 		return errors.New("name the Machine to add: `ibx machine add NAME`")
+	case len(args) == 2 && args[0] == "settings":
+		return showMachineSettings(d, args[1])
+	case len(args) == 2 && args[0] == "pause":
+		return showMachineSettings(d, args[1], helper.SettingChange{Name: "paused", Value: "true"})
+	case len(args) == 2 && args[0] == "resume":
+		return showMachineSettings(d, args[1], helper.SettingChange{Name: "paused", Value: "false"})
+	case len(args) == 4 && args[0] == "set":
+		return showMachineSettings(d, args[1], helper.SettingChange{Name: args[2], Value: args[3]})
 	}
 	return errors.New(usage)
 }
@@ -87,6 +96,17 @@ func addMachine(name string) error {
 		return err
 	}
 	fmt.Printf("Added %s to the Pool.\n", name)
+	return nil
+}
+
+func showMachineSettings(d dirs.Dirs, name string, changes ...helper.SettingChange) error {
+	settings, err := machine.Settings(d, name, changes...)
+	if err != nil {
+		return err
+	}
+	for _, v := range settings.Values() {
+		fmt.Println(v.Name, v.Value)
+	}
 	return nil
 }
 
