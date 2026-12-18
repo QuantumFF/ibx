@@ -282,7 +282,7 @@ func lockFile(path string) (func(), error) {
 }
 
 func refuseNewRun(state, run string) error {
-	refused, err := newRunRefusal(state, run)
+	refused, err := newRunRefusal(state, run, 0)
 	if err != nil {
 		return err
 	}
@@ -292,7 +292,7 @@ func refuseNewRun(state, run string) error {
 	return nil
 }
 
-func newRunRefusal(state, run string) (string, error) {
+func newRunRefusal(state, run string, ahead int) (string, error) {
 	s, err := loadMachineSettings(state)
 	if err != nil {
 		return "", err
@@ -307,8 +307,11 @@ func newRunRefusal(state, run string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if going >= s.RunLimit {
+	switch {
+	case going >= s.RunLimit:
 		return fmt.Sprintf("this Machine has %s going, its limit of %s, so it takes no more until one ends", runCount(going), runCount(s.RunLimit)), nil
+	case going+ahead >= s.RunLimit:
+		return fmt.Sprintf("this Machine has %s going and %d waiting ahead in its Queue, and a limit of %s", runCount(going), ahead, runCount(s.RunLimit)), nil
 	}
 	return "", nil
 }

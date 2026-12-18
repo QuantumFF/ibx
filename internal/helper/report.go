@@ -14,6 +14,7 @@ type Report struct {
 	Memory   readings.Memory        `json:"memory"`
 	Runs     []RunInfo              `json:"runs"`
 	Reserved int                    `json:"reserved"`
+	Queue    []Waiting              `json:"queue,omitempty"`
 	Settings Settings               `json:"settings"`
 	Setups   map[string]SetupRecord `json:"setups,omitempty"`
 	InUse    bool                   `json:"in_use"`
@@ -53,6 +54,9 @@ func report(state string, setups []string) (Report, error) {
 		return r, err
 	}
 	if r.Reserved, err = reservations(state, ""); err != nil {
+		return r, err
+	}
+	if r.Queue, err = queue(state); err != nil {
 		return r, err
 	}
 	if r.Settings, err = loadMachineSettings(state); err != nil {

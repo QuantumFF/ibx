@@ -27,9 +27,10 @@ func (m Mirror) String() string {
 }
 
 type Needs struct {
-	OS     string
-	Arch   string
-	Memory uint64
+	OS            string
+	Arch          string
+	Memory        uint64
+	PastWaitLimit bool
 }
 
 type Machine struct {
@@ -44,6 +45,7 @@ type Machine struct {
 	MemoryTotal     uint64
 	MemoryAvailable uint64
 	Runs            int
+	Ahead           int
 	Paused          bool
 	RunLimit        int
 	Mirror          Mirror
@@ -60,6 +62,8 @@ type Machine struct {
 type Choice struct {
 	Machine string
 	Reason  string
+	Full    []string
+	GiveUp  bool
 }
 
 func (c Choice) Wait() bool {
@@ -73,10 +77,15 @@ type candidate struct {
 
 func Choose(needs Needs, machines []Machine) Choice {
 	var candidates []candidate
-	var skipped []string
+	var skipped, full []string
+	waitable := false
 	for _, m := range machines {
-		if why := excluded(needs, m); why != "" {
+		if why, kind := excluded(needs, m); why != "" {
 			skipped = append(skipped, m.Name+" "+why)
+			waitable = waitable || kind != never
+			if kind == isFull {
+				full = append(full, m.Name)
+			}
 			continue
 		}
 		candidates = append(candidates, candidate{Machine: m, free: freeCores(m)})
@@ -91,9 +100,9 @@ func Choose(needs Needs, machines []Machine) Choice {
 	}
 	if len(candidates) == 0 {
 		if len(skipped) == 0 {
-			return Choice{Reason: "the Pool has no Machines"}
+			return Choice{Reason: "the Pool has no Machines", GiveUp: true}
 		}
-		return Choice{Reason: "no Machine can take the Run now: " + strings.Join(skipped, "; ")}
+		return Choice{Reason: "no Machine can take the Run now: " + strings.Join(skipped, "; "), Full: full, GiveUp: !waitable}
 	}
 	roomiest := slices.MaxFunc(candidates, func(a, b candidate) int { return cmp.Compare(a.free, b.free) })
 	margin := max(1, roomiest.free/10)
@@ -131,37 +140,56 @@ func Choose(needs Needs, machines []Machine) Choice {
 	return Choice{Machine: chosen.Name, Reason: reason}
 }
 
-func excluded(needs Needs, m Machine) string {
+type exclusion int
+
+const (
+	never exclusion = iota
+	notNow
+	isFull
+)
+
+func excluded(needs Needs, m Machine) (string, exclusion) {
 	switch {
 	case m.Unreachable != "":
-		return "is unreachable: " + m.Unreachable
+		return "is unreachable: " + m.Unreachable, never
 	case m.Unsupported != "":
-		return "can't run ibx: " + m.Unsupported
+		return "can't run ibx: " + m.Unsupported, never
 	case m.Refused != "":
-		return "refused the Run: " + m.Refused
+		return "refused the Run: " + m.Refused, notNow
 	case needs.OS != "" && m.OS != needs.OS:
-		return fmt.Sprintf("runs %s, and the Project needs %s", m.OS, needs.OS)
+		return fmt.Sprintf("runs %s, and the Project needs %s", m.OS, needs.OS), never
 	case needs.Arch != "" && m.Arch != needs.Arch:
-		return fmt.Sprintf("has an %s processor, and the Project needs %s", m.Arch, needs.Arch)
+		return fmt.Sprintf("has an %s processor, and the Project needs %s", m.Arch, needs.Arch), never
 	case m.SetupFailed != "":
-		return "can't take this Project's Runs: " + m.SetupFailed
+		return "can't take this Project's Runs: " + m.SetupFailed, never
 	case m.Paused:
-		return "is Paused"
+		return "is Paused", never
+	case m.MemoryTotal < needs.Memory:
+		return fmt.Sprintf("has %s of memory in all, and the Run needs %s", gib(m.MemoryTotal), gib(needs.Memory)), never
 	case m.OnlyWhenIdle && m.InUse:
-		return "is in use, and only_when_idle keeps Runs away until it has been idle for 10 minutes"
+		return "is in use, and only_when_idle keeps Runs away until it has been idle for 10 minutes", notNow
 	case m.OnlyWhenPluggedIn && m.OnBattery:
-		return "is on battery, and only_when_plugged_in keeps Runs away until it is plugged in"
+		return "is on battery, and only_when_plugged_in keeps Runs away until it is plugged in", notNow
 	case len(m.Running) == 1:
-		return "is running " + m.Running[0] + ", and not_while_running keeps Runs away while it runs"
+		return "is running " + m.Running[0] + ", and not_while_running keeps Runs away while it runs", notNow
 	case len(m.Running) > 1:
 		return "is running " + strings.Join(m.Running[:len(m.Running)-1], ", ") + " and " + m.Running[len(m.Running)-1] +
-			", and not_while_running keeps Runs away while they run"
-	case m.RunLimit > 0 && m.Runs >= m.RunLimit:
-		return fmt.Sprintf("is full, with %s going and a limit of %s", runs(m.Runs), runs(m.RunLimit))
+			", and not_while_running keeps Runs away while they run", notNow
+	case m.RunLimit > 0 && m.Runs+m.Ahead >= m.RunLimit:
+		return fmt.Sprintf("is full, with %s and a limit of %s", going(m), runs(m.RunLimit)), isFull
 	case m.MemoryAvailable < needs.Memory:
-		return fmt.Sprintf("has %s of memory free, and the Run needs %s", gib(m.MemoryAvailable), gib(needs.Memory))
+		return fmt.Sprintf("has %s of memory free, and the Run needs %s", gib(m.MemoryAvailable), gib(needs.Memory)), notNow
+	case !needs.PastWaitLimit && m.Runs+m.Ahead >= m.Cores:
+		return fmt.Sprintf("is full, with %s on %d cores", going(m), m.Cores), isFull
 	}
-	return ""
+	return "", never
+}
+
+func going(m Machine) string {
+	if m.Ahead == 0 {
+		return runs(m.Runs) + " going"
+	}
+	return fmt.Sprintf("%s going and %d waiting ahead in its Queue,", runs(m.Runs), m.Ahead)
 }
 
 func compareBool(a, b bool) int {
@@ -175,11 +203,11 @@ func compareBool(a, b bool) int {
 }
 
 func freeCores(m Machine) float64 {
-	return max(0, float64(m.Cores)-max(m.Load, float64(m.Runs)))
+	return float64(m.Cores) - max(m.Load, float64(m.Runs+m.Ahead))
 }
 
 func room(c candidate) string {
-	return fmt.Sprintf("%s of %d cores and %s of memory free", number(c.free), c.Cores, gib(c.MemoryAvailable))
+	return fmt.Sprintf("%s of %d cores and %s of memory free", number(max(0, c.free)), c.Cores, gib(c.MemoryAvailable))
 }
 
 func number(f float64) string {

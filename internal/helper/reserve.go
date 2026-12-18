@@ -50,6 +50,9 @@ func reserveRoom(state, run string, seen int) (Reservation, error) {
 		return Reservation{}, err
 	}
 	if refused == "" {
+		if err := leaveQueue(state, run); err != nil {
+			return Reservation{}, err
+		}
 		if err := os.WriteFile(path, nil, 0o600); err != nil {
 			return Reservation{}, err
 		}
@@ -66,14 +69,19 @@ func reservationRefusal(state, run string, seen int) (string, error) {
 	if live, err := reservedFor(state, run); err != nil || live {
 		return "", err
 	}
-	if refused, err := newRunRefusal(state, run); err != nil || refused != "" {
+	waiting, err := queue(state)
+	if err != nil {
+		return "", err
+	}
+	ahead := Report{Queue: waiting}.Ahead(run)
+	if refused, err := newRunRefusal(state, run, ahead); err != nil || refused != "" {
 		return refused, err
 	}
 	going, err := goingExcept(state, run)
 	if err != nil {
 		return "", err
 	}
-	if going > seen {
+	if going+ahead > seen {
 		return fmt.Sprintf("this Machine took on more since ibx asked, and has %s going", runCount(going)), nil
 	}
 	return "", nil

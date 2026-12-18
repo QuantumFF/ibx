@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"sync"
 
@@ -120,4 +121,59 @@ func List(d dirs.Dirs, w io.Writer) error {
 		}
 	}
 	return failures(answers)
+}
+
+type Queued struct {
+	Machine  string
+	Position int
+	helper.Waiting
+}
+
+func Queue(d dirs.Dirs) ([]Queued, error) {
+	var mu sync.Mutex
+	byMachine := map[string][]Queued{}
+	answers, err := eachMachine(d, func(h helper.Helper) error {
+		r, err := h.Report()
+		mu.Lock()
+		defer mu.Unlock()
+		for i, w := range r.Queue {
+			byMachine[h.Machine.Name] = append(byMachine[h.Machine.Name], Queued{Machine: h.Machine.Name, Position: i + 1, Waiting: w})
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	var queued []Queued
+	for _, a := range answers {
+		queued = append(queued, byMachine[a.machine.Name]...)
+	}
+	return queued, failures(answers)
+}
+
+func MoveInQueue(d dirs.Dirs, id string, position int) error {
+	if position < 1 {
+		return fmt.Errorf("the position %d is not a place in the Queue; the first is 1", position)
+	}
+	var mu sync.Mutex
+	moved := false
+	answers, err := eachMachine(d, func(h helper.Helper) error {
+		r, err := h.Move(id, position)
+		if slices.ContainsFunc(r.Queue, func(w helper.Waiting) bool { return w.Run == id }) {
+			mu.Lock()
+			moved = true
+			mu.Unlock()
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if moved {
+		return nil
+	}
+	if err := failures(answers); err != nil {
+		return fmt.Errorf("the Run %s isn't waiting in the Queue of any Machine that answered, and some didn't answer: %w", id, err)
+	}
+	return fmt.Errorf("the Run %s isn't waiting in the Queue of any Machine in the Pool", id)
 }

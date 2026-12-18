@@ -145,6 +145,29 @@ func (h Helper) Reserve(run string, seen int) (Reservation, error) {
 	return r, json.Unmarshal(s.result, &r)
 }
 
+func (h Helper) Wait(w Waiting) (Report, error) {
+	s, err := h.session(Request{Op: OpWait, State: h.State, Run: w.Run, Command: w.Command, Checkout: w.Checkout, From: w.From}, false, io.Discard, io.Discard)
+	if err != nil {
+		return Report{}, err
+	}
+	var r Report
+	return r, json.Unmarshal(s.result, &r)
+}
+
+func (h Helper) Leave(run string) error {
+	_, err := h.session(Request{Op: OpLeave, State: h.State, Run: run}, false, io.Discard, io.Discard)
+	return err
+}
+
+func (h Helper) Move(run string, position int) (Report, error) {
+	s, err := h.session(Request{Op: OpMove, State: h.State, Run: run, Position: position}, false, io.Discard, io.Discard)
+	if err != nil {
+		return Report{}, err
+	}
+	var r Report
+	return r, json.Unmarshal(s.result, &r)
+}
+
 func (h Helper) Release(run string) error {
 	_, err := h.session(Request{Op: OpRelease, State: h.State, Run: run}, false, io.Discard, io.Discard)
 	return err

@@ -1,6 +1,7 @@
 package chooser_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -25,6 +26,8 @@ func TestChoose(t *testing.T) {
 		machines []chooser.Machine
 		want     string
 		reason   []string
+		full     []string
+		giveUp   bool
 	}{
 		{
 			name:     "the only Machine",
@@ -117,7 +120,7 @@ func TestChoose(t *testing.T) {
 			name: "a Paused Machine is never chosen",
 			machines: []chooser.Machine{
 				with(idle("paused"), func(m *chooser.Machine) { m.Paused = true }),
-				with(idle("busy"), func(m *chooser.Machine) { m.Load = 8 }),
+				with(idle("busy"), func(m *chooser.Machine) { m.Load = 7 }),
 			},
 			want:   "busy",
 			reason: []string{"paused is Paused"},
@@ -154,6 +157,7 @@ func TestChoose(t *testing.T) {
 			needs:    chooser.Needs{OS: "linux"},
 			machines: []chooser.Machine{with(idle("bsd"), func(m *chooser.Machine) { m.OS = "freebsd" })},
 			reason:   []string{"bsd runs freebsd, and the Project needs linux"},
+			giveUp:   true,
 		},
 		{
 			name:  "a Machine without the memory the Run needs is never chosen",
@@ -190,10 +194,12 @@ func TestChoose(t *testing.T) {
 				with(idle("full"), func(m *chooser.Machine) { m.RunLimit = 1; m.Runs = 1 }),
 			},
 			reason: []string{"no Machine can take the Run now", "paused is Paused", "full is full"},
+			full:   []string{"full"},
 		},
 		{
-			name:   "wait with an empty Pool",
+			name:   "give up with an empty Pool",
 			reason: []string{"no Machines"},
+			giveUp: true,
 		},
 		{
 			name: "a Machine in use is never chosen under only_when_idle",
@@ -257,7 +263,8 @@ func TestChoose(t *testing.T) {
 			want: "sender",
 		},
 		{
-			name: "a full Machine that doesn't wait for the others wins a tie against one that does",
+			name:  "past the wait limit, a full Machine that doesn't wait for the others wins a tie against one that does",
+			needs: chooser.Needs{PastWaitLimit: true},
 			machines: []chooser.Machine{
 				with(idle("sender"), func(m *chooser.Machine) { m.OnlyWhenOthersAreFull = true; m.Load = 9 }),
 				with(idle("loaded"), func(m *chooser.Machine) { m.Load = 9 }),
@@ -265,7 +272,8 @@ func TestChoose(t *testing.T) {
 			want: "loaded",
 		},
 		{
-			name: "a full Machine that doesn't wait for the others wins a close call against one that does",
+			name:  "past the wait limit, a full Machine that doesn't wait for the others wins a close call against one that does",
+			needs: chooser.Needs{PastWaitLimit: true},
 			machines: []chooser.Machine{
 				with(idle("sender"), func(m *chooser.Machine) { m.OnlyWhenOthersAreFull = true; m.Load = 7.2 }),
 				with(idle("loaded"), func(m *chooser.Machine) { m.Load = 7.5 }),
@@ -279,10 +287,75 @@ func TestChoose(t *testing.T) {
 			want:     "sender",
 		},
 		{
-			name:     "a fully loaded Machine still takes a Run when nothing stops it",
-			machines: []chooser.Machine{with(idle("loaded"), func(m *chooser.Machine) { m.Load = 20 })},
+			name:     "a Machine with a Run for each core is full",
+			machines: []chooser.Machine{with(idle("loaded"), func(m *chooser.Machine) { m.Runs = 8 })},
+			reason:   []string{"loaded is full, with 8 Runs going on 8 cores"},
+			full:     []string{"loaded"},
+		},
+		{
+			name:     "load doesn't make a Machine full",
+			machines: []chooser.Machine{with(idle("gaming"), func(m *chooser.Machine) { m.Load = 20; m.Runs = 1 })},
+			want:     "gaming",
+			reason:   []string{"0 of 8 cores"},
+		},
+		{
+			name:     "past the wait limit, a Machine with a Run for each core takes the Run",
+			needs:    chooser.Needs{PastWaitLimit: true},
+			machines: []chooser.Machine{with(idle("loaded"), func(m *chooser.Machine) { m.Load = 20; m.Runs = 8 })},
 			want:     "loaded",
 			reason:   []string{"0 of 8 cores"},
+		},
+		{
+			name:  "past the wait limit, the least busy Machine takes the Run",
+			needs: chooser.Needs{PastWaitLimit: true},
+			machines: []chooser.Machine{
+				with(idle("swamped"), func(m *chooser.Machine) { m.Runs = 8; m.Load = 30 }),
+				with(idle("loaded"), func(m *chooser.Machine) { m.Runs = 8; m.Load = 12 }),
+			},
+			want: "loaded",
+		},
+		{
+			name:  "past the wait limit, a Machine without the memory the Run needs is never chosen",
+			needs: chooser.Needs{PastWaitLimit: true, Memory: 4 * gib},
+			machines: []chooser.Machine{
+				with(idle("low"), func(m *chooser.Machine) { m.Runs = 8; m.MemoryAvailable = 3 * gib }),
+				with(idle("loaded"), func(m *chooser.Machine) { m.Runs = 8; m.Load = 30 }),
+			},
+			want: "loaded",
+		},
+		{
+			name:  "past the wait limit, a Machine at its Run limit is never chosen",
+			needs: chooser.Needs{PastWaitLimit: true},
+			machines: []chooser.Machine{
+				with(idle("limited"), func(m *chooser.Machine) { m.RunLimit = 1; m.Runs = 1 }),
+			},
+			reason: []string{"limited is full, with 1 Run going and a limit of 1 Run"},
+			full:   []string{"limited"},
+		},
+		{
+			name:  "past the wait limit, an Availability Rule still keeps the Run away",
+			needs: chooser.Needs{PastWaitLimit: true},
+			machines: []chooser.Machine{
+				with(idle("desk"), func(m *chooser.Machine) { m.OnlyWhenIdle = true; m.InUse = true }),
+			},
+			reason: []string{"desk is in use"},
+		},
+		{
+			name: "Runs waiting ahead in a Machine's Queue count towards its Run limit",
+			machines: []chooser.Machine{
+				with(idle("limited"), func(m *chooser.Machine) { m.RunLimit = 2; m.Runs = 1; m.Ahead = 1 }),
+			},
+			reason: []string{"limited is full, with 1 Run going and 1 waiting ahead in its Queue, and a limit of 2 Runs"},
+			full:   []string{"limited"},
+		},
+		{
+			name: "Runs waiting ahead in a Machine's Queue take its free cores",
+			machines: []chooser.Machine{
+				with(idle("queued"), func(m *chooser.Machine) { m.Runs = 2; m.Ahead = 6 }),
+				with(idle("other"), func(m *chooser.Machine) { m.Load = 7.5; m.Runs = 8 }),
+			},
+			reason: []string{"queued is full", "other is full"},
+			full:   []string{"queued", "other"},
 		},
 	}
 	for _, tt := range tests {
@@ -291,10 +364,43 @@ func TestChoose(t *testing.T) {
 			if got.Machine != tt.want || got.Wait() != (tt.want == "") {
 				t.Errorf("Choose chose %q with the reason %q, want %q", got.Machine, got.Reason, tt.want)
 			}
+			if !slices.Equal(got.Full, tt.full) {
+				t.Errorf("Choose found %v full, want %v", got.Full, tt.full)
+			}
+			if got.GiveUp != tt.giveUp {
+				t.Errorf("Choose said giving up is %v with the reason %q, want %v", got.GiveUp, got.Reason, tt.giveUp)
+			}
 			for _, part := range tt.reason {
 				if !strings.Contains(got.Reason, part) {
 					t.Errorf("the reason %q doesn't mention %q", got.Reason, part)
 				}
+			}
+		})
+	}
+}
+
+func TestChooseGivesUpOnlyWhenWaitingCannotHelp(t *testing.T) {
+	tests := []struct {
+		name    string
+		needs   chooser.Needs
+		machine chooser.Machine
+		giveUp  bool
+	}{
+		{name: "unreachable", machine: chooser.Machine{Name: "gone", Unreachable: "no answer"}, giveUp: true},
+		{name: "can't run ibx", machine: chooser.Machine{Name: "mac", Unsupported: "it runs Darwin"}, giveUp: true},
+		{name: "Paused", machine: with(idle("paused"), func(m *chooser.Machine) { m.Paused = true }), giveUp: true},
+		{name: "a failed Setup Script", machine: with(idle("broken"), func(m *chooser.Machine) { m.SetupFailed = "exit code 3" }), giveUp: true},
+		{name: "less memory in all than the Run needs", needs: chooser.Needs{Memory: 32 * gib}, machine: idle("small"), giveUp: true},
+		{name: "memory in use", needs: chooser.Needs{Memory: 15 * gib}, machine: idle("busy")},
+		{name: "an Availability Rule", machine: with(idle("desk"), func(m *chooser.Machine) { m.OnlyWhenIdle = true; m.InUse = true })},
+		{name: "a refusal", machine: with(idle("refusing"), func(m *chooser.Machine) { m.Refused = "it took another Run" })},
+		{name: "full", machine: with(idle("full"), func(m *chooser.Machine) { m.Runs = 8 })},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := chooser.Choose(tt.needs, []chooser.Machine{tt.machine})
+			if !got.Wait() || got.GiveUp != tt.giveUp {
+				t.Errorf("Choose chose %q and gave up %v with the reason %q, want no Machine and giving up %v", got.Machine, got.GiveUp, got.Reason, tt.giveUp)
 			}
 		})
 	}

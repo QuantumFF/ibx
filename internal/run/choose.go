@@ -29,7 +29,33 @@ type answer struct {
 }
 
 func (r *remoteRun) choose(pool []remote.Machine) (remote.Machine, helper.Helper, *reserved, error) {
-	step := time.Now()
+	began := time.Now()
+	q := &waiting{run: r, joined: map[string]helper.Helper{}, began: began}
+	defer q.leave()
+	for round := 0; ; round++ {
+		step := time.Now()
+		states, helpers, setups := r.askAll(pool)
+		if round == 0 {
+			r.entry.Timing.Connect = runlog.Since(step)
+		}
+		r.needs.PastWaitLimit = time.Since(began) >= r.waitLimit
+		m, h, held, choice, err := r.reserve(pool, states, helpers, setups)
+		if err != nil || held != nil {
+			if round > 0 {
+				r.entry.Timing.Queue = runlog.Since(began)
+				r.entry.Reason = q.waited() + r.entry.Reason
+			}
+			return m, h, held, err
+		}
+		if choice.GiveUp {
+			return remote.Machine{}, helper.Helper{}, nil, errors.New(choice.Reason)
+		}
+		q.wait(pool, helpers, choice)
+		time.Sleep(helper.RenewWaitEvery)
+	}
+}
+
+func (r *remoteRun) askAll(pool []remote.Machine) ([]chooser.Machine, []helper.Helper, [][]setup.Script) {
 	answers := make(chan answer, len(pool))
 	for i, m := range pool {
 		go func() { answers <- r.ask(i, m) }()
@@ -52,35 +78,39 @@ func (r *remoteRun) choose(pool []remote.Machine) (remote.Machine, helper.Helper
 			expired, limit = true, nil
 		}
 	}
-	r.entry.Timing.Connect = runlog.Since(step)
+	return states, helpers, setups
+}
+
+func (r *remoteRun) reserve(pool []remote.Machine, states []chooser.Machine, helpers []helper.Helper, setups [][]setup.Script) (remote.Machine, helper.Helper, *reserved, chooser.Choice, error) {
 	for range maxChoices {
 		choice := chooser.Choose(r.needs, states)
 		r.entry.Reason = choice.Reason
 		if choice.Wait() {
-			return remote.Machine{}, helper.Helper{}, nil, errors.New(choice.Reason)
+			return remote.Machine{}, helper.Helper{}, nil, choice, nil
 		}
 		i := slices.IndexFunc(pool, func(m remote.Machine) bool { return m.Name == choice.Machine })
 		if i < 0 {
-			return remote.Machine{}, helper.Helper{}, nil, fmt.Errorf("the Chooser chose %s, which isn't in the Pool", choice.Machine)
+			return remote.Machine{}, helper.Helper{}, nil, choice, fmt.Errorf("the Chooser chose %s, which isn't in the Pool", choice.Machine)
 		}
-		reservation, err := helpers[i].Reserve(r.entry.Run, states[i].Runs)
+		seen := states[i].Runs + states[i].Ahead
+		reservation, err := helpers[i].Reserve(r.entry.Run, seen)
 		switch {
 		case err != nil:
 			states[i] = chooser.Machine{Name: pool[i].Name, Unreachable: err.Error()}
 		case reservation.Refused != "":
-			seen, failed := states[i].Runs, states[i].SetupFailed
-			states[i] = machineState(pool[i].Name, reservation.Report, states[i].Mirror)
+			failed := states[i].SetupFailed
+			states[i] = r.machineState(pool[i].Name, reservation.Report, states[i].Mirror)
 			states[i].SetupFailed = failed
-			if states[i].Runs <= seen {
+			if states[i].Runs+states[i].Ahead <= seen {
 				states[i].Refused = reservation.Refused
 			}
 		default:
 			r.entry.Machine = pool[i].Name
 			r.needed = setups[i]
-			return pool[i], helpers[i], keepReserved(helpers[i], r.entry.Run, states[i].Runs), nil
+			return pool[i], helpers[i], keepReserved(helpers[i], r.entry.Run, seen), choice, nil
 		}
 	}
-	return remote.Machine{}, helper.Helper{}, nil, fmt.Errorf("the Machines took other Runs each of the %d times ibx chose one; %s", maxChoices, r.entry.Reason)
+	return remote.Machine{}, helper.Helper{}, nil, chooser.Choice{}, fmt.Errorf("the Machines took other Runs each of the %d times ibx chose one; %s", maxChoices, r.entry.Reason)
 }
 
 func (r *remoteRun) ask(index int, m remote.Machine) answer {
@@ -104,14 +134,14 @@ func (r *remoteRun) ask(index int, m remote.Machine) answer {
 		return a
 	}
 	a.helper, a.ok = h, true
-	a.state = machineState(m.Name, report, r.mirrorOn(m, h))
+	a.state = r.machineState(m.Name, report, r.mirrorOn(m, h))
 	if !m.Here {
 		a.setups, a.state.SetupFailed = r.setupsFor(report.Setups)
 	}
 	return a
 }
 
-func machineState(name string, report helper.Report, mirror chooser.Mirror) chooser.Machine {
+func (r *remoteRun) machineState(name string, report helper.Report, mirror chooser.Mirror) chooser.Machine {
 	return chooser.Machine{
 		Name:            name,
 		OS:              report.OS,
@@ -121,6 +151,7 @@ func machineState(name string, report helper.Report, mirror chooser.Mirror) choo
 		MemoryTotal:     report.Memory.Total,
 		MemoryAvailable: report.Memory.Available,
 		Runs:            report.Going(),
+		Ahead:           report.Ahead(r.entry.Run),
 		Paused:          report.Settings.Paused,
 		RunLimit:        report.Settings.RunLimit,
 		Mirror:          mirror,
