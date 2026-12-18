@@ -15,7 +15,7 @@ import (
 
 var version = dirs.DevelopmentVersion
 
-const usage = "usage: ibx run COMMAND | ibx runs | ibx stop RUN | ibx machine add NAME | ibx machine list | ibx log | ibx dirs | ibx settings | ibx project on|off|status|save | ibx approvals | ibx approve NAME | ibx version"
+const usage = "usage: ibx run COMMAND | ibx runs | ibx stop RUN | ibx machine add NAME | ibx machine list | ibx log | ibx dirs | ibx settings | ibx project on|off|status|save | ibx approvals | ibx approve NAME | ibx permission allow|withdraw MACHINE | ibx permission list | ibx version"
 
 func main() {
 	args := os.Args[1:]
@@ -30,6 +30,10 @@ func main() {
 		fmt.Printf("config %s\nstate %s\nmirrors %s\nhelpers %s\n", d.Config, d.State, d.Mirrors, d.Helpers)
 	case len(args) == 2 && args[0] == "helper" && args[1] == "scan":
 		if err := checkoutsync.ServeScan(os.Stdin, os.Stdout); err != nil {
+			report.Fail(err.Error())
+		}
+	case len(args) == 2 && args[0] == "helper" && args[1] == "remove":
+		if err := checkoutsync.ServeRemove(os.Stdin); err != nil {
 			report.Fail(err.Error())
 		}
 	case len(args) >= 4 && args[0] == "helper" && args[1] == "hold":
@@ -74,6 +78,10 @@ func main() {
 		}
 	case len(args) == 2 && args[0] == "project":
 		if err := projectCommand(args[1]); err != nil {
+			report.Fail(err.Error())
+		}
+	case len(args) >= 1 && args[0] == "permission":
+		if err := permissionCommand(args[1:]); err != nil {
 			report.Fail(err.Error())
 		}
 	default:

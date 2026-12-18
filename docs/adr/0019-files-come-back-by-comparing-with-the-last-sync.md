@@ -19,7 +19,7 @@ The Sender drops new files that `git check-ignore` ignores, unless they are insi
 
 A file gone from the Mirror is deleted on the Sender only if the Sender's file still equals the record; otherwise ibx says it kept the file. The record then holds what each side agreed on, and a later push sends any file the agent kept.
 
-`.git` folders and files are never scanned, so commits and other git changes made in a Mirror don't come back. Names ending in `.ibx-conflict` are never sent or scanned.
+`.git` folders and files are never scanned, so commits and other git changes made in a Mirror don't come back. Names ending in `.ibx-conflict` are never sent or scanned. Withheld Files never come back either ([ADR 0023](0023-withheld-files-wait-for-a-permission-per-project-and-machine.md)).
 
 This step runs on its own, from the record and the Mirror, without knowing which Run changed the files, so Rejoin can bring back the files of a Run that finished while nobody waited.
 
