@@ -8,6 +8,8 @@ Tests fail rather than skip when Docker is missing or not running. A skipped tes
 
 Cutting adds `iptables` rules inside the container that drop every packet on `eth0`, so the container needs `NET_ADMIN`. The address and the published port stay the same, so restoring removes the rules and nothing else changes. Connections that were open hang as they do on a real network drop, and new ones time out instead of being refused.
 
+A cut alone rarely ends a connection, because TCP resends what was lost once the network is back. To end one, as a restarted router or a changed address does, a test also drops the Machine's connections, which kills each `sshd-session` process there. While the network is cut, the Sender learns of it only when its next packet after restoring meets a reset.
+
 Pausing uses `docker pause`, which freezes every process of the Machine, like a computer that has hung or gone to sleep.
 
 ## The Sender's SSH settings

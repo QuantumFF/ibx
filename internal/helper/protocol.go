@@ -6,46 +6,97 @@ import (
 	"fmt"
 	"io"
 	"sync"
+	"time"
+)
+
+type Op string
+
+const (
+	OpStart  Op = "start"
+	OpAttach Op = "attach"
+	OpStop   Op = "stop"
+	OpList   Op = "list"
 )
 
 type Request struct {
-	Run     string `json:"run"`
-	Part    int    `json:"part"`
-	Dir     string `json:"dir"`
-	Command string `json:"command"`
+	Op        Op     `json:"op"`
+	State     string `json:"state"`
+	Run       string `json:"run"`
+	Part      int    `json:"part"`
+	Dir       string `json:"dir,omitempty"`
+	Command   string `json:"command,omitempty"`
+	Offset    int64  `json:"offset,omitempty"`
+	Interrupt bool   `json:"interrupt,omitempty"`
 }
 
+type Ending string
+
+const (
+	Finished    Ending = ""
+	Interrupted Ending = "interrupted"
+	Stopped     Ending = "stopped"
+	Unattended  Ending = "unattended"
+)
+
 type Result struct {
+	Run             string        `json:"run"`
+	Part            int           `json:"part"`
+	ExitCode        int           `json:"exit_code"`
+	Ending          Ending        `json:"ending,omitempty"`
+	UnattendedLimit time.Duration `json:"unattended_limit,omitempty"`
+}
+
+type StopResult struct {
+	Found bool `json:"found"`
+}
+
+type RunInfo struct {
 	Run      string `json:"run"`
 	Part     int    `json:"part"`
-	ExitCode int    `json:"exit_code"`
+	Dir      string `json:"dir"`
+	Command  string `json:"command"`
+	Finished bool   `json:"finished"`
 }
 
 type frameKind byte
 
 const (
-	frameStdout frameKind = 'o'
-	frameStderr frameKind = 'e'
-	frameResult frameKind = 'r'
-	frameError  frameKind = 'x'
+	frameStarted   frameKind = 's'
+	frameStdout    frameKind = 'o'
+	frameStderr    frameKind = 'e'
+	frameResult    frameKind = 'r'
+	frameError     frameKind = 'x'
+	frameHeartbeat frameKind = 'h'
 )
 
-const maxFrame = 1 << 20
+const (
+	maxFrame    = 1 << 20
+	frameHeader = 5
+)
+
+const (
+	heartbeatEvery = 5 * time.Second
+	silentFor      = 20 * time.Second
+	LostAfter      = 2 * time.Minute
+)
 
 type frameWriter struct {
 	mu *sync.Mutex
 	w  io.Writer
 }
 
+func newFrameWriter(w io.Writer) frameWriter {
+	return frameWriter{mu: &sync.Mutex{}, w: w}
+}
+
 func (f frameWriter) write(kind frameKind, payload []byte) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	header := [5]byte{byte(kind)}
-	binary.BigEndian.PutUint32(header[1:], uint32(len(payload)))
-	if _, err := f.w.Write(header[:]); err != nil {
-		return err
-	}
-	_, err := f.w.Write(payload)
+	frame := make([]byte, frameHeader+len(payload))
+	frame[0] = byte(kind)
+	binary.BigEndian.PutUint32(frame[1:frameHeader], uint32(len(payload)))
+	copy(frame[frameHeader:], payload)
+	_, err := f.w.Write(frame)
 	return err
 }
 
@@ -66,7 +117,7 @@ func (s stream) Write(p []byte) (int, error) {
 }
 
 func readFrame(r io.Reader) (frameKind, []byte, error) {
-	var header [5]byte
+	var header [frameHeader]byte
 	if _, err := io.ReadFull(r, header[:]); err != nil {
 		return 0, nil, err
 	}

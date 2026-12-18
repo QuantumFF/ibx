@@ -3,81 +3,186 @@ package helper
 import (
 	"bufio"
 	"bytes"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/QuantumFF/ibx/internal/remote"
 )
 
-func Start(m remote.Machine, helperPath string, req Request, stdout, stderr io.Writer) (Result, error) {
-	cmd := m.Command("exec " + remote.Quote(helperPath) + " helper")
+const reconnectEvery = time.Second
+
+type Helper struct {
+	Machine remote.Machine
+	Path    string
+	State   string
+}
+
+type HelperError struct {
+	Machine string
+	Message string
+}
+
+func (e *HelperError) Error() string {
+	return fmt.Sprintf("the helper on the Machine %s: %s", e.Machine, e.Message)
+}
+
+type session struct {
+	result      []byte
+	offset      int64
+	started     bool
+	lastContact time.Time
+}
+
+func (h Helper) Start(req Request, stdout, stderr io.Writer) (Result, error) {
+	req.Op = OpStart
+	req.State = h.State
+	started := false
+	lastContact := time.Now()
+	for {
+		s, err := h.session(req, true, stdout, stderr)
+		started = started || s.started
+		if s.lastContact.After(lastContact) {
+			lastContact = s.lastContact
+		}
+		if err == nil {
+			var result Result
+			return result, json.Unmarshal(s.result, &result)
+		}
+		var helperErr *HelperError
+		if errors.As(err, &helperErr) || !started {
+			return Result{}, err
+		}
+		if time.Since(lastContact) > LostAfter {
+			return Result{}, fmt.Errorf("lost contact with the Machine %s %s ago, and its Run %s may still be going there; `ibx stop %[3]s` stops it: %w",
+				h.Machine.Name, time.Since(lastContact).Round(time.Second), req.Run, err)
+		}
+		time.Sleep(reconnectEvery)
+		req.Op = OpAttach
+		req.Offset = s.offset
+	}
+}
+
+func (h Helper) Stop(run string, interrupt bool) (bool, error) {
+	s, err := h.session(Request{Op: OpStop, State: h.State, Run: run, Interrupt: interrupt}, false, io.Discard, io.Discard)
+	if err != nil {
+		return false, err
+	}
+	var result StopResult
+	return result.Found, json.Unmarshal(s.result, &result)
+}
+
+func (h Helper) Runs() ([]RunInfo, error) {
+	s, err := h.session(Request{Op: OpList, State: h.State}, false, io.Discard, io.Discard)
+	if err != nil {
+		return nil, err
+	}
+	var runs []RunInfo
+	return runs, json.Unmarshal(s.result, &runs)
+}
+
+func (h Helper) session(req Request, watched bool, stdout, stderr io.Writer) (session, error) {
+	s := session{offset: req.Offset}
+	cmd := h.Machine.Command("exec " + remote.Quote(h.Path) + " helper")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return Result{}, err
+		return s, err
 	}
 	frames, err := cmd.StdoutPipe()
 	if err != nil {
-		return Result{}, err
+		return s, err
 	}
 	var sshErr bytes.Buffer
 	cmd.Stderr = &sshErr
 	if err := cmd.Start(); err != nil {
-		return Result{}, err
+		return s, err
 	}
 	request, err := json.Marshal(req)
 	if err != nil {
-		return Result{}, err
+		return s, err
 	}
 	_, writeErr := stdin.Write(append(request, '\n'))
-	result, readErr := relay(bufio.NewReader(frames), stdout, stderr)
+	ended := make(chan struct{})
+	contact := func() {}
+	if watched {
+		silence := time.AfterFunc(silentFor, func() { _ = cmd.Process.Kill() })
+		defer silence.Stop()
+		contact = func() { silence.Reset(silentFor) }
+		go sendHeartbeats(stdin, ended)
+	} else {
+		_ = stdin.Close()
+	}
+	readErr := s.relay(bufio.NewReader(frames), contact, stdout, stderr)
+	close(ended)
 	_ = stdin.Close()
 	waitErr := cmd.Wait()
+	var helperErr *HelperError
 	switch {
 	case readErr == nil:
-		return result, nil
+		return s, nil
+	case errors.As(readErr, &helperErr):
+		helperErr.Machine = h.Machine.Name
+		return s, readErr
 	case waitErr != nil:
-		return Result{}, m.Failure(waitErr, sshErr.String())
+		return s, h.Machine.Failure(waitErr, sshErr.String())
 	case writeErr != nil:
-		return Result{}, fmt.Errorf("sending the Run to the Machine %s: %w", m.Name, writeErr)
+		return s, fmt.Errorf("sending the request to the Machine %s: %w", h.Machine.Name, writeErr)
 	}
-	return Result{}, fmt.Errorf("the Machine %s: %w %s", m.Name, readErr, strings.TrimSpace(sshErr.String()))
+	return s, fmt.Errorf("the Machine %s: %w %s", h.Machine.Name, readErr, strings.TrimSpace(sshErr.String()))
 }
 
-func relay(r io.Reader, stdout, stderr io.Writer) (Result, error) {
+func sendHeartbeats(stdin io.Writer, ended <-chan struct{}) {
+	tick := time.NewTicker(heartbeatEvery)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ended:
+			return
+		case <-tick.C:
+			if _, err := stdin.Write([]byte{'\n'}); err != nil {
+				return
+			}
+		}
+	}
+}
+
+func (s *session) relay(r io.Reader, contact func(), stdout, stderr io.Writer) error {
 	for {
 		kind, payload, err := readFrame(r)
 		if errors.Is(err, io.EOF) {
-			return Result{}, errors.New("the helper stopped before the Run ended")
+			return errors.New("the helper stopped before the Run ended")
 		}
 		if err != nil {
-			return Result{}, err
+			return err
+		}
+		s.lastContact = time.Now()
+		contact()
+		if kind != frameHeartbeat && kind != frameError {
+			s.offset += frameHeader + int64(len(payload))
 		}
 		switch kind {
+		case frameHeartbeat:
+		case frameStarted:
+			s.started = true
 		case frameStdout:
 			_, err = stdout.Write(payload)
 		case frameStderr:
 			_, err = stderr.Write(payload)
 		case frameError:
-			return Result{}, errors.New(string(payload))
+			return &HelperError{Message: string(payload)}
 		case frameResult:
-			var result Result
-			return result, json.Unmarshal(payload, &result)
+			s.result = payload
+			return nil
 		default:
-			return Result{}, fmt.Errorf("the helper sent an unknown frame %q", kind)
+			return fmt.Errorf("the helper sent an unknown frame %q", kind)
 		}
 		if err != nil {
-			return Result{}, err
+			return err
 		}
 	}
-}
-
-func randomID() string {
-	b := make([]byte, 8)
-	_, _ = rand.Read(b)
-	return hex.EncodeToString(b)
 }

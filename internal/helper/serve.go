@@ -1,43 +1,232 @@
 package helper
 
 import (
+	"bufio"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
-	"sync"
 	"syscall"
+	"time"
 )
 
-func Serve(in io.Reader, out io.Writer) error {
-	frames := frameWriter{mu: &sync.Mutex{}, w: out}
-	var req Request
-	if err := json.NewDecoder(in).Decode(&req); err != nil {
-		return frames.write(frameError, []byte("the helper could not read the Run request: "+err.Error()))
+const outputPoll = 25 * time.Millisecond
+
+func Main(args []string, in io.Reader, out io.Writer) error {
+	switch {
+	case len(args) == 0:
+		return Serve(in, out)
+	case len(args) == 2 && args[0] == "supervise":
+		return supervise(runDir(args[1]))
 	}
-	code, err := execute(req, frames)
+	return errors.New("usage: ibx helper")
+}
+
+func Serve(in io.Reader, out io.Writer) error {
+	frames := newFrameWriter(out)
+	input := bufio.NewReader(in)
+	var req Request
+	line, err := input.ReadBytes('\n')
+	if err == nil {
+		err = json.Unmarshal(line, &req)
+	}
 	if err != nil {
+		return frames.write(frameError, []byte("the helper could not read the request: "+err.Error()))
+	}
+	if err := serve(req, input, frames); err != nil {
 		return frames.write(frameError, []byte(err.Error()))
 	}
-	result, err := json.Marshal(Result{Run: req.Run, Part: req.Part, ExitCode: code})
+	return nil
+}
+
+func serve(req Request, input *bufio.Reader, frames frameWriter) error {
+	switch req.Op {
+	case OpStart:
+		d, err := findRun(req.State, req.Run, req.Part)
+		if err != nil {
+			return err
+		}
+		if err := start(d, req); err != nil {
+			return err
+		}
+		return attach(d, 0, input, frames)
+	case OpAttach:
+		d, err := findRun(req.State, req.Run, req.Part)
+		if err != nil {
+			return err
+		}
+		if !d.exists() {
+			return fmt.Errorf("there is no Run %s on this Machine", req.Run)
+		}
+		return attach(d, req.Offset, input, frames)
+	case OpStop:
+		found, err := stopRun(req.State, req.Run, req.Interrupt)
+		if err != nil {
+			return err
+		}
+		return reply(frames, StopResult{Found: found})
+	case OpList:
+		runs, err := listRuns(req.State)
+		if err != nil {
+			return err
+		}
+		return reply(frames, runs)
+	}
+	return fmt.Errorf("the helper doesn't know the request %q", req.Op)
+}
+
+func reply(frames frameWriter, v any) error {
+	payload, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	return frames.write(frameResult, result)
+	return frames.write(frameResult, payload)
 }
 
-func execute(req Request, frames frameWriter) (int, error) {
-	if err := os.MkdirAll(req.Dir, 0o755); err != nil {
-		return 0, fmt.Errorf("the helper could not make the Run's folder: %w", err)
+func start(d runDir, req Request) error {
+	if d.exists() {
+		return fmt.Errorf("the Run %s already exists on this Machine", req.Run)
 	}
-	cmd := exec.Command("bash", "-c", req.Command)
-	cmd.Dir = req.Dir
-	cmd.Stdout = stream{frames: frames, kind: frameStdout}
-	cmd.Stderr = stream{frames: frames, kind: frameStderr}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	return ExitCode(cmd.Run())
+	if err := os.MkdirAll(string(d), 0o700); err != nil {
+		return fmt.Errorf("the helper could not make the Run's folder: %w", err)
+	}
+	request, err := json.Marshal(req)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(d.request(), request, 0o600); err != nil {
+		return err
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	ready, readyW, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = ready.Close() }()
+	log, err := os.Create(d.file("supervisor.log"))
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(self, "helper", "supervise", string(d))
+	cmd.Stdout = log
+	cmd.Stderr = log
+	cmd.ExtraFiles = []*os.File{readyW}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	startErr := cmd.Start()
+	_ = readyW.Close()
+	_ = log.Close()
+	if startErr != nil {
+		d.remove()
+		return fmt.Errorf("the helper could not start its supervisor: %w", startErr)
+	}
+	_ = cmd.Process.Release()
+	failure, err := io.ReadAll(ready)
+	if err == nil && len(failure) > 0 {
+		err = errors.New(string(failure))
+	}
+	if err != nil {
+		d.remove()
+		return err
+	}
+	return nil
+}
+
+func attach(d runDir, offset int64, input *bufio.Reader, frames frameWriter) error {
+	detached := make(chan struct{})
+	beats := make(chan struct{}, 1)
+	go func() {
+		defer close(detached)
+		for {
+			if _, err := input.ReadByte(); err != nil {
+				return
+			}
+			select {
+			case beats <- struct{}{}:
+			default:
+			}
+		}
+	}()
+	output, err := os.Open(d.output())
+	if err != nil {
+		return fmt.Errorf("the Run's output: %w", err)
+	}
+	defer func() { _ = output.Close() }()
+	pos := offset
+	lastBeat, lastSent, lastTouch := time.Now(), time.Now(), time.Now()
+	for {
+		if time.Since(lastTouch) >= time.Second {
+			_ = d.beat()
+			lastTouch = time.Now()
+		}
+		finished := d.finished()
+		alive := finished || d.supervised()
+		next, ended, err := sendFrames(output, pos, frames)
+		if err != nil || ended {
+			return err
+		}
+		if next != pos {
+			pos, lastSent = next, time.Now()
+		}
+		switch {
+		case finished:
+			return errors.New("the Run's output on this Machine ends without a result")
+		case !alive:
+			return errors.New("the Run on this Machine ended without a result; the Machine may have restarted")
+		case time.Since(lastSent) >= heartbeatEvery:
+			if err := frames.write(frameHeartbeat, nil); err != nil {
+				return nil
+			}
+			lastSent = time.Now()
+		}
+		select {
+		case <-detached:
+			return nil
+		case <-beats:
+			lastBeat = time.Now()
+		case <-time.After(outputPoll):
+		}
+		if time.Since(lastBeat) > silentFor {
+			return nil
+		}
+	}
+}
+
+func sendFrames(output *os.File, pos int64, frames frameWriter) (int64, bool, error) {
+	for {
+		var header [frameHeader]byte
+		if _, err := output.ReadAt(header[:], pos); err != nil {
+			return pos, false, ignoreEOF(err)
+		}
+		size := binary.BigEndian.Uint32(header[1:])
+		if size > maxFrame {
+			return pos, false, fmt.Errorf("the Run's output has a frame of %d bytes at %d", size, pos)
+		}
+		payload := make([]byte, size)
+		if _, err := output.ReadAt(payload, pos+frameHeader); err != nil {
+			return pos, false, ignoreEOF(err)
+		}
+		kind := frameKind(header[0])
+		if err := frames.write(kind, payload); err != nil {
+			return pos, false, err
+		}
+		pos += frameHeader + int64(size)
+		if kind == frameResult {
+			return pos, true, nil
+		}
+	}
+}
+
+func ignoreEOF(err error) error {
+	if errors.Is(err, io.EOF) {
+		return nil
+	}
+	return err
 }
 
 func ExitCode(err error) (int, error) {

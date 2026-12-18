@@ -72,7 +72,7 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 	}
 	entry.Machine = m.Name
 	entry.Reason = reason
-	helperPath, err := helper.Install(m, req.Dirs.Helpers)
+	h, err := install(m, req.Dirs)
 	if err != nil {
 		return 0, err
 	}
@@ -80,8 +80,12 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 	if err := checkoutsync.Push(m, checkout, mirror); err != nil {
 		return 0, err
 	}
-	result, err := helper.Start(m, helperPath, helper.Request{
-		Run:     entry.Run,
+	id := entry.Run
+	if isTerminal(os.Stdin) {
+		defer stopOnInterrupt(h, id)()
+	}
+	result, err := h.Start(helper.Request{
+		Run:     id,
 		Part:    0,
 		Dir:     path.Join(mirror, checkout.Subfolder),
 		Command: req.Command,
@@ -89,21 +93,32 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 	if err != nil {
 		return 0, err
 	}
+	switch result.Ending {
+	case helper.Stopped:
+		report.Say("the Run " + id + " was stopped with `ibx stop`")
+	case helper.Unattended:
+		report.Say(fmt.Sprintf("nobody was waiting for the Run %s for %s, so the Machine %s stopped it", id, result.UnattendedLimit, m.Name))
+	}
 	return result.ExitCode, nil
 }
 
+func install(m remote.Machine, d dirs.Dirs) (helper.Helper, error) {
+	path, err := helper.Install(m, d.Helpers)
+	if err != nil {
+		return helper.Helper{}, err
+	}
+	return helper.Helper{Machine: m, Path: path, State: d.Machine}, nil
+}
+
 func choose(d dirs.Dirs) (remote.Machine, string, error) {
-	p, err := pool.Load(d.Config)
+	machines, err := machines(d)
 	if err != nil {
 		return remote.Machine{}, "", err
 	}
-	switch len(p.Machines) {
-	case 0:
-		return remote.Machine{}, "", errors.New("the Pool has no Machines yet; add one with `ibx machine add NAME`")
-	case 1:
-		return remote.Machine{Name: p.Machines[0].Name}, "the only Machine in the Pool", nil
+	if len(machines) == 1 {
+		return machines[0], "the only Machine in the Pool", nil
 	}
-	return remote.Machine{Name: p.Machines[0].Name}, "the first Machine in the Pool", nil
+	return machines[0], "the first Machine in the Pool", nil
 }
 
 func sender() string {
@@ -112,6 +127,21 @@ func sender() string {
 		return "unknown"
 	}
 	return name
+}
+
+func machines(d dirs.Dirs) ([]remote.Machine, error) {
+	p, err := pool.Load(d.Config)
+	if err != nil {
+		return nil, err
+	}
+	if len(p.Machines) == 0 {
+		return nil, errors.New("the Pool has no Machines yet; add one with `ibx machine add NAME`")
+	}
+	machines := make([]remote.Machine, len(p.Machines))
+	for i, m := range p.Machines {
+		machines[i] = remote.Machine{Name: m.Name}
+	}
+	return machines, nil
 }
 
 func local(req Request, stdout, stderr io.Writer) (int, error) {

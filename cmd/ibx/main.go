@@ -14,7 +14,7 @@ import (
 
 var version = dirs.DevelopmentVersion
 
-const usage = "usage: ibx run COMMAND | ibx machine add NAME | ibx machine list | ibx log | ibx dirs | ibx settings | ibx project on|off|status|save | ibx version"
+const usage = "usage: ibx run COMMAND | ibx runs | ibx stop RUN | ibx machine add NAME | ibx machine list | ibx log | ibx dirs | ibx settings | ibx project on|off|status|save | ibx version"
 
 func main() {
 	args := os.Args[1:]
@@ -27,12 +27,20 @@ func main() {
 	case len(args) == 1 && args[0] == "dirs":
 		d := resolveDirs()
 		fmt.Printf("config %s\nstate %s\nmirrors %s\nhelpers %s\n", d.Config, d.State, d.Mirrors, d.Helpers)
-	case len(args) == 1 && args[0] == "helper":
-		if err := helper.Serve(os.Stdin, os.Stdout); err != nil {
+	case len(args) >= 1 && args[0] == "helper":
+		if err := helper.Main(args[1:], os.Stdin, os.Stdout); err != nil {
 			report.Fail(err.Error())
 		}
 	case len(args) >= 2 && args[0] == "run":
 		runCommand(strings.Join(args[1:], " "))
+	case len(args) == 1 && args[0] == "runs":
+		if err := run.List(resolveDirs(), os.Stdout); err != nil {
+			report.Fail(err.Error())
+		}
+	case len(args) == 2 && args[0] == "stop":
+		if err := run.Stop(resolveDirs(), args[1]); err != nil {
+			report.Fail(err.Error())
+		}
 	case len(args) == 3 && args[0] == "machine" && args[1] == "add":
 		addMachine(args[2])
 	case len(args) == 2 && args[0] == "machine" && args[1] == "list":

@@ -1,6 +1,7 @@
 package helper
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -91,4 +92,10 @@ func fileName(binary string) (string, error) {
 		return "", err
 	}
 	return "ibx-" + hex.EncodeToString(sum.Sum(nil))[:16], nil
+}
+
+func randomID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }
