@@ -28,3 +28,12 @@ jobs:
           key: go-${{ runner.os }}-${{ hashFiles('mise.toml', 'go.sum') }}-${{ github.sha }}
           restore-keys: go-${{ runner.os }}-${{ hashFiles('mise.toml', 'go.sum') }}-
       - run: scripts/check
+
+  aur:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: scripts/build-release 0.0.0 bin/release
+      - run: docker run --rm -v "$PWD:/src:ro" archlinux:base-devel bash -c 'pacman -Syu --noconfirm --needed namcap && useradd -m builder && su builder -c "/src/scripts/check-aur 0.0.0 /src/bin/release"'
