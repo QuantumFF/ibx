@@ -174,10 +174,16 @@ func (r *remoteRun) rejoin(pool []remote.Machine) (int, bool, error) {
 }
 
 func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
-	m, h, err := r.choose(pool)
+	m, h, held, err := r.choose(pool)
 	if err != nil {
 		return 0, err
 	}
+	starting := false
+	defer func() {
+		if !starting {
+			held.release()
+		}
+	}()
 	target, err := r.target(m, h)
 	if err != nil {
 		return 0, err
@@ -214,6 +220,8 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 	if terminal.Is(os.Stdin) {
 		defer stopOnInterrupt(h, id)()
 	}
+	held.end()
+	starting = true
 	step = time.Now()
 	result, err := h.Start(helper.Request{
 		Run:      id,

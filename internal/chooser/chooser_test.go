@@ -50,6 +50,15 @@ func TestChoose(t *testing.T) {
 			want: "big",
 		},
 		{
+			name: "a Machine that refused the Run is left out",
+			machines: []chooser.Machine{
+				with(idle("refusing"), func(m *chooser.Machine) { m.Refused = "it said no" }),
+				with(idle("busy"), func(m *chooser.Machine) { m.Load = 7 }),
+			},
+			want:   "busy",
+			reason: []string{"refusing refused the Run: it said no"},
+		},
+		{
 			name: "current Runs count when the load hasn't caught up",
 			machines: []chooser.Machine{
 				with(idle("running"), func(m *chooser.Machine) { m.Runs = 6 }),

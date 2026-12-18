@@ -36,6 +36,7 @@ type Machine struct {
 	Name            string
 	Unreachable     string
 	Unsupported     string
+	Refused         string
 	OS              string
 	Arch            string
 	Cores           int
@@ -116,6 +117,8 @@ func excluded(needs Needs, m Machine) string {
 		return "is unreachable: " + m.Unreachable
 	case m.Unsupported != "":
 		return "can't run ibx: " + m.Unsupported
+	case m.Refused != "":
+		return "refused the Run: " + m.Refused
 	case needs.OS != "" && m.OS != needs.OS:
 		return fmt.Sprintf("runs %s, and the Project needs %s", m.OS, needs.OS)
 	case needs.Arch != "" && m.Arch != needs.Arch:

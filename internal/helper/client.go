@@ -112,6 +112,20 @@ func (h Helper) Report() (Report, error) {
 	return r, json.Unmarshal(s.result, &r)
 }
 
+func (h Helper) Reserve(run string, seen int) (Reservation, error) {
+	s, err := h.session(Request{Op: OpReserve, State: h.State, Run: run, Seen: seen}, false, io.Discard, io.Discard)
+	if err != nil {
+		return Reservation{}, err
+	}
+	var r Reservation
+	return r, json.Unmarshal(s.result, &r)
+}
+
+func (h Helper) Release(run string) error {
+	_, err := h.session(Request{Op: OpRelease, State: h.State, Run: run}, false, io.Discard, io.Discard)
+	return err
+}
+
 func (h Helper) Settings(changes ...SettingChange) (Settings, error) {
 	s, err := h.session(Request{Op: OpSettings, State: h.State, Settings: changes}, false, io.Discard, io.Discard)
 	if err != nil {
