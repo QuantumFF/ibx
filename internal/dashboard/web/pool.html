@@ -1,0 +1,45 @@
+{{define "live"}}{{with .Data}}
+<section aria-labelledby="machines-heading">
+<h2 id="machines-heading">Machines</h2>
+{{if not .Machines}}<p>The Pool has no Machines. Add one with <code>ibx machine add NAME</code> in a terminal.</p>{{end}}
+<ul class="cards">
+{{range .Machines}}<li class="card" data-machine="{{.Name}}">
+<h3>{{.Name}}{{if .Sender}} <span class="tag">this computer</span>{{end}}</h3>
+<p data-state>{{.State}}</p>
+{{with .Load}}<p data-load>{{.}}</p>
+{{end}}{{if .Current}}<h4>Current Runs</h4>
+<ul class="runs">
+{{range .Current}}<li data-run="{{.Run}}">
+<code data-command>{{.Command}}</code>
+<p class="meta">Run {{.Run}}{{with .From}} from {{.}}{{end}}</p>
+{{with .Reason}}<p data-reason>Why here: {{.}}</p>{{end}}
+</li>
+{{end}}</ul>
+{{else if .Reached}}<p>No Runs now.</p>
+{{end}}</li>
+{{end}}</ul>
+</section>
+<section aria-labelledby="queue-heading">
+<h2 id="queue-heading">Queue</h2>
+{{with .QueueError}}<p role="alert">Not every Machine answered: {{.}}</p>{{end}}
+{{if .Queue}}<ol class="runs">
+{{range .Queue}}<li data-queued="{{.Run}}">
+<code>{{.Command}}</code>
+<p class="meta">Run {{.Run}}, number {{.Position}} for {{.Machine}}, from {{.From}}, waiting since {{when .Since}}</p>
+</li>
+{{end}}</ol>
+{{else}}<p>No Runs are waiting.</p>
+{{end}}</section>
+<section aria-labelledby="recent-heading">
+<h2 id="recent-heading">Recent Runs</h2>
+{{if .Recent}}<ul class="runs">
+{{range .Recent}}<li data-logged="{{.Run}}">
+<code>{{.Command}}</code>
+<p class="meta">{{when .Start}} on {{.Machine}}, took {{took .}}, {{exit .}}</p>
+{{with .Reason}}<p data-reason>Why there: {{.}}</p>{{end}}
+{{with .Error}}<p>ibx: {{.}}</p>{{end}}
+</li>
+{{end}}</ul>
+{{else}}<p>No Runs yet.</p>
+{{end}}</section>
+{{end}}{{end}}

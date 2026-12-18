@@ -71,6 +71,7 @@ func (e Entry) Duration() time.Duration {
 type Filter struct {
 	Project  string
 	Command  string
+	Kind     Kind
 	Checkout string
 	Since    time.Time
 	Until    time.Time
@@ -82,6 +83,8 @@ func (f Filter) matches(e Entry) bool {
 	case f.Project != "" && e.Project != f.Project:
 		return false
 	case f.Command != "" && e.Command != f.Command:
+		return false
+	case f.Kind != "" && e.Kind != f.Kind:
 		return false
 	case f.Checkout != "" && e.Checkout != f.Checkout:
 		return false

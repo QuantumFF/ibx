@@ -1,0 +1,213 @@
+package dashboard
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html/template"
+	"net"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/QuantumFF/ibx/internal/runlog"
+)
+
+type Options struct {
+	Refresh    time.Duration
+	Linger     time.Duration
+	FirstVisit time.Duration
+}
+
+var Defaults = Options{Refresh: 2 * time.Second, Linger: 5 * time.Second, FirstVisit: 10 * time.Minute}
+
+type Server struct {
+	access   Access
+	ops      Operations
+	options  Options
+	pages    []*page
+	listener net.Listener
+	http     *http.Server
+	presence chan int
+	stopped  chan struct{}
+	mu       sync.Mutex
+	open     int
+}
+
+func Listen(ops Operations, o Options) (*Server, error) {
+	pages, err := newPages()
+	if err != nil {
+		return nil, err
+	}
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+	host, port, err := net.SplitHostPort(listener.Addr().String())
+	if err != nil {
+		_ = listener.Close()
+		return nil, err
+	}
+	access, err := newAccess(host, port)
+	if err != nil {
+		_ = listener.Close()
+		return nil, err
+	}
+	s := &Server{access: access, ops: ops, options: o, pages: pages, listener: listener, presence: make(chan int), stopped: make(chan struct{})}
+	s.http = &http.Server{Handler: access.Guard(s.routes()), ReadHeaderTimeout: 10 * time.Second}
+	return s, nil
+}
+
+func (s *Server) Link() string {
+	return s.access.Link("/")
+}
+
+func (s *Server) Close() error {
+	return s.http.Close()
+}
+
+func (s *Server) Serve() error {
+	defer close(s.stopped)
+	served := make(chan error, 1)
+	go func() { served <- s.http.Serve(s.listener) }()
+	idle := time.NewTimer(s.options.FirstVisit)
+	defer idle.Stop()
+	for {
+		select {
+		case err := <-served:
+			if errors.Is(err, http.ErrServerClosed) {
+				return nil
+			}
+			return err
+		case open := <-s.presence:
+			idle.Stop()
+			if open == 0 {
+				idle.Reset(s.options.Linger)
+			}
+		case <-idle.C:
+			return s.Close()
+		}
+	}
+}
+
+func (s *Server) routes() http.Handler {
+	mux := http.NewServeMux()
+	for _, p := range s.pages {
+		mux.HandleFunc("GET "+p.Path+"{$}", func(w http.ResponseWriter, r *http.Request) {
+			s.servePage(w, p)
+		})
+	}
+	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static())))
+	mux.HandleFunc("GET /events", s.serveEvents)
+	mux.HandleFunc("GET /api/machines", func(w http.ResponseWriter, r *http.Request) {
+		machines, err := s.ops.Machines()
+		answer(w, machines, err)
+	})
+	mux.HandleFunc("GET /api/queue", func(w http.ResponseWriter, r *http.Request) {
+		queued, err := s.ops.Queue()
+		answer(w, queued, err)
+	})
+	mux.HandleFunc("GET /api/log", func(w http.ResponseWriter, r *http.Request) {
+		limit, err := strconv.Atoi(r.URL.Query().Get("n"))
+		if err != nil {
+			limit = recentRuns
+		}
+		entries, err := s.ops.Log(runlog.Filter{Limit: limit})
+		answer(w, entries, err)
+	})
+	return mux
+}
+
+func (s *Server) servePage(w http.ResponseWriter, p *page) {
+	body, err := p.render(s.ops, s.pages, "layout.html")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(body)
+}
+
+func (s *Server) page(path string) *page {
+	for _, p := range s.pages {
+		if p.Path == path {
+			return p
+		}
+	}
+	return nil
+}
+
+func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
+	p := s.page(r.URL.Query().Get("page"))
+	flusher, ok := w.(http.Flusher)
+	if p == nil || !ok {
+		http.NotFound(w, r)
+		return
+	}
+	s.arrive()
+	defer s.leave()
+	w.Header().Set("Content-Type", "text/event-stream")
+	tick := time.NewTicker(s.options.Refresh)
+	defer tick.Stop()
+	var last []byte
+	for {
+		live, err := p.render(s.ops, s.pages, "live")
+		if err != nil {
+			live = []byte(fmt.Sprintf("<p role=\"alert\">ibx couldn't read the Pool: %s</p>", template.HTMLEscapeString(err.Error())))
+		}
+		if !bytes.Equal(live, last) {
+			if err := sendEvent(w, "live", live); err != nil {
+				return
+			}
+			flusher.Flush()
+			last = live
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+func sendEvent(w http.ResponseWriter, name string, data []byte) error {
+	var b bytes.Buffer
+	b.WriteString("event: " + name + "\n")
+	for line := range bytes.Lines(data) {
+		b.WriteString("data: ")
+		b.Write(bytes.TrimRight(line, "\r\n"))
+		b.WriteString("\n")
+	}
+	b.WriteString("\n")
+	_, err := w.Write(b.Bytes())
+	return err
+}
+
+func (s *Server) arrive() {
+	s.count(1)
+}
+
+func (s *Server) leave() {
+	s.count(-1)
+}
+
+func (s *Server) count(change int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.open += change
+	select {
+	case s.presence <- s.open:
+	case <-s.stopped:
+	}
+}
+
+func answer(w http.ResponseWriter, v any, err error) {
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
+}

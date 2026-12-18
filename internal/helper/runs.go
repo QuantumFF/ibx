@@ -97,7 +97,7 @@ func listRuns(state string) ([]RunInfo, error) {
 		if err != nil || !d.supervised() {
 			continue
 		}
-		runs = append(runs, RunInfo{Run: req.Run, Part: req.Part, Dir: req.Dir, Command: req.Command, Finished: d.finished()})
+		runs = append(runs, RunInfo{Run: req.Run, Part: req.Part, Dir: req.Dir, Command: req.Command, Finished: d.finished(), From: req.From, Reason: req.Reason})
 	}
 	return runs, nil
 }

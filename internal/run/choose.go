@@ -143,6 +143,10 @@ func (r *remoteRun) ask(index int, m remote.Machine) answer {
 }
 
 func (r *remoteRun) machineState(name string, report helper.Report, mirror chooser.Mirror) chooser.Machine {
+	return chooserMachine(name, report, r.ahead(report), mirror)
+}
+
+func chooserMachine(name string, report helper.Report, ahead int, mirror chooser.Mirror) chooser.Machine {
 	return chooser.Machine{
 		Name:            name,
 		OS:              report.OS,
@@ -152,7 +156,7 @@ func (r *remoteRun) machineState(name string, report helper.Report, mirror choos
 		MemoryTotal:     report.Memory.Total,
 		MemoryAvailable: report.Memory.Available,
 		Runs:            report.Going(),
-		Ahead:           r.ahead(report),
+		Ahead:           ahead,
 		Paused:          report.Settings.Paused,
 		RunLimit:        report.Settings.RunLimit,
 		Mirror:          mirror,

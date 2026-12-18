@@ -2,7 +2,7 @@
 
 ibx sends no usage data and makes no network connection of its own. It reaches Machines by starting `ssh`, and `rsync` over `ssh`, so the person's SSH settings decide every connection.
 
-`cmd/ibx/network_test.go` holds ibx to that. It lists every package linked into ibx and fails when one imports `net`, `net/...` or `crypto/tls`. Without those packages, Go code has no ordinary way to open a socket.
+`cmd/ibx/network_test.go` holds ibx to that. It lists every package linked into ibx and fails when a package outside Go's standard library imports `net`, `net/...`, `crypto/tls` or a standard package that imports one of them, such as `log/syslog`. Without those packages, Go code has no ordinary way to open a socket. Standard packages import each other freely; what the test watches is which of ibx's own and third-party packages reach them.
 
 ## Considered options
 
@@ -11,5 +11,6 @@ ibx sends no usage data and makes no network connection of its own. It reaches M
 
 ## Consequences
 
-- A package that needs a local socket must be added to `mayUseSockets` in the test, so a reviewer sees that change. The D-Bus client for the keyring ([ADR 0041](0041-sudo-commands-wait-for-approval-and-the-password-reaches-sudo-through-askpass.md)) is the first: `godbus/dbus` reaches the session bus through a Unix socket on the same computer, so it opens no network connection. It links `net` and `net/url`, which are listed with it; a package of ibx's own that imports `net` still fails the test.
+- A package that needs a local socket must be added to `mayUseSockets` in the test, so a reviewer sees that change. The D-Bus client for the keyring ([ADR 0041](0041-sudo-commands-wait-for-approval-and-the-password-reaches-sudo-through-askpass.md)) is the first: `godbus/dbus` reaches the session bus through a Unix socket on the same computer, so it opens no network connection. A package of ibx's own that imports `net` still fails the test.
+- The dashboard, `internal/dashboard`, is the second ([ADR 0046](0046-the-dashboard-answers-only-its-opening-link-and-stops-when-the-page-closes.md)). It listens with `net/http` on `127.0.0.1` only and never dials out; requests from other computers can't reach a loopback address.
 - The test checks imports, not system calls. Code that calls `syscall.Socket` directly would pass it, so a review must catch that.

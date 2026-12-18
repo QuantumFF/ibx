@@ -460,3 +460,23 @@ func TestChooseGivesUpOnlyWhenWaitingCannotHelp(t *testing.T) {
 		})
 	}
 }
+
+func TestAvailability(t *testing.T) {
+	tests := []struct {
+		name    string
+		machine chooser.Machine
+		want    string
+	}{
+		{"an idle Machine", idle("a"), "a can take Runs, with 8 of 8 cores and 14 GiB of memory free"},
+		{"a Paused Machine", with(idle("a"), func(m *chooser.Machine) { m.Paused = true }), "a is Paused"},
+		{"an unreachable Machine", with(idle("a"), func(m *chooser.Machine) { m.Unreachable = "ssh: timed out" }), "a is unreachable: ssh: timed out"},
+		{"a full Machine", with(idle("a"), func(m *chooser.Machine) { m.Runs = 8 }), "a is full, with 8 Runs going on 8 cores"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := chooser.Availability(tt.machine); got != tt.want {
+				t.Errorf("Availability() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
