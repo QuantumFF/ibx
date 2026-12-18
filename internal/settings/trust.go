@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/QuantumFF/ibx/internal/approval"
+	"github.com/QuantumFF/ibx/internal/known"
 	"github.com/QuantumFF/ibx/internal/project"
 )
 
@@ -46,7 +47,7 @@ func WaitingApprovals(c project.Checkout, stateDir string) approval.Source {
 		}
 		sum := digest(content)
 		return []approval.Request{{
-			ID:      "settings-" + sum[:12],
+			ID:      "settings-" + digest([]byte(c.ProjectID + "\x00" + sum))[:12],
 			Summary: fmt.Sprintf("%s: Project settings that ibx didn't save on this Sender", ProjectFile(c)),
 			Detail:  string(content),
 			Grant:   func() error { return approve(c, stateDir, sum) },
@@ -85,4 +86,44 @@ func approve(c project.Checkout, stateDir, sum string) error {
 		r.Approved = append(r.Approved, sum)
 	}
 	return writeRecord(stateDir, c, r)
+}
+
+func EveryWaitingApproval(stateDir string) approval.Source {
+	return func() ([]approval.Request, error) {
+		projects, err := known.Projects(stateDir)
+		if err != nil {
+			return nil, err
+		}
+		var all []approval.Request
+		for _, p := range projects {
+			for _, c := range p.Checkouts {
+				waiting, err := WaitingApprovals(c, stateDir)()
+				if err != nil {
+					return nil, err
+				}
+				for _, w := range waiting {
+					if !slices.ContainsFunc(all, func(o approval.Request) bool { return o.ID == w.ID }) {
+						all = append(all, w)
+					}
+				}
+			}
+		}
+		return all, nil
+	}
+}
+
+func DescribeTrust(c project.Checkout, stateDir string) string {
+	file := ProjectFile(c)
+	t, err := CheckTrust(c, stateDir)
+	switch {
+	case err != nil:
+		return fmt.Sprintf("%s: %v", file, err)
+	case t == NoProjectFile:
+		return file + " does not exist"
+	case t == SavedThroughIBX:
+		return file + " was saved by ibx on this Sender"
+	case t == Approved:
+		return file + " was approved on this Sender"
+	}
+	return file + " was not saved by ibx on this Sender and waits for approval; list what waits with: ibx approvals"
 }

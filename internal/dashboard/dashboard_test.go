@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -12,11 +13,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QuantumFF/ibx/internal/approval"
 	"github.com/QuantumFF/ibx/internal/dashboard"
 	"github.com/QuantumFF/ibx/internal/helper"
+	"github.com/QuantumFF/ibx/internal/machine"
 	"github.com/QuantumFF/ibx/internal/readings"
 	"github.com/QuantumFF/ibx/internal/run"
 	"github.com/QuantumFF/ibx/internal/runlog"
+	"github.com/QuantumFF/ibx/internal/sudo"
 )
 
 type pool struct{}
@@ -34,7 +38,53 @@ func (pool) Machines() ([]run.MachineStatus, error) {
 
 func (pool) Queue() ([]run.Queued, error) { return nil, nil }
 
+func (pool) MoveInQueue(string, int) error { return nil }
+
 func (pool) Log(runlog.Filter) ([]runlog.Entry, error) { return nil, nil }
+
+func (pool) MachineSettings() ([]machine.Configured, error) { return nil, nil }
+
+func (pool) ChangeMachine(string, ...helper.SettingChange) (helper.Settings, error) {
+	return helper.Settings{}, nil
+}
+
+func (pool) SuggestMachines() (machine.Suggestions, error) { return machine.Suggestions{}, nil }
+
+func (pool) CheckMachine(name string) (machine.Report, error) { return machine.Report{Name: name}, nil }
+
+func (pool) AddMachine(machine.Report) (machine.TestResult, error) { return machine.TestResult{}, nil }
+
+func (pool) DeclineMachine(machine.Report) {}
+
+func (pool) RemoveMachine(string, bool) error { return nil }
+
+func (pool) Stop(id string) error { return errors.New("no Machine in the Pool has the Run " + id) }
+
+func (pool) Output(id string, tail int64) (run.Output, error) {
+	return run.Output{}, errors.New("no Machine in the Pool keeps the output of the Run " + id)
+}
+
+func (pool) Approvals() ([]approval.Request, error) { return nil, nil }
+
+func (pool) Approve(id, _ string) (approval.Request, error) {
+	return approval.Request{}, approval.ErrNotWaiting
+}
+
+func (pool) AfterApproval(string) (sudo.Followup, error) { return sudo.Followup{}, nil }
+
+func (pool) KeepSudoPassword(string, string, bool) (string, bool, error) { return "", false, nil }
+
+func (pool) Projects() ([]dashboard.ProjectState, error) { return nil, nil }
+
+func (pool) SaveSettings(string, []byte) (string, error) { return "", nil }
+
+func (pool) SetSecret(string, string, string) (string, error) { return "", nil }
+
+func (pool) DeleteSecret(string, string) (string, error) { return "", nil }
+
+func (pool) Allow(string, string) (string, error) { return "", nil }
+
+func (pool) Withdraw(string, string) (string, error) { return "", nil }
 
 type served struct {
 	server *dashboard.Server
@@ -43,7 +93,12 @@ type served struct {
 
 func serve(t *testing.T, o dashboard.Options) served {
 	t.Helper()
-	s, err := dashboard.Listen(pool{}, o)
+	return serveWith(t, pool{}, o)
+}
+
+func serveWith(t *testing.T, ops dashboard.Operations, o dashboard.Options) served {
+	t.Helper()
+	s, err := dashboard.Listen(ops, o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,6 +106,68 @@ func serve(t *testing.T, o dashboard.Options) served {
 	go func() { done <- s.Serve() }()
 	t.Cleanup(func() { _ = s.Close() })
 	return served{server: s, done: done}
+}
+
+type session struct {
+	client *http.Client
+	root   string
+}
+
+func open(t *testing.T, ops dashboard.Operations, o dashboard.Options) session {
+	t.Helper()
+	s := serveWith(t, ops, o)
+	c := browser(t)
+	if status, body := get(t, c, s.server.Link(), nil); status != http.StatusOK {
+		t.Fatalf("the opening link answered %d\n%s", status, body)
+	}
+	return session{client: c, root: base(t, s.server.Link())}
+}
+
+func (s session) get(t *testing.T, path string) (int, string) {
+	t.Helper()
+	return get(t, s.client, s.root+path, nil)
+}
+
+func (s session) page(t *testing.T, path string) string {
+	t.Helper()
+	status, body := s.get(t, path)
+	if status != http.StatusOK {
+		t.Fatalf("%s answered %d\n%s", path, status, body)
+	}
+	return body
+}
+
+func (s session) send(t *testing.T, c *http.Client, path string, form url.Values) *http.Response {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, s.root+path, strings.NewReader(form.Encode()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", s.root)
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp
+}
+
+func (s session) post(t *testing.T, path string, form url.Values) (int, string) {
+	t.Helper()
+	resp := s.send(t, s.client, path, form)
+	defer func() { _ = resp.Body.Close() }()
+	body, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(body)
+}
+
+func (s session) redirect(t *testing.T, path string, form url.Values) (int, string) {
+	t.Helper()
+	c := *s.client
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp := s.send(t, &c, path, form)
+	_ = resp.Body.Close()
+	return resp.StatusCode, resp.Header.Get("Location")
 }
 
 func defaults() dashboard.Options {

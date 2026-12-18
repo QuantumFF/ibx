@@ -112,3 +112,9 @@ func (term *Terminal) WaitFor(t testing.TB, text string) {
 	defer term.mu.Unlock()
 	t.Fatalf("the terminal never showed %q:\n%s", text, term.output.String())
 }
+
+func (term *Terminal) Output() string {
+	term.mu.Lock()
+	defer term.mu.Unlock()
+	return term.output.String()
+}

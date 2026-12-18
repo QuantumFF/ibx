@@ -5,6 +5,7 @@ import (
 	"embed"
 	"html/template"
 	"io/fs"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -16,24 +17,48 @@ import (
 var web embed.FS
 
 type page struct {
-	Path  string
-	Title string
-	file  string
-	load  func(Operations) (any, error)
-	tmpl  *template.Template
+	Path   string
+	Title  string
+	Hidden bool
+	file   string
+	load   func(Operations, url.Values) (any, error)
+	still  func(Operations, url.Values) (any, error)
+	tmpl   *template.Template
 }
 
 type view struct {
-	Page  *page
-	Pages []*page
-	Data  any
+	Page   *page
+	Pages  []*page
+	Query  url.Values
+	Data   any
+	Still  any
+	Notice *notice
+}
+
+type notice struct {
+	Text    string
+	Problem bool
+}
+
+func said(text string) *notice {
+	return &notice{Text: text}
+}
+
+func problem(err error) *notice {
+	return &notice{Text: err.Error(), Problem: true}
 }
 
 func newPages() ([]*page, error) {
 	pages := []*page{
 		{Path: "/", Title: "Pool", file: "pool.html", load: loadPool},
+		{Path: machinesPath, Title: "Machines", file: "machines.html", load: loadMachines, still: loadAddMachine},
+		{Path: "/runs", Title: "Runs", file: "runs.html", load: searchRuns, still: runsControls},
+		{Path: "/run", Title: "Run", Hidden: true, file: "run.html", load: loadRun},
+		{Path: "/queue", Title: "Queue", file: "queue.html", load: loadQueue},
+		{Path: approvalsPath, Title: "Approvals", file: "approvals.html", load: loadApprovals},
+		{Path: projectsPath, Title: "Projects", file: "projects.html", load: loadProjects, still: loadProjects},
 	}
-	funcs := template.FuncMap{"when": when, "took": took, "exit": exit}
+	funcs := template.FuncMap{"when": when, "took": took, "exit": exit, "join": join}
 	for _, p := range pages {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(web, "web/layout.html", "web/"+p.file)
 		if err != nil {
@@ -52,13 +77,17 @@ func static() fs.FS {
 	return sub
 }
 
-func (p *page) render(ops Operations, pages []*page, block string) ([]byte, error) {
-	data, err := p.load(ops)
+func (p *page) live(ops Operations, query url.Values) ([]byte, error) {
+	data, err := p.load(ops, query)
 	if err != nil {
 		return nil, err
 	}
+	return p.execute("live", view{Page: p, Query: query, Data: data})
+}
+
+func (p *page) execute(block string, v view) ([]byte, error) {
 	var b bytes.Buffer
-	err = p.tmpl.ExecuteTemplate(&b, block, view{Page: p, Pages: pages, Data: data})
+	err := p.tmpl.ExecuteTemplate(&b, block, v)
 	return b.Bytes(), err
 }
 
@@ -71,7 +100,7 @@ type poolView struct {
 
 const recentRuns = 10
 
-func loadPool(ops Operations) (any, error) {
+func loadPool(ops Operations, _ url.Values) (any, error) {
 	machines, err := ops.Machines()
 	if err != nil {
 		return nil, err

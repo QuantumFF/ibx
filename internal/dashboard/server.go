@@ -8,17 +8,17 @@ import (
 	"html/template"
 	"net"
 	"net/http"
-	"strconv"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
-
-	"github.com/QuantumFF/ibx/internal/runlog"
 )
 
 type Options struct {
 	Refresh    time.Duration
 	Linger     time.Duration
 	FirstVisit time.Duration
+	Approve    bool
 }
 
 var Defaults = Options{Refresh: 2 * time.Second, Linger: 5 * time.Second, FirstVisit: 10 * time.Minute}
@@ -26,6 +26,7 @@ var Defaults = Options{Refresh: 2 * time.Second, Linger: 5 * time.Second, FirstV
 type Server struct {
 	access   Access
 	ops      Operations
+	desk     *desk
 	options  Options
 	pages    []*page
 	listener net.Listener
@@ -34,6 +35,7 @@ type Server struct {
 	stopped  chan struct{}
 	mu       sync.Mutex
 	open     int
+	checks   pendingChecks
 }
 
 func Listen(ops Operations, o Options) (*Server, error) {
@@ -55,7 +57,8 @@ func Listen(ops Operations, o Options) (*Server, error) {
 		_ = listener.Close()
 		return nil, err
 	}
-	s := &Server{access: access, ops: ops, options: o, pages: pages, listener: listener, presence: make(chan int), stopped: make(chan struct{})}
+	d := &desk{Operations: ops, give: o.Approve}
+	s := &Server{access: access, ops: d, desk: d, options: o, pages: pages, listener: listener, presence: make(chan int), stopped: make(chan struct{})}
 	s.http = &http.Server{Handler: access.Guard(s.routes()), ReadHeaderTimeout: 10 * time.Second}
 	return s, nil
 }
@@ -95,12 +98,15 @@ func (s *Server) Serve() error {
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 	for _, p := range s.pages {
-		mux.HandleFunc("GET "+p.Path+"{$}", func(w http.ResponseWriter, r *http.Request) {
-			s.servePage(w, p)
+		mux.HandleFunc("GET "+exactly(p.Path), func(w http.ResponseWriter, r *http.Request) {
+			s.servePage(w, r, p)
 		})
 	}
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static())))
 	mux.HandleFunc("GET /events", s.serveEvents)
+	mux.HandleFunc("POST "+machinesPath, s.manageMachine)
+	mux.HandleFunc("POST /queue/move", s.moveInQueue)
+	s.approvalRoutes(mux)
 	mux.HandleFunc("GET /api/machines", func(w http.ResponseWriter, r *http.Request) {
 		machines, err := s.ops.Machines()
 		answer(w, machines, err)
@@ -110,24 +116,67 @@ func (s *Server) routes() http.Handler {
 		answer(w, queued, err)
 	})
 	mux.HandleFunc("GET /api/log", func(w http.ResponseWriter, r *http.Request) {
-		limit, err := strconv.Atoi(r.URL.Query().Get("n"))
+		filter, err := logFilter(r.URL.Query(), recentRuns, time.Now())
 		if err != nil {
-			limit = recentRuns
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
 		}
-		entries, err := s.ops.Log(runlog.Filter{Limit: limit})
+		entries, err := s.ops.Log(filter)
 		answer(w, entries, err)
 	})
+	mux.HandleFunc("GET /api/output", func(w http.ResponseWriter, r *http.Request) {
+		output, err := s.ops.Output(r.URL.Query().Get("id"), 0)
+		answer(w, output, err)
+	})
+	s.projectRoutes(mux)
+	mux.HandleFunc("POST /run/stop", s.stopRun)
 	return mux
 }
 
-func (s *Server) servePage(w http.ResponseWriter, p *page) {
-	body, err := p.render(s.ops, s.pages, "layout.html")
+func exactly(path string) string {
+	if strings.HasSuffix(path, "/") {
+		return path + "{$}"
+	}
+	return path
+}
+
+const noticeParameter = "notice"
+
+func (s *Server) servePage(w http.ResponseWriter, r *http.Request, p *page) {
+	query := r.URL.Query()
+	var n *notice
+	if text := query.Get(noticeParameter); text != "" {
+		n = said(text)
+	}
+	s.show(w, p, query, nil, n, http.StatusOK)
+}
+
+func (s *Server) show(w http.ResponseWriter, p *page, query url.Values, still any, n *notice, status int) {
+	v := view{Page: p, Pages: s.pages, Query: query, Still: still, Notice: n}
+	var err error
+	v.Data, err = p.load(s.ops, query)
+	if err == nil && still == nil && p.still != nil {
+		v.Still, err = p.still(s.ops, query)
+	}
+	var body []byte
+	if err == nil {
+		body, err = p.execute("layout.html", v)
+	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
 	_, _ = w.Write(body)
+}
+
+func (s *Server) done(w http.ResponseWriter, r *http.Request, path string, query url.Values, text string) {
+	if query == nil {
+		query = url.Values{}
+	}
+	query.Set(noticeParameter, text)
+	http.Redirect(w, r, path+"?"+query.Encode(), http.StatusSeeOther)
 }
 
 func (s *Server) page(path string) *page {
@@ -141,8 +190,9 @@ func (s *Server) page(path string) *page {
 
 func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
 	p := s.page(r.URL.Query().Get("page"))
+	query, err := url.ParseQuery(r.URL.Query().Get("query"))
 	flusher, ok := w.(http.Flusher)
-	if p == nil || !ok {
+	if p == nil || !ok || err != nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -153,7 +203,7 @@ func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
 	defer tick.Stop()
 	var last []byte
 	for {
-		live, err := p.render(s.ops, s.pages, "live")
+		live, err := p.live(s.ops, query)
 		if err != nil {
 			live = []byte(fmt.Sprintf("<p role=\"alert\">ibx couldn't read the Pool: %s</p>", template.HTMLEscapeString(err.Error())))
 		}

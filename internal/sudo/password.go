@@ -59,15 +59,26 @@ func works(m remote.Machine, password string) (bool, error) {
 	return false, m.Failure(err, stderr.String())
 }
 
+const notSaved = "Not saved; ibx asks for it again next time."
+
+func intro(machine string, unavailable error) string {
+	said := fmt.Sprintf("The approved sudo commands on %s need your sudo password there.", machine)
+	if unavailable != nil {
+		return said + fmt.Sprintf(" ibx can't keep it, because %v, so ibx asks for it each time and never saves it in a file.", unavailable)
+	}
+	return said + fmt.Sprintf(" ibx saves it in your keyring unless you say no, so later approved sudo commands on %s don't ask again. While the keyring is unlocked, any program running as you can read it, agents included. ibx uses it only for sudo commands a person approved.", machine)
+}
+
+func keep(kr keyring.Keyring, machine, password string) string {
+	if err := kr.Set(machine, password); err != nil {
+		return fmt.Sprintf("Not saved, because the keyring refused it (%v); ibx asks for it again next time.", err)
+	}
+	return fmt.Sprintf("Saved in your keyring. `ibx sudo forget %s` deletes it.", machine)
+}
+
 func Ask(p *terminal.Prompt, kr keyring.Keyring, m remote.Machine) (string, error) {
 	_, _, unavailable := kr.Get(m.Name)
-	intro := fmt.Sprintf("The approved sudo commands on %s need your sudo password there.", m.Name)
-	if unavailable != nil {
-		intro += fmt.Sprintf(" ibx can't keep it, because %v, so ibx asks for it each time and never saves it in a file.", unavailable)
-	} else {
-		intro += fmt.Sprintf(" ibx saves it in your keyring unless you say no, so later approved sudo commands on %s don't ask again. While the keyring is unlocked, any program running as you can read it, agents included. ibx uses it only for sudo commands a person approved.", m.Name)
-	}
-	if err := p.Say(intro); err != nil {
+	if err := p.Say(intro(m.Name, unavailable)); err != nil {
 		return "", err
 	}
 	password, err := askUntilItWorks(p, m)
@@ -79,12 +90,9 @@ func Ask(p *terminal.Prompt, kr keyring.Keyring, m remote.Machine) (string, erro
 		return "", err
 	}
 	if a := strings.ToLower(strings.TrimSpace(answer)); a == "n" || a == "no" {
-		return password, p.Say("Not saved; ibx asks for it again next time.")
+		return password, p.Say(notSaved)
 	}
-	if err := kr.Set(m.Name, password); err != nil {
-		return password, p.Say(fmt.Sprintf("Not saved, because the keyring refused it (%v); ibx asks for it again next time.", err))
-	}
-	return password, p.Say(fmt.Sprintf("Saved in your keyring. `ibx sudo forget %s` deletes it.", m.Name))
+	return password, p.Say(keep(kr, m.Name, password))
 }
 
 func askUntilItWorks(p *terminal.Prompt, m remote.Machine) (string, error) {

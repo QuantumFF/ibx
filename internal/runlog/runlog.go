@@ -5,9 +5,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -69,17 +72,67 @@ func (e Entry) Duration() time.Duration {
 }
 
 type Filter struct {
+	Run      string
 	Project  string
 	Command  string
+	Search   string
 	Kind     Kind
 	Checkout string
+	Machine  string
+	ExitCode *int
+	Failed   bool
 	Since    time.Time
 	Until    time.Time
 	Limit    int
 }
 
+const WhenForms = "a duration ago such as 2h, a date such as 2026-12-18, or a time such as 2026-12-18T14:00"
+
+func ParseWhen(text string, now time.Time) (time.Time, error) {
+	if text == "" {
+		return time.Time{}, nil
+	}
+	if d, err := time.ParseDuration(text); err == nil {
+		return now.Add(-d), nil
+	}
+	if t, err := time.Parse(time.RFC3339, text); err == nil {
+		return t, nil
+	}
+	for _, layout := range []string{"2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02 15:04", "2006-01-02"} {
+		if t, err := time.ParseInLocation(layout, text, time.Local); err == nil {
+			return t, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("%q is not a time; give %s", text, WhenForms)
+}
+
+const failed = "failed"
+
+func (f *Filter) SetExit(text string) error {
+	f.ExitCode, f.Failed = nil, false
+	switch text {
+	case "":
+		return nil
+	case failed:
+		f.Failed = true
+		return nil
+	}
+	n, err := strconv.Atoi(text)
+	if err != nil {
+		return fmt.Errorf("%q is not an exit code; give a number or %q", text, failed)
+	}
+	f.ExitCode = &n
+	return nil
+}
+
+func (e Entry) Failed() bool {
+	return e.Error != "" || e.ExitCode == nil || *e.ExitCode != 0
+}
+
 func (f Filter) matches(e Entry) bool {
 	switch {
+	case f.Run != "" && e.Run != f.Run:
+		return false
 	case f.Project != "" && e.Project != f.Project:
 		return false
 	case f.Command != "" && e.Command != f.Command:
@@ -87,6 +140,14 @@ func (f Filter) matches(e Entry) bool {
 	case f.Kind != "" && e.Kind != f.Kind:
 		return false
 	case f.Checkout != "" && e.Checkout != f.Checkout:
+		return false
+	case f.Search != "" && !strings.Contains(e.Command, f.Search):
+		return false
+	case f.Machine != "" && e.Machine != f.Machine:
+		return false
+	case f.ExitCode != nil && (e.ExitCode == nil || *e.ExitCode != *f.ExitCode):
+		return false
+	case f.Failed && !e.Failed():
 		return false
 	case !f.Since.IsZero() && e.Start.Before(f.Since):
 		return false

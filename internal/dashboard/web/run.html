@@ -1,0 +1,25 @@
+{{define "live"}}{{with .Data}}
+<section aria-labelledby="run-heading">
+<h2 id="run-heading">Run {{.ID}}</h2>
+{{with .OutputError}}<p data-output-error>ibx can't show this Run's output: {{.}}</p>
+{{else}}{{with .Output}}<p><code data-command>{{.Run.Command}}</code></p>
+<p class="meta" data-state>On {{.Machine}}, {{if not .Run.Finished}}running{{else}}finished{{with .Result}} with exit code {{.ExitCode}}{{with .Ending}} ({{.}}){{end}}{{end}}{{end}}</p>
+{{end}}{{if .Running}}<form method="post" action="/run/stop">
+<input type="hidden" name="id" value="{{.ID}}">
+<p><button id="stop" type="submit">Stop this Run</button></p>
+</form>
+{{end}}<h3>Output</h3>
+{{with .Output}}{{if .Skipped}}<p class="meta">The first {{.Skipped}} bytes are left out. <code>ibx output {{.Run.Run}}</code> prints all of it.</p>
+{{end}}{{if .Chunks}}<p class="meta">Standard error is in italics.</p>
+<pre class="output" id="output" tabindex="0" aria-label="Output of the Run">{{range .Chunks}}{{if .Stderr}}<span class="stderr">{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}</pre>
+{{else}}<p>No output yet.</p>
+{{end}}{{end}}{{end}}</section>
+{{with .Logged}}<section aria-labelledby="logged-heading">
+<h2 id="logged-heading">In the log</h2>
+<p><code>{{.Command}}</code></p>
+<p class="meta" data-logged="{{.Run}}">{{when .Start}} {{if eq .Kind "local"}}here{{else}}on {{.Machine}}{{end}}, took {{took .}}, {{exit .}}</p>
+{{with .Checkout}}<p class="meta">in {{.}}</p>{{end}}
+{{with .Reason}}<p data-reason>Why there: {{.}}</p>{{end}}
+{{with .Error}}<p>ibx: {{.}}</p>{{end}}
+</section>
+{{end}}{{end}}{{end}}

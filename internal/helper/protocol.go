@@ -25,6 +25,7 @@ const (
 	OpWait     Op = "wait"
 	OpLeave    Op = "leave"
 	OpMove     Op = "move"
+	OpRead     Op = "read"
 )
 
 type Request struct {
@@ -43,6 +44,7 @@ type Request struct {
 	Mirrored   []string          `json:"mirrored,omitempty"`
 	InPlace    bool              `json:"in_place,omitempty"`
 	Offset     int64             `json:"offset,omitempty"`
+	Tail       int64             `json:"tail,omitempty"`
 	Interrupt  bool              `json:"interrupt,omitempty"`
 	Helpers    string            `json:"helpers,omitempty"`
 	Settings   []SettingChange   `json:"settings,omitempty"`

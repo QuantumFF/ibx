@@ -1,0 +1,24 @@
+{{define "live"}}{{with .Data}}
+<p>Each Machine takes the Runs waiting for it in this order. Moving a Run moves it to that number in every Queue it waits in, as <code>ibx queue move RUN POSITION</code> does in a terminal.</p>
+{{with .Error}}<p role="alert">Not every Machine answered: {{.}}</p>{{end}}
+{{range .Machines}}{{$machine := .Machine}}<section aria-labelledby="queue-{{$machine}}" data-queue="{{$machine}}">
+<h2 id="queue-{{$machine}}">{{$machine}}</h2>
+<ol class="runs queue">
+{{range .Runs}}<li data-queued="{{.Run}}">
+<p><strong data-position>Number {{.Position}}</strong> <code data-command>{{.Command}}</code></p>
+<p class="meta">Run {{.Run}}{{with .From}} from {{.}}{{end}}, waiting since {{when .Since}}</p>
+<p data-reason>Why it waits: {{.Reason}}</p>
+<form class="move" method="post" action="/queue/move" data-in-place>
+<input type="hidden" name="run" value="{{.Run}}">
+{{if eq .Position 1}}<button type="button" id="move-first-{{$machine}}-{{.Run}}" aria-disabled="true">Move to first<span class="visually-hidden">: {{.Command}} is already first for {{$machine}}</span></button>
+<button type="button" id="move-up-{{$machine}}-{{.Run}}" aria-disabled="true">Move up<span class="visually-hidden">: {{.Command}} is already first for {{$machine}}</span></button>
+{{else}}<button name="position" value="1" id="move-first-{{$machine}}-{{.Run}}" data-done="Moved {{.Command}} to number 1">Move to first<span class="visually-hidden">: {{.Command}}, now number {{.Position}} for {{$machine}}</span></button>
+<button name="position" value="{{.Up}}" id="move-up-{{$machine}}-{{.Run}}" data-done="Moved {{.Command}} up to number {{.Up}}">Move up<span class="visually-hidden">: {{.Command}}, now number {{.Position}} for {{$machine}}</span></button>
+{{end}}{{if .Last}}<button type="button" id="move-down-{{$machine}}-{{.Run}}" aria-disabled="true">Move down<span class="visually-hidden">: {{.Command}} is already last for {{$machine}}</span></button>
+{{else}}<button name="position" value="{{.Down}}" id="move-down-{{$machine}}-{{.Run}}" data-done="Moved {{.Command}} down to number {{.Down}}">Move down<span class="visually-hidden">: {{.Command}}, now number {{.Position}} for {{$machine}}</span></button>
+{{end}}</form>
+</li>
+{{end}}</ol>
+</section>
+{{else}}<p>No Runs are waiting.</p>
+{{end}}{{end}}{{end}}

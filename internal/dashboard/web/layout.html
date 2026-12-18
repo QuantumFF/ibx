@@ -13,12 +13,14 @@
 <p class="brand">ibx</p>
 <nav aria-label="Pages">
 <ul>
-{{range .Pages}}<li><a href="{{.Path}}"{{if eq .Path $.Page.Path}} aria-current="page"{{end}}>{{.Title}}</a></li>
-{{end}}</ul>
+{{range .Pages}}{{if not .Hidden}}<li><a href="{{.Path}}"{{if eq .Path $.Page.Path}} aria-current="page"{{end}}>{{.Title}}</a></li>
+{{end}}{{end}}</ul>
 </nav>
 </header>
 <main id="content" tabindex="-1">
 <h1>{{.Page.Title}}</h1>
+<p id="notice" class="notice{{if and .Notice .Notice.Problem}} problem{{end}}" role="{{if and .Notice .Notice.Problem}}alert{{else}}status{{end}}" tabindex="-1"{{if .Notice}} autofocus{{end}}>{{with .Notice}}{{.Text}}{{end}}</p>
+{{block "still" .}}{{end}}
 <div id="live" data-page="{{.Page.Path}}">
 {{template "live" .}}
 </div>

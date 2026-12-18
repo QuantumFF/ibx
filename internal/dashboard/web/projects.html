@@ -1,0 +1,59 @@
+{{define "live"}}{{with .Data}}
+{{if not .Projects}}<p>ibx knows no Projects yet. Run <code>ibx project on</code> in a Checkout to add one.</p>{{end}}
+{{range $p, $project := .Projects}}<section class="project" aria-labelledby="project-{{$p}}" data-project="{{.ID}}">
+<h2 id="project-{{$p}}">Project {{.ID}}</h2>
+<h3>Checkouts</h3>
+<ul>
+{{range .Checkouts}}<li><code>{{.Root}}</code>{{if .Withheld}}<p class="meta" data-withheld>Withheld Files: {{range $i, $f := .Withheld}}{{if $i}}, {{end}}{{$f}}{{end}}</p>{{end}}</li>
+{{end}}</ul>
+<h3>Permissions</h3>
+<p class="meta">A permission lets the Project's Withheld Files onto a Machine and gives its Project Secrets to Runs there. Withdrawing it deletes the copies.</p>
+{{if not .Machines}}<p>The Pool has no Machines besides this computer.</p>
+{{else}}<ul class="runs">
+{{range $m, $machine := .Machines}}<li data-permission="{{.Machine}}">
+<form method="post" action="/projects/permissions/{{if .Allowed}}withdraw{{else}}allow{{end}}">
+<input type="hidden" name="project" value="{{$project.ID}}">
+<input type="hidden" name="machine" value="{{.Machine}}">
+<span data-allowed="{{.Allowed}}">{{.Machine}}: {{if .Allowed}}allowed since {{when .Given}}{{else}}not allowed{{end}}</span>
+<button id="permission-{{$p}}-{{$m}}" type="submit" aria-label="{{if .Allowed}}Withdraw{{else}}Allow{{end}} on {{.Machine}}">{{if .Allowed}}Withdraw{{else}}Allow{{end}}</button>
+</form>
+</li>
+{{end}}</ul>
+{{end}}<h3>Project Secrets</h3>
+{{with .SecretsProblem}}<p role="alert">{{.}}</p>{{end}}
+{{if .Secrets}}<ul class="runs">
+{{range $s, $secret := .Secrets}}<li data-secret="{{.Name}}">
+<form method="post" action="/projects/secrets/delete">
+<input type="hidden" name="project" value="{{$project.ID}}">
+<input type="hidden" name="name" value="{{.Name}}">
+<span><code>{{.Name}}</code>: {{if .Saved}}saved{{else}}not saved{{end}}, needed by {{range $i, $c := .Commands}}{{if $i}}, {{end}}<code>{{$c}}</code>{{end}}</span>
+{{if .Saved}}<button id="secret-{{$p}}-{{$s}}" type="submit" aria-label="Delete {{.Name}}">Delete</button>{{end}}
+</form>
+</li>
+{{end}}</ul>
+{{else if not .SecretsProblem}}<p>The Project settings name no Project Secrets.</p>
+{{end}}</section>
+{{end}}{{end}}{{end}}
+
+{{define "still"}}{{with .Still}}{{$data := .}}
+{{range $p, $project := .Projects}}<section class="project" aria-labelledby="edit-{{$p}}">
+<h2 id="edit-{{$p}}">Change Project {{.ID}}</h2>
+{{range $c, $checkout := .Checkouts}}<form method="post" action="/projects/settings" class="edit">
+<input type="hidden" name="checkout" value="{{.Root}}">
+<label for="settings-{{$p}}-{{$c}}">Project settings in <code>{{.Root}}</code></label>
+<p class="meta" id="trust-{{$p}}-{{$c}}">{{.Trust}}{{with .Problem}}. {{.}}{{end}}</p>
+<textarea id="settings-{{$p}}-{{$c}}" name="settings" rows="12" spellcheck="false" aria-describedby="trust-{{$p}}-{{$c}}"{{if eq $data.Invalid .Root}} aria-invalid="true"{{end}}>{{$data.Settings .}}</textarea>
+<button type="submit">Save the settings</button>
+</form>
+{{end}}<form method="post" action="/projects/secrets/set" class="edit" autocomplete="off">
+<input type="hidden" name="project" value="{{.ID}}">
+<h3>Enter a Project Secret</h3>
+<p class="meta">ibx keeps it in your keyring and never shows it again.</p>
+<label for="secret-name-{{$p}}">Name</label>
+<input id="secret-name-{{$p}}" name="name" required pattern="[A-Za-z_][A-Za-z0-9_]*" spellcheck="false">
+<label for="secret-value-{{$p}}">Value</label>
+<input id="secret-value-{{$p}}" name="value" type="password" required autocomplete="new-password">
+<button type="submit">Save the Project Secret</button>
+</form>
+</section>
+{{end}}{{end}}{{end}}

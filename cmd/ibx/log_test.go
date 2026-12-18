@@ -241,3 +241,40 @@ func TestRunsOnAMachineAreLogged(t *testing.T) {
 		t.Errorf("both Runs share the id %q", entries[0].Run)
 	}
 }
+
+func TestTheLogIsSearchedByCommandMachineAndExitCode(t *testing.T) {
+	t.Parallel()
+	s := newSenderOnly(t)
+	for _, command := range []string{"echo needle", "exit 3", "true"} {
+		s.ibxRun(t, s.checkout, command)
+	}
+	elsewhere := t.TempDir()
+	s.ibxRun(t, elsewhere, "echo needle here")
+
+	commands := func(args ...string) string {
+		t.Helper()
+		var names []string
+		for _, e := range readLog(t, s.sender, s.ibx, args...) {
+			names = append(names, e.Command)
+		}
+		return strings.Join(names, ", ")
+	}
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--command", "needle"}, "echo needle, echo needle here"},
+		{[]string{"--machine", s.sender.Name}, "echo needle, exit 3, true"},
+		{[]string{"--machine", "nowhere"}, ""},
+		{[]string{"--exit", "3"}, "exit 3"},
+		{[]string{"--exit", "failed"}, "exit 3"},
+		{[]string{"--exit", "0", "--command", "needle", "--checkout", s.checkout}, "echo needle"},
+	} {
+		if got := commands(c.args...); got != c.want {
+			t.Errorf("ibx log --json %s lists %q, want %q", strings.Join(c.args, " "), got, c.want)
+		}
+	}
+	if exit, _, stderr := run(t, s.sender.Command(s.ibx, "log", "--exit", "some")); exit != ibxFailure || !strings.Contains(stderr, "not an exit code") {
+		t.Errorf("ibx log --exit some exited %d with %q, want %d and a message about the exit code", exit, stderr, ibxFailure)
+	}
+}

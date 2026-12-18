@@ -11,11 +11,10 @@ import (
 
 	"github.com/QuantumFF/ibx/internal/checkoutsync"
 	"github.com/QuantumFF/ibx/internal/dirs"
-	"github.com/QuantumFF/ibx/internal/helper"
+	"github.com/QuantumFF/ibx/internal/known"
 	"github.com/QuantumFF/ibx/internal/permission"
 	"github.com/QuantumFF/ibx/internal/pool"
 	"github.com/QuantumFF/ibx/internal/project"
-	"github.com/QuantumFF/ibx/internal/remote"
 	"github.com/QuantumFF/ibx/internal/settings"
 	"github.com/QuantumFF/ibx/internal/terminal"
 	"github.com/QuantumFF/ibx/internal/withheld"
@@ -47,7 +46,11 @@ func currentCheckout() (project.Checkout, error) {
 	if err != nil {
 		return project.Checkout{}, err
 	}
-	return project.Find(wd)
+	c, err := project.Find(wd)
+	if err != nil {
+		return c, err
+	}
+	return c, known.Remember(resolveDirs().State, c)
 }
 
 func inPool(d dirs.Dirs, machine string) error {
@@ -108,21 +111,13 @@ func withdraw(d dirs.Dirs, store permission.Store, machine string) error {
 	if err != nil {
 		return err
 	}
-	if err := store.Withdraw(c.ProjectID, machine); err != nil {
-		return err
-	}
-	fmt.Printf("Withdrew the permission of the Project %s on the Machine %s.\n", c.ProjectID, machine)
-	m := remote.Machine{Name: machine}
-	path, err := helper.Install(m, d.Helpers)
-	if err != nil {
-		return fmt.Errorf("the copied Withheld Files stay on %s until it can be reached; run `ibx permission withdraw %s` again then: %w", machine, machine, err)
-	}
-	removed, err := checkoutsync.RemoveWithheld(d.State, m, path, c.ProjectID)
+	removed, err := checkoutsync.Withdraw(store, d.State, d.Helpers, c.ProjectID, machine)
 	for _, r := range removed {
 		fmt.Printf("Deleted from %s: %s\n", r.Mirror, strings.Join(r.Files, ", "))
 	}
 	if err != nil {
-		return fmt.Errorf("some copied Withheld Files may stay on %s; run `ibx permission withdraw %s` again: %w", machine, machine, err)
+		return fmt.Errorf("%w; run `ibx permission withdraw %s` again", err, machine)
 	}
+	fmt.Printf("Withdrew the permission of the Project %s on the Machine %s.\n", c.ProjectID, machine)
 	return nil
 }

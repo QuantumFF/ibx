@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/QuantumFF/ibx/internal/dirs"
+	"github.com/QuantumFF/ibx/internal/known"
 	"github.com/QuantumFF/ibx/internal/project"
 	"github.com/QuantumFF/ibx/internal/settings"
 )
@@ -20,6 +21,9 @@ func printSettings() error {
 	}
 	checkout, err := project.Find(wd)
 	if err != nil {
+		return err
+	}
+	if err := known.Remember(d.State, checkout); err != nil {
 		return err
 	}
 	trust, err := settings.CheckTrust(checkout, d.State)

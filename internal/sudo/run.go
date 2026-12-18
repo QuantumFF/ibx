@@ -62,6 +62,6 @@ func waitingError(machine string, waiting []Waiting) error {
 	for _, w := range waiting {
 		fmt.Fprintf(&b, "  %s  `%s`\n", w.ID(), w.Command)
 	}
-	b.WriteString("Ask your person to run `ibx approve NAME` for each in an interactive terminal; the command didn't run")
+	b.WriteString("Ask your person to approve each with `ibx approve NAME` in an interactive terminal, or on the Approvals page of `ibx dashboard`; the command didn't run")
 	return errors.New(b.String())
 }
