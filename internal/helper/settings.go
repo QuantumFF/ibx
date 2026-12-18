@@ -53,8 +53,10 @@ type SettingChange struct {
 }
 
 type SettingValue struct {
-	Name  string
-	Value string
+	Name    string
+	Value   string
+	Choices []string
+	Hint    string
 }
 
 var (
@@ -111,9 +113,26 @@ func (s Settings) Values() []SettingValue {
 	v := reflect.ValueOf(s)
 	values := make([]SettingValue, v.NumField())
 	for i := range values {
-		values[i] = SettingValue{Name: settingName(v.Type().Field(i)), Value: formatSetting(v.Field(i))}
+		choices, hint := settingForm(v.Field(i))
+		values[i] = SettingValue{Name: settingName(v.Type().Field(i)), Value: formatSetting(v.Field(i)), Choices: choices, Hint: hint}
 	}
 	return values
+}
+
+func settingForm(f reflect.Value) ([]string, string) {
+	switch {
+	case f.Type() == whenType:
+		return []string{string(Never), string(WhileInUse), string(Always)}, ""
+	case f.Kind() == reflect.Bool:
+		return []string{"true", "false"}, ""
+	case f.Type() == listType:
+		return nil, "program names separated by commas, or " + noLimit
+	case f.Type() == durationType:
+		return nil, "a time such as 5m or 1h30m"
+	case f.Kind() == reflect.Int:
+		return nil, "a whole number, or " + noLimit + " for no limit"
+	}
+	return nil, ""
 }
 
 func SettingNames() []string {

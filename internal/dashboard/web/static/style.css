@@ -139,3 +139,89 @@ p {
   font-weight: 400;
   color: var(--muted);
 }
+
+.panel {
+  margin-bottom: 1.5rem;
+  padding: 0 1rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--card);
+}
+
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+fieldset {
+  min-width: 0;
+  margin: 0.75rem 0;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.setting label {
+  flex: 1 1 12rem;
+  overflow-wrap: anywhere;
+}
+
+.setting input,
+.setting select {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.setting .meta {
+  flex-basis: 100%;
+  font-size: 0.9em;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+.notice,
+.problem {
+  padding: 0.5rem 1rem;
+  border-left: 4px solid var(--accent);
+  background: var(--card);
+}
+
+.problem {
+  border-left-color: #b91c1c;
+}
+
+.suggestions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.suggestions form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.suggestions li {
+  margin-bottom: 0.5rem;
+}
