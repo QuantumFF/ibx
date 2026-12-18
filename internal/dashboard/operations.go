@@ -3,12 +3,16 @@ package dashboard
 import (
 	"fmt"
 
+	"github.com/QuantumFF/ibx/internal/approval"
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/machine"
 	"github.com/QuantumFF/ibx/internal/pool"
+	"github.com/QuantumFF/ibx/internal/remote"
 	"github.com/QuantumFF/ibx/internal/run"
 	"github.com/QuantumFF/ibx/internal/runlog"
+	"github.com/QuantumFF/ibx/internal/settings"
+	"github.com/QuantumFF/ibx/internal/sudo"
 )
 
 type Operations interface {
@@ -25,6 +29,10 @@ type Operations interface {
 	RemoveMachine(name string, forget bool) error
 	Stop(id string) error
 	Output(id string, tail int64) (run.Output, error)
+	Approvals() ([]approval.Request, error)
+	Approve(id, answer string) (approval.Request, error)
+	AfterApproval(machine string) (sudo.Followup, error)
+	KeepSudoPassword(machine, password string, save bool) (said string, worked bool, err error)
 }
 
 func On(d dirs.Dirs) Operations {
@@ -95,4 +103,32 @@ func (s sender) Stop(id string) error {
 
 func (s sender) Output(id string, tail int64) (run.Output, error) {
 	return run.ReadOutput(s.dirs, id, tail)
+}
+
+func (s sender) pool() ([]remote.Machine, error) {
+	return machine.Pool(s.dirs)
+}
+
+func (s sender) Approvals() ([]approval.Request, error) {
+	return approval.Waiting(sudo.WaitingApprovals(s.dirs.State, sudo.Keyring(s.dirs.Keyring), s.pool), settings.EveryWaitingApproval(s.dirs.State))
+}
+
+func (s sender) Approve(id, answer string) (approval.Request, error) {
+	requests, err := s.Approvals()
+	if err != nil {
+		return approval.Request{}, err
+	}
+	r, err := approval.Find(requests, id)
+	if err != nil {
+		return approval.Request{}, err
+	}
+	return r, approval.Give(r, answer)
+}
+
+func (s sender) AfterApproval(name string) (sudo.Followup, error) {
+	return sudo.AfterApproval(sudo.Keyring(s.dirs.Keyring), s.pool, name)
+}
+
+func (s sender) KeepSudoPassword(name, password string, save bool) (string, bool, error) {
+	return sudo.KeepPassword(sudo.Keyring(s.dirs.Keyring), s.pool, name, password, save)
 }

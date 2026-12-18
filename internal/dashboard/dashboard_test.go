@@ -13,11 +13,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QuantumFF/ibx/internal/approval"
 	"github.com/QuantumFF/ibx/internal/dashboard"
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/readings"
 	"github.com/QuantumFF/ibx/internal/run"
 	"github.com/QuantumFF/ibx/internal/runlog"
+	"github.com/QuantumFF/ibx/internal/sudo"
 )
 
 type pool struct{}
@@ -44,6 +46,16 @@ func (pool) Stop(id string) error { return errors.New("no Machine in the Pool ha
 func (pool) Output(id string, tail int64) (run.Output, error) {
 	return run.Output{}, errors.New("no Machine in the Pool keeps the output of the Run " + id)
 }
+
+func (pool) Approvals() ([]approval.Request, error) { return nil, nil }
+
+func (pool) Approve(id, _ string) (approval.Request, error) {
+	return approval.Request{}, approval.ErrNotWaiting
+}
+
+func (pool) AfterApproval(string) (sudo.Followup, error) { return sudo.Followup{}, nil }
+
+func (pool) KeepSudoPassword(string, string, bool) (string, bool, error) { return "", false, nil }
 
 type served struct {
 	server *dashboard.Server

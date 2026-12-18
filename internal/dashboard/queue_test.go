@@ -43,14 +43,14 @@ func (p *waitingPool) MoveInQueue(id string, position int) error {
 	return nil
 }
 
-func waiting(machine string, position int, id, command, reason string) run.Queued {
+func queued(machine string, position int, id, command, reason string) run.Queued {
 	return run.Queued{Machine: machine, Position: position, Reason: reason, Waiting: helper.Waiting{Run: id, Command: command, From: "laptop", Since: time.Now()}}
 }
 
 func newWaitingPool() *waitingPool {
 	return &waitingPool{queue: []run.Queued{
-		waiting("desk", 1, "aa", "make lint", "desk is full, with 1 Run going and a limit of 1 Run"),
-		waiting("desk", 2, "bb", "make test", "desk is full, with 1 Run going and 1 waiting ahead in its Queue, and a limit of 1 Run"),
+		queued("desk", 1, "aa", "make lint", "desk is full, with 1 Run going and a limit of 1 Run"),
+		queued("desk", 2, "bb", "make test", "desk is full, with 1 Run going and 1 waiting ahead in its Queue, and a limit of 1 Run"),
 	}}
 }
 

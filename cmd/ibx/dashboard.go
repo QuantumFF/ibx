@@ -12,7 +12,9 @@ import (
 )
 
 func showDashboard() error {
-	s, err := dashboard.Listen(dashboard.On(resolveDirs()), dashboard.Defaults)
+	options := dashboard.Defaults
+	options.Approve = terminal.Is(os.Stdin)
+	s, err := dashboard.Listen(dashboard.On(resolveDirs()), options)
 	if err != nil {
 		return err
 	}
