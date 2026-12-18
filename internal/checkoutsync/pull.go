@@ -215,6 +215,21 @@ func apply(root, staging string, s Stat, b *base, out *Returned) error {
 		b.Files[s.Path] = settled
 		return nil
 	}
+	blocking, err := blocker(root, s.Path)
+	if err != nil {
+		return err
+	}
+	if blocking != "" {
+		file := filepath.Join(root, filepath.FromSlash(blocking))
+		if err := place(staged, filepath.Join(root, filepath.FromSlash(blocking+ConflictSuffix+strings.TrimPrefix(s.Path, blocking)))); err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(out.Conflicts, func(c Conflict) bool { return c.File == file }) {
+			out.Conflicts = append(out.Conflicts, Conflict{File: file, RunCopy: file + ConflictSuffix})
+		}
+		b.Files[s.Path] = settled
+		return nil
+	}
 	target := filepath.Join(root, s.Path)
 	senderVer, _, err := senderVersion(target, before)
 	if err != nil {
@@ -244,6 +259,43 @@ func apply(root, staging string, s Stat, b *base, out *Returned) error {
 	}
 	b.Files[s.Path] = settled
 	return nil
+}
+
+func blocker(root, p string) (string, error) {
+	parts := strings.Split(p, "/")
+	for i := 1; i < len(parts); i++ {
+		prefix := path.Join(parts[:i]...)
+		folder, found, err := isFolder(filepath.Join(root, filepath.FromSlash(prefix)))
+		if err != nil || !found {
+			return "", err
+		}
+		if !folder {
+			return prefix, nil
+		}
+	}
+	file := filepath.Join(root, filepath.FromSlash(p))
+	info, err := os.Lstat(file)
+	if errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir() {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	entries, err := os.ReadDir(file)
+	if err != nil || len(entries) == 0 {
+		return "", err
+	}
+	return p, nil
+}
+
+func isFolder(file string) (folder, found bool, err error) {
+	if _, err := os.Lstat(file); errors.Is(err, fs.ErrNotExist) {
+		return false, false, nil
+	} else if err != nil {
+		return false, false, err
+	}
+	info, err := os.Stat(file)
+	return err == nil && info.IsDir(), true, nil
 }
 
 func place(staged, target string) error {

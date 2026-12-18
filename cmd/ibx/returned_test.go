@@ -232,3 +232,58 @@ func TestTwoRunsFromOneCheckoutShareItsMirror(t *testing.T) {
 	wantContent(t, s.checkout, "formatted.txt", "tidy\n")
 	wantMissing(t, s.checkout, "formatted.txt.ibx-conflict")
 }
+
+func TestAFolderTheSenderStillFillsKeepsTheRunsFileBesideIt(t *testing.T) {
+	t.Parallel()
+
+	s := newReturnedSetup(t, map[string]string{
+		".gitignore":  "*.cache\n",
+		"docs/readme": "old\n",
+		"other.txt":   "original\n",
+	})
+	write(t, s.checkout, "docs/index.cache", "built\n")
+
+	stderr := s.mustRun(t, "rm -r docs && echo single > docs; echo run > other.txt")
+
+	docs := filepath.Join(s.checkout, "docs")
+	wantContent(t, s.checkout, "docs/index.cache", "built\n")
+	wantContent(t, s.checkout, "docs.ibx-conflict", "single\n")
+	wantContent(t, s.checkout, "other.txt", "run\n")
+	if !hasIBXPrefix(stderr) || !strings.Contains(stderr, docs+".ibx-conflict") {
+		t.Errorf("stderr %q, want an ibx message naming %s.ibx-conflict", stderr, docs)
+	}
+	if got := s.mustRun(t, "echo run again > other.txt"); strings.Contains(got, "ibx-conflict") {
+		t.Errorf("the next Run reported the conflict again: %q", got)
+	}
+	wantContent(t, s.checkout, "other.txt", "run again\n")
+}
+
+func TestAFileAnAgentChangedKeepsTheFolderTheRunMadeBesideIt(t *testing.T) {
+	t.Parallel()
+
+	s := newReturnedSetup(t, map[string]string{
+		"config":    "flat\n",
+		"other.txt": "original\n",
+	})
+
+	exit, _, stderr := s.runWhileAgentEdits(t, "rm config && mkdir config && echo split > config/main && echo extra > config/extra; echo run > other.txt", func() {
+		write(t, s.checkout, "config", "agent\n")
+	})
+	if exit != 0 {
+		t.Fatalf("exited %d\nstderr %q", exit, stderr)
+	}
+
+	config := filepath.Join(s.checkout, "config")
+	wantContent(t, s.checkout, "config", "agent\n")
+	wantContent(t, s.checkout, "config.ibx-conflict/main", "split\n")
+	wantContent(t, s.checkout, "config.ibx-conflict/extra", "extra\n")
+	wantContent(t, s.checkout, "other.txt", "run\n")
+	if strings.Count(stderr, config+".ibx-conflict") != 1 {
+		t.Errorf("stderr %q, want one ibx message naming %s.ibx-conflict", stderr, config)
+	}
+
+	exit, stdout, stderr := s.run(t, "ls -A; cat config")
+	if want := ".git\nconfig\nother.txt\nagent\n"; exit != 0 || stdout != want {
+		t.Errorf("the next Run exited %d with stdout %q, want 0 and %q\nstderr %q", exit, stdout, want, stderr)
+	}
+}

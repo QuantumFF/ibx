@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -37,7 +38,7 @@ type Target struct {
 }
 
 func IsConflictCopy(name string) bool {
-	return strings.HasSuffix(name, ConflictSuffix)
+	return slices.ContainsFunc(strings.Split(name, "/"), func(part string) bool { return strings.HasSuffix(part, ConflictSuffix) })
 }
 
 type senderStat struct {
