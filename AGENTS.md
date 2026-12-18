@@ -1,12 +1,12 @@
 # ibx
 
-Runs heavy commands from coding agents on a pool of the user's own machines and balances the load between them. A complete rewrite of the Bash version in `~/repos/playground/ibx-cachyos-offload`, which stays in use until this one replaces it.
+Runs heavy commands from coding agents on a pool of the user's own machines and balances the load between them. A complete rewrite of the Bash version in `~/repos/playground/ibx-cachyos-offload`, which the first release replaces.
 
 ## Checks
 
 Run `scripts/check` before each commit; `--fix` formats the code first. CI runs the same script. T3 Code runs `scripts/setup-worktree` in each new worktree; run it by hand in a worktree made any other way.
 
-Build into `bin/`. Agents on the maintainer's computer depend on the Bash version, which owns `~/.local/bin/ibx`, `~/.config/ibx` and `~/.local/state/ibx`, so give development builds and tests their own folders.
+Build into `bin/`. Agents on the maintainer's computer depend on the installed `ibx`, which owns `~/.local/bin/ibx`, `~/.config/ibx` and `~/.local/state/ibx`, so give development builds and tests their own folders.
 
 ## No comments
 
