@@ -122,7 +122,7 @@ func (s projectsSession) post(t *testing.T, path string, form url.Values) (int, 
 func TestTheProjectsPageShowsSettingsSecretsAndPermissions(t *testing.T) {
 	t.Parallel()
 	s := openProjects(t, newProjects())
-	status, body := get(t, s.client, s.root+"/projects/", nil)
+	status, body := get(t, s.client, s.root+"/projects", nil)
 	if status != http.StatusOK {
 		t.Fatalf("answered %d\n%s", status, body)
 	}

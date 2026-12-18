@@ -23,7 +23,7 @@ The page holds a server-sent events stream at `/events`. The server counts open 
 
 ## The page
 
-Pages are Go `html/template` files embedded with `//go:embed`, with a few lines of plain JavaScript and CSS in `web/static`. There is no build step and nothing from Node in ibx. Each page is an entry in `newPages`: a path, a title, a template that defines the `live` block, and a function that loads its data from `Operations`. The layout adds the navigation from that list, so a new page is a template and an entry.
+Pages are Go `html/template` files embedded with `//go:embed`, with a few lines of plain JavaScript and CSS in `web/static`. There is no build step and nothing from Node in ibx. Each page is an entry in `newPages`: a path, a title, a template that defines the `live` block, and a function that loads its data from `Operations`. The layout adds the navigation from that list, so a new page is a template and an entry. A page's path has no trailing slash, such as `/machines` or `/queue`, and its route matches that path only; the forms of a page post to it or to paths under it, such as `/queue/move`.
 
 The same stream carries the page's `live` block, rendered on the server every 2 seconds and sent only when it changed. The script replaces the block and puts the focus back on the element with the same `id`, so a control inside the block needs a stable `id` to keep the keyboard focus through an update. The first answer is a complete page, so it reads without JavaScript.
 

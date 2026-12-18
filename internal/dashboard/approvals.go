@@ -105,7 +105,7 @@ func (d *desk) approve(w http.ResponseWriter, r *http.Request) {
 	default:
 		d.followUp(granted)
 	}
-	http.Redirect(w, r, "/approvals/", http.StatusSeeOther)
+	http.Redirect(w, r, "/approvals", http.StatusSeeOther)
 }
 
 func (d *desk) followUp(granted approval.Request) {
@@ -137,7 +137,7 @@ func (d *desk) password(w http.ResponseWriter, r *http.Request) {
 	if r.PostFormValue("action") == "skip" {
 		d.answered(machine)
 		d.say("ibx didn't take the sudo password for "+machine+". A Run that needs it asks in an interactive terminal, and `ibx sudo password "+machine+"` saves it.", false)
-		http.Redirect(w, r, "/approvals/", http.StatusSeeOther)
+		http.Redirect(w, r, "/approvals", http.StatusSeeOther)
 		return
 	}
 	said, worked, err := d.KeepSudoPassword(machine, r.PostFormValue("password"), r.PostFormValue("save") == "yes")
@@ -150,7 +150,7 @@ func (d *desk) password(w http.ResponseWriter, r *http.Request) {
 		d.answered(machine)
 		d.say(said, false)
 	}
-	http.Redirect(w, r, "/approvals/", http.StatusSeeOther)
+	http.Redirect(w, r, "/approvals", http.StatusSeeOther)
 }
 
 func (s *Server) approvalRoutes(mux *http.ServeMux) {

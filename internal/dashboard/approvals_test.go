@@ -97,7 +97,7 @@ func TestTheApprovalsPageShowsTheExactTextAndApprovesIt(t *testing.T) {
 	s := serveWith(t, w, o)
 	c := browser(t)
 	get(t, c, s.server.Link(), nil)
-	status, body := get(t, c, base(t, s.server.Link())+"/approvals/", nil)
+	status, body := get(t, c, base(t, s.server.Link())+"/approvals", nil)
 	if status != http.StatusOK || !strings.Contains(body, "sudo apk add &lt;nodejs&gt; &amp;&amp; echo &#34;done&#34;") {
 		t.Fatalf("the Approvals page answered %d without the exact text:\n%s", status, body)
 	}
@@ -145,7 +145,7 @@ func TestADashboardWithoutATerminalOnlyListsApprovals(t *testing.T) {
 	s := serveWith(t, w, defaults())
 	c := browser(t)
 	get(t, c, s.server.Link(), nil)
-	_, body := get(t, c, base(t, s.server.Link())+"/approvals/", nil)
+	_, body := get(t, c, base(t, s.server.Link())+"/approvals", nil)
 	if !strings.Contains(body, "sudo apk add") || strings.Contains(body, "<button") {
 		t.Errorf("the page should list the approval without buttons:\n%s", body)
 	}

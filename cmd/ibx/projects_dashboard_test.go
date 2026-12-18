@@ -55,7 +55,7 @@ func TestTheDashboardChangesProjectSettingsSecretsAndPermissions(t *testing.T) {
 
 	d := startDashboard(t, &senderOnly{ibx: s.ibx, sender: s.sender, checkout: s.checkout})
 	root := d.link[:strings.Index(d.link, "/?")]
-	if err := chromedp.Do(ctx, chromedp.Navigate(d.link), chromedp.Navigate(root+"/projects/"), chromedp.WaitVisible(chromedp.CSS("[data-permission]"))); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Navigate(d.link), chromedp.Navigate(root+"/projects"), chromedp.WaitVisible(chromedp.CSS("[data-permission]"))); err != nil {
 		t.Fatalf("opening the Projects page: %v", err)
 	}
 	checkAccessibility(t, ctx, 1280, 900)

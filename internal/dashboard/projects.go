@@ -65,10 +65,10 @@ func (s *Server) act(w http.ResponseWriter, r *http.Request, do action) {
 	}
 	message, err := do(s.ops, r.PostForm)
 	if err == nil {
-		http.Redirect(w, r, "/projects/?"+url.Values{"notice": {message}}.Encode(), http.StatusSeeOther)
+		http.Redirect(w, r, "/projects?"+url.Values{"notice": {message}}.Encode(), http.StatusSeeOther)
 		return
 	}
-	p := s.page("/projects/")
+	p := s.page("/projects")
 	projects, loadErr := s.ops.Projects()
 	if loadErr != nil {
 		http.Error(w, loadErr.Error(), http.StatusInternalServerError)

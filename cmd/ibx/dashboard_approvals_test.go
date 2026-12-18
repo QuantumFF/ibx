@@ -33,7 +33,7 @@ func approvalsPage(t *testing.T, ctx context.Context, link string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := chromedp.Do(ctx, chromedp.Navigate(link), chromedp.Navigate(u.Scheme+"://"+u.Host+"/approvals/"), chromedp.WaitVisible(chromedp.CSS("#waiting-heading"))); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Navigate(link), chromedp.Navigate(u.Scheme+"://"+u.Host+"/approvals"), chromedp.WaitVisible(chromedp.CSS("#waiting-heading"))); err != nil {
 		t.Fatalf("opening the Approvals page: %v", err)
 	}
 }
