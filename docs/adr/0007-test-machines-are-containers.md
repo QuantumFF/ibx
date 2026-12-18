@@ -20,6 +20,16 @@ Pausing uses `docker pause`, which freezes every process of the Machine, like a 
 
 `ssh` reads `~/.ssh/config` from the home folder in the system's user database, not from `$HOME`. To keep the developer's own SSH settings out of tests, the harness puts a wrapper named `ssh` first on the Sender's `PATH`, and the wrapper passes its own config file with `-F`. `rsync` and anything else that runs `ssh` through `PATH` gets the same settings. The Sender also gets a temporary `HOME` and XDG folders, and loses every `IBX_` variable and the SSH agent, so a test sees neither the developer's settings nor theirs.
 
+## Noticing a cut quickly
+
+ibx's SSH keepalive gives up on a silent connection after about 2 minutes, so a shared connection ([ADR 0028](0028-runs-share-one-ssh-connection-per-machine.md)) opened before a cut hangs that long, and a command such as `ibx machine pause` waits with it. A test that only needs a Machine to be unreachable calls `NoticeCutsWithin` on its Sender before adding the Machine. The wrapper then passes a shorter `ConnectTimeout` and keepalive ahead of ibx's options, and ssh takes the first value it gets for each option. ibx goes down the same path as with its own settings, only sooner. A test about surviving a brief cut keeps ibx's settings.
+
+## Running tests in parallel
+
+The container tests in `cmd/ibx` and `internal/harness` call `t.Parallel()`, and the `paralleltest` linter fails `scripts/check` on a test there that doesn't. They spend most of their time waiting on SSH and containers, so one after another they took over 7 minutes, near CI's 15-minute limit. Tests can share a process because each Sender has its own `HOME`, each container its own name and port, and no test changes the environment of the test process. Steps inside one test that build on each other stay sequential subtests.
+
+`harness.Main`, which the package's `TestMain` calls, makes one folder for the test binary and deletes it at the end. Each `ibx` build variant is built into it once and shared, since no test writes to the binary or its folder.
+
 ## Containers that outlive a test
 
 Each test removes its containers when it ends. A test process that is killed can't, so containers also start with `--rm` and stop `sshd` after 30 minutes, which removes them.

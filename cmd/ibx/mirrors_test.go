@@ -40,6 +40,8 @@ func hasMirror(t *testing.T, m *harness.Machine, checkout string) bool {
 }
 
 func TestMirrorOfADeletedCheckoutIsDeleted(t *testing.T) {
+	t.Parallel()
+
 	ibx, m, sender := newPoolOfOne(t)
 	gone := sender.NewCheckout(t, map[string]string{"a.txt": "a\n"})
 	kept := sender.NewCheckout(t, map[string]string{"b.txt": "b\n"})
@@ -72,6 +74,8 @@ func setReadings(t *testing.T, m *harness.Machine, readings map[string]any) {
 }
 
 func TestMirrorUnusedFor14DaysIsDeleted(t *testing.T) {
+	t.Parallel()
+
 	ibx, m, sender := newPoolOfOne(t)
 	old := sender.NewCheckout(t, map[string]string{"a.txt": "a\n"})
 	used := sender.NewCheckout(t, map[string]string{"b.txt": "b\n"})
@@ -95,6 +99,8 @@ func TestMirrorUnusedFor14DaysIsDeleted(t *testing.T) {
 }
 
 func TestBelowTenPercentFreeTheOldestMirrorsNotInUseAreDeleted(t *testing.T) {
+	t.Parallel()
+
 	ibx, m, sender := newPoolOfOne(t)
 	busy := sender.NewCheckout(t, map[string]string{"a.txt": "a\n"})
 	idle := sender.NewCheckout(t, map[string]string{"b.txt": "b\n"})
@@ -132,6 +138,8 @@ func TestBelowTenPercentFreeTheOldestMirrorsNotInUseAreDeleted(t *testing.T) {
 }
 
 func TestOnlyATestBuildReadsTestReadings(t *testing.T) {
+	t.Parallel()
+
 	ibx, m, sender := newPool(t, harness.BuildIBX(t, ""))
 	old := sender.NewCheckout(t, map[string]string{"a.txt": "a\n"})
 	used := sender.NewCheckout(t, map[string]string{"b.txt": "b\n"})

@@ -17,11 +17,14 @@ type oneMachine struct {
 	checkout string
 }
 
-func newOneMachine(t *testing.T) *oneMachine {
+func newOneMachine(t *testing.T, prepare ...func(*harness.Sender)) *oneMachine {
 	t.Helper()
 	ibx := harness.BuildIBX(t, "")
 	m := harness.StartMachines(t, 1)[0]
 	sender := harness.NewSender(t, m)
+	for _, p := range prepare {
+		p(sender)
+	}
 	sender.AddMachine(t, ibx, m)
 	return &oneMachine{ibx: ibx, machine: m, sender: sender, checkout: sender.NewCheckout(t, map[string]string{"a.txt": "a\n"})}
 }
@@ -59,6 +62,8 @@ func shellQuote(s string) string {
 }
 
 func TestRunContinuesThroughABriefNetworkCut(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 
 	done := make(chan struct{})
@@ -88,6 +93,8 @@ func TestRunContinuesThroughABriefNetworkCut(t *testing.T) {
 }
 
 func TestRunNobodyWaitsForStopsAfterTheUnattendedLimit(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 	o.setUnattendedLimit(t, "4s")
 
@@ -111,6 +118,8 @@ func TestRunNobodyWaitsForStopsAfterTheUnattendedLimit(t *testing.T) {
 }
 
 func TestStopEndsARunAndEverythingItStarted(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 
 	done := make(chan struct{})
@@ -149,6 +158,8 @@ func TestStopEndsARunAndEverythingItStarted(t *testing.T) {
 }
 
 func TestCtrlCInATerminalStopsTheRunAtOnce(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 
 	cmd := o.sender.Command(o.ibx, "run", "sleep 1001 & sleep 1002")

@@ -70,6 +70,8 @@ func (p *project) logEntries() []loggedEntry {
 }
 
 func TestHeavyCommandInATurnedOnProjectIsSentAsOneIbxCall(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	got := p.route(filepath.Join(p.checkout), "pnpm test", "claude")
 	if got.Action != "send" || got.Call != "ibx run --agent claude 'pnpm test'" {
@@ -78,6 +80,8 @@ func TestHeavyCommandInATurnedOnProjectIsSentAsOneIbxCall(t *testing.T) {
 }
 
 func TestProjectThatIsNotTurnedOnIsNeverRouted(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	p.write(filepath.Join(p.checkout, "ibx.toml"), heavyPnpmTest)
 	if got := p.route(p.checkout, "pnpm test", "claude"); got.Action != "local" || got.Call != "" {
@@ -91,6 +95,8 @@ func TestProjectThatIsNotTurnedOnIsNeverRouted(t *testing.T) {
 }
 
 func TestCommandOutsideAnyCheckoutStaysLocal(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	if got := p.route(p.sender.Home, "pnpm test", "claude"); got.Action != "local" {
 		t.Errorf("got %+v", got)
@@ -98,6 +104,8 @@ func TestCommandOutsideAnyCheckoutStaysLocal(t *testing.T) {
 }
 
 func TestRoutingCanBeTurnedOffAndOnForEverything(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	if out := p.mustIBX(p.checkout, "routing", "status"); out != "Routing is on\n" {
 		t.Errorf("status before: %q", out)
@@ -116,6 +124,8 @@ func TestRoutingCanBeTurnedOffAndOnForEverything(t *testing.T) {
 }
 
 func TestKeptLocalReasonGoesIntoTheLog(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	command := "IBX_LOCAL='needs the phone plugged into this computer' pnpm test"
 	got := p.route(p.checkout, command, "codex")
@@ -134,6 +144,8 @@ func TestKeptLocalReasonGoesIntoTheLog(t *testing.T) {
 }
 
 func TestMixedCommandGetsAdviceAndALogEntry(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	got := p.route(p.checkout, "git commit -am wip && pnpm test", "claude")
 	if got.Action != "advice" || got.Call != "" || !strings.Contains(got.Message, "`git commit`") || !strings.Contains(got.Message, "`pnpm test`") {
@@ -146,6 +158,8 @@ func TestMixedCommandGetsAdviceAndALogEntry(t *testing.T) {
 }
 
 func TestOrdinaryCommandsLeaveTheLogAlone(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	p.route(p.checkout, "ls -la", "claude")
 	p.route(p.checkout, "pnpm test", "claude")
@@ -155,6 +169,8 @@ func TestOrdinaryCommandsLeaveTheLogAlone(t *testing.T) {
 }
 
 func TestMeaninglessKeepLocalValueIsRefusedWithAnExplanation(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	got := p.route(p.checkout, "IBX_LOCAL=1 pnpm test", "claude")
 	if got.Action != "refuse" || !strings.Contains(got.Message, "IBX_LOCAL=1 gives no reason") {
@@ -163,6 +179,8 @@ func TestMeaninglessKeepLocalValueIsRefusedWithAnExplanation(t *testing.T) {
 }
 
 func TestReplayReadsARecordingFromOutsideTheRepository(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	outside := t.TempDir()
 	settingsFile := filepath.Join(outside, "replay.toml")
@@ -186,6 +204,8 @@ func TestReplayReadsARecordingFromOutsideTheRepository(t *testing.T) {
 }
 
 func TestReplayReadsClaudeCodeTranscriptsJudgedByTheBashVersion(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	outside := t.TempDir()
 	write(t, outside, "replay.toml", heavyPnpmTest)
@@ -218,6 +238,8 @@ func TestReplayReadsClaudeCodeTranscriptsJudgedByTheBashVersion(t *testing.T) {
 }
 
 func TestSentCallGivesTheSameResultAsTheCommand(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	p.write(filepath.Join(p.checkout, "ibx.toml"), "[commands.printf]\nheavy = true\n")
 	command := `printf '%s|%s\n' "it's" "$((6*7))"; echo "to stderr" >&2; exit 3`

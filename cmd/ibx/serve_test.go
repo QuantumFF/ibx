@@ -46,6 +46,8 @@ func listening(port int) bool {
 }
 
 func TestServeOpensTheServersPortOnTheSenderUntilTheRunStops(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 	write(t, o.checkout, "page.txt", "served from the Machine\n")
 	port := freePort(t)
@@ -96,6 +98,8 @@ func TestServeOpensTheServersPortOnTheSenderUntilTheRunStops(t *testing.T) {
 }
 
 func TestServeFailsBeforeTheRunWhenTheSendersPortIsTaken(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 	taken, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -116,6 +120,8 @@ func TestServeFailsBeforeTheRunWhenTheSendersPortIsTaken(t *testing.T) {
 }
 
 func TestServeRefusesAPortThatIsNotANumber(t *testing.T) {
+	t.Parallel()
+
 	sender := harness.NewSender(t)
 	exit, _, stderr := run(t, sender.Command(harness.BuildIBX(t, ""), "serve", "http", "true"))
 	if exit != ibxFailure || !hasIBXPrefix(stderr) {
@@ -124,6 +130,8 @@ func TestServeRefusesAPortThatIsNotANumber(t *testing.T) {
 }
 
 func TestServeOpensThePortAgainAfterADroppedConnection(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 	write(t, o.checkout, "page.txt", "served from the Machine\n")
 	port := freePort(t)

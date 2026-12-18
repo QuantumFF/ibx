@@ -59,6 +59,8 @@ func (p *project) codexHook(dir, command string) (exit int, stdout string, reply
 }
 
 func TestCodexHookRewritesAHeavyCommandIntoOneSandboxedIbxCall(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	exit, _, reply := p.codexHook(p.checkout, "pnpm test")
 	out := reply.HookSpecificOutput
@@ -74,6 +76,8 @@ func TestCodexHookRewritesAHeavyCommandIntoOneSandboxedIbxCall(t *testing.T) {
 }
 
 func TestCodexHookSendsACommandWithASingleQuoteAsBase64(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	_, _, reply := p.codexHook(p.checkout, "pnpm test -- --grep \"it's\"")
 	got := reply.HookSpecificOutput.UpdatedInput
@@ -83,6 +87,8 @@ func TestCodexHookSendsACommandWithASingleQuoteAsBase64(t *testing.T) {
 }
 
 func TestCodexHookLeavesALocalCommandAlone(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	exit, stdout, _ := p.codexHook(p.checkout, "ls -la")
 	if exit != 0 || strings.TrimSpace(stdout) != "" {
@@ -91,6 +97,8 @@ func TestCodexHookLeavesALocalCommandAlone(t *testing.T) {
 }
 
 func TestCodexHookGivesAdviceWithoutRewriting(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	exit, _, reply := p.codexHook(p.checkout, "git commit -am wip && pnpm test")
 	out := reply.HookSpecificOutput
@@ -103,6 +111,8 @@ func TestCodexHookGivesAdviceWithoutRewriting(t *testing.T) {
 }
 
 func TestCodexHookDeniesAMeaninglessKeepLocalReason(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	exit, _, reply := p.codexHook(p.checkout, "IBX_LOCAL=1 pnpm test")
 	out := reply.HookSpecificOutput
@@ -112,6 +122,8 @@ func TestCodexHookDeniesAMeaninglessKeepLocalReason(t *testing.T) {
 }
 
 func TestCodexHookWarnsThePersonWhenRoutingFails(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	p.write(filepath.Join(p.checkout, "ibx.toml"), "not toml [")
 	exit, _, reply := p.codexHook(p.checkout, "pnpm test")
@@ -121,6 +133,8 @@ func TestCodexHookWarnsThePersonWhenRoutingFails(t *testing.T) {
 }
 
 func TestSandboxedRunThatHasToRunOnTheSenderIsHandedBack(t *testing.T) {
+	t.Parallel()
+
 	ibx := harness.BuildIBX(t, "")
 	sender := harness.NewSender(t)
 	dir := t.TempDir()
@@ -206,6 +220,8 @@ func ibxHookCommands(groups []map[string]any) []string {
 }
 
 func TestCodexInstallShowsTheExactRuleAndItsRiskAndAddsItOnlyWithConsent(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	c := newCodexHome(p)
 
@@ -239,6 +255,8 @@ func TestCodexInstallShowsTheExactRuleAndItsRiskAndAddsItOnlyWithConsent(t *test
 }
 
 func TestCodexInstallNeedsAPersonForTheRule(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	c := newCodexHome(p)
 	exit, _, stderr := p.ibxIn(p.sender.Home, "hook", "install", "codex")
@@ -251,6 +269,8 @@ func TestCodexInstallNeedsAPersonForTheRule(t *testing.T) {
 }
 
 func TestCodexInstallKeepsOtherHooksAndWarnsAboutRewrites(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	c := newCodexHome(p)
 	p.write(filepath.Join(c.path, "hooks.json"), `{"hooks": {
@@ -291,6 +311,8 @@ func TestCodexInstallKeepsOtherHooksAndWarnsAboutRewrites(t *testing.T) {
 }
 
 func TestCodexInstallSaysWhenTheHookWaitsForApproval(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	c := newCodexHome(p)
 	c.installInTerminal("y")
@@ -321,6 +343,8 @@ func TestCodexInstallSaysWhenTheHookWaitsForApproval(t *testing.T) {
 }
 
 func TestCodexRemoveTakesOutOnlyIbx(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	c := newCodexHome(p)
 	p.write(filepath.Join(c.path, "hooks.json"), `{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "notify-send done"}]}]}}`)
@@ -339,6 +363,8 @@ func TestCodexRemoveTakesOutOnlyIbx(t *testing.T) {
 }
 
 func TestCodexAllowsTheSandboxedCallByTheRuleIbxWrites(t *testing.T) {
+	t.Parallel()
+
 	codex, err := exec.LookPath("codex")
 	if err != nil {
 		t.Skip("codex isn't installed")

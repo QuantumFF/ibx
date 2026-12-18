@@ -9,6 +9,8 @@ import (
 )
 
 func TestInsideWSLIbxSaysOnceThatWSLIsExperimental(t *testing.T) {
+	t.Parallel()
+
 	ibx := harness.BuildIBX(t, "")
 	sender := harness.NewSender(t)
 
@@ -31,6 +33,8 @@ func TestInsideWSLIbxSaysOnceThatWSLIsExperimental(t *testing.T) {
 }
 
 func TestOutsideWSLIbxPrintsNoNotice(t *testing.T) {
+	t.Parallel()
+
 	if os.Getenv("WSL_DISTRO_NAME") != "" {
 		t.Skip("this Sender is inside WSL")
 	}

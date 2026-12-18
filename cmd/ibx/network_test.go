@@ -9,6 +9,8 @@ import (
 var mayUseSockets = map[string]bool{}
 
 func TestIbxLinksNoCodeThatOpensNetworkConnections(t *testing.T) {
+	t.Parallel()
+
 	list := exec.Command("go", "list", "-deps", "-f", "{{.ImportPath}} {{join .Imports \" \"}}", "./cmd/ibx")
 	list.Dir = repoRoot(t)
 	list.Env = append(list.Environ(), "CGO_ENABLED=0", "GOOS=linux")
