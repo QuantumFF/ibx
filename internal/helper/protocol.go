@@ -51,6 +51,7 @@ type Request struct {
 	Seen       int               `json:"seen,omitempty"`
 	Short      bool              `json:"short,omitempty"`
 	Setup      *SetupMark        `json:"setup,omitempty"`
+	SetupFor   string            `json:"setup_for,omitempty"`
 	Setups     []string          `json:"setups,omitempty"`
 	Sender     bool              `json:"sender,omitempty"`
 	Password   string            `json:"password,omitempty"`

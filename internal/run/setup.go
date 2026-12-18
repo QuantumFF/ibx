@@ -51,7 +51,7 @@ func (r *remoteRun) setUp(m remote.Machine, h helper.Helper, base helper.Request
 	for _, s := range r.needed {
 		report.Say(fmt.Sprintf("running %s on %s, which hasn't run this version of it", s.Name(), m.Name))
 		req := base
-		req.Run, req.Dir, req.Command, req.Setup = newID(), r.checkout.Root, s.Command(), &s.Mark
+		req.Run, req.Dir, req.Command, req.Setup, req.SetupFor = newID(), r.checkout.Root, s.Command(), &s.Mark, r.entry.Run
 		if len(s.Sudo()) > 0 {
 			req.Password = password
 		}

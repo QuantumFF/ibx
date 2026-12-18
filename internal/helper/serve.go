@@ -216,7 +216,7 @@ func startUnlessRefused(d runDir, req Request) (runDir, *Result, error) {
 	if err != nil || done != nil || other != "" {
 		return other, done, err
 	}
-	if err := refuseNewRun(req.State, req.Run); err != nil {
+	if err := refuseNewRun(req.State, req.SetupFor); err != nil {
 		return "", nil, err
 	}
 	if err := writeSetup(req.State, req.Setup.Key, SetupRecord{Digest: req.Setup.Digest, Status: SetupRunning, Run: req.Run}); err != nil {
