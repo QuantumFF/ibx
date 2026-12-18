@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QuantumFF/ibx/internal/harness"
 	"github.com/chromedp/chromedp"
 )
 
@@ -59,7 +60,12 @@ type dashboardProcess struct {
 
 func startDashboard(t *testing.T, s *senderOnly) *dashboardProcess {
 	t.Helper()
-	cmd := s.sender.Command(s.ibx, "dashboard")
+	return startDashboardOn(t, s.sender, s.ibx)
+}
+
+func startDashboardOn(t *testing.T, sender *harness.Sender, ibx string) *dashboardProcess {
+	t.Helper()
+	cmd := sender.Command(ibx, "dashboard")
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)

@@ -95,17 +95,14 @@ func (s *Server) Serve() error {
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 	for _, p := range s.pages {
-		pattern := "GET " + p.Path
-		if strings.HasSuffix(p.Path, "/") {
-			pattern += "{$}"
-		}
-		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		mux.HandleFunc("GET "+exactly(p.Path), func(w http.ResponseWriter, r *http.Request) {
 			s.servePage(w, p, r.URL.Query())
 		})
 	}
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static())))
 	mux.HandleFunc("GET /events", s.serveEvents)
 	mux.HandleFunc("POST "+machinesPath, s.manageMachine)
+	mux.HandleFunc("POST /queue/move", s.moveInQueue)
 	mux.HandleFunc("GET /api/machines", func(w http.ResponseWriter, r *http.Request) {
 		machines, err := s.ops.Machines()
 		answer(w, machines, err)
@@ -136,6 +133,13 @@ func (s *Server) routes() http.Handler {
 		http.Redirect(w, r, "/run?"+url.Values{"id": {id}}.Encode(), http.StatusSeeOther)
 	})
 	return mux
+}
+
+func exactly(path string) string {
+	if strings.HasSuffix(path, "/") {
+		return path + "{$}"
+	}
+	return path
 }
 
 func (s *Server) servePage(w http.ResponseWriter, p *page, query url.Values) {

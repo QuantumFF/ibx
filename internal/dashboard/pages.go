@@ -43,6 +43,7 @@ func newPages() ([]*page, error) {
 		{Path: machinesPath, Title: "Machines", file: "machines.html", load: loadMachines, fixed: loadAddMachine},
 		{Path: "/runs", Title: "Runs", file: "runs.html", query: searchRuns, controls: runsControls},
 		{Path: "/run", Title: "Run", Hidden: true, file: "run.html", query: loadRun},
+		{Path: "/queue", Title: "Queue", file: "queue.html", load: loadQueue},
 	}
 	funcs := template.FuncMap{"when": when, "took": took, "exit": exit, "join": join}
 	for _, p := range pages {

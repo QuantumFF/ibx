@@ -35,6 +35,8 @@ func (pool) Machines() ([]run.MachineStatus, error) {
 
 func (pool) Queue() ([]run.Queued, error) { return nil, nil }
 
+func (pool) MoveInQueue(string, int) error { return nil }
+
 func (pool) Log(runlog.Filter) ([]runlog.Entry, error) { return nil, nil }
 
 func (pool) Stop(id string) error { return errors.New("no Machine in the Pool has the Run " + id) }

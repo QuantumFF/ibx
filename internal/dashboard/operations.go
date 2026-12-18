@@ -14,6 +14,7 @@ import (
 type Operations interface {
 	Machines() ([]run.MachineStatus, error)
 	Queue() ([]run.Queued, error)
+	MoveInQueue(run string, position int) error
 	Log(runlog.Filter) ([]runlog.Entry, error)
 	MachineSettings() ([]machine.Configured, error)
 	ChangeMachine(name string, changes ...helper.SettingChange) (helper.Settings, error)
@@ -40,6 +41,10 @@ func (s sender) Machines() ([]run.MachineStatus, error) {
 
 func (s sender) Queue() ([]run.Queued, error) {
 	return run.Queue(s.dirs)
+}
+
+func (s sender) MoveInQueue(id string, position int) error {
+	return run.MoveInQueue(s.dirs, id, position)
 }
 
 func (s sender) Log(f runlog.Filter) ([]runlog.Entry, error) {
