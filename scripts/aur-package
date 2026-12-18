@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 3 ]]; then
+  echo "usage: scripts/aur-package VERSION SHA256SUMS OUTPUT_FOLDER" >&2
+  exit 2
+fi
+
+version=${1#v}
+sums=$2
+out=$3
+if [[ ! $version =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+  echo "scripts/aur-package: '$version' is not a release version such as 0.1.0" >&2
+  exit 2
+fi
+
+sum() {
+  local found
+  found=$(awk -v name="$1" '$2 == name || $2 == "*" name { print $1 }' "$sums")
+  if [[ ! $found =~ ^[0-9a-f]{64}$ ]]; then
+    echo "scripts/aur-package: $sums has no SHA-256 sum for $1" >&2
+    exit 1
+  fi
+  echo "$found"
+}
+
+amd64=$(sum ibx-linux-amd64)
+arm64=$(sum ibx-linux-arm64)
+
+mkdir -p "$out"
+sed -e "s/@VERSION@/$version/" -e "s/@SHA256_AMD64@/$amd64/" -e "s/@SHA256_ARM64@/$arm64/" \
+  "$(dirname "$0")/../packaging/aur/PKGBUILD.in" >"$out/PKGBUILD"

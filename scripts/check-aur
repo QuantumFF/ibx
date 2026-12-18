@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 2 ]]; then
+  echo "usage: scripts/check-aur VERSION RELEASE_FOLDER" >&2
+  exit 2
+fi
+
+version=${1#v}
+release=$(cd "$2" && pwd)
+root=$(cd "$(dirname "$0")/.." && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+"$root/scripts/aur-package" "$version" "$release/SHA256SUMS" "$work"
+for arch in amd64 arm64; do
+  cp "$release/ibx-linux-$arch" "$work/ibx-$version-linux-$arch"
+done
+
+cd "$work"
+makepkg --nodeps --noconfirm
+expected=(
+  'Missing Maintainer tag'
+  'lacks FULL RELRO'
+  'lacks PIE'
+  "Dependency included, but may not be needed ('git')"
+  "Dependency included, but may not be needed ('openssh')"
+  "Dependency included, but may not be needed ('rsync')"
+)
+{ namcap PKGBUILD && namcap ./*.pkg.tar.zst; } >namcap.txt
+cat namcap.txt
+if unexpected=$(grep -vF "${expected[@]/#/-e}" namcap.txt); then
+  echo "scripts/check-aur: namcap found problems:" >&2
+  echo "$unexpected" >&2
+  exit 1
+fi
+
+package=$(echo ./*.pkg.tar.zst)
+mkdir unpacked
+bsdtar -xf "$package" -C unpacked
+got=$(unpacked/usr/bin/ibx version)
+if [[ $got != "ibx $version" ]]; then
+  echo "scripts/check-aur: the packaged ibx printed '$got', want 'ibx $version'" >&2
+  exit 1
+fi
+echo "scripts/check-aur: $(basename "$package") installs ibx $version"
