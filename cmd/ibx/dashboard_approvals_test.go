@@ -6,7 +6,6 @@ import (
 	"net/http/cookiejar"
 	"net/url"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -14,26 +13,9 @@ import (
 	"github.com/chromedp/chromedp"
 )
 
-func startDashboardInTerminal(t *testing.T, sender *harness.Sender, ibx string) string {
+func approvalsPage(t *testing.T, ctx context.Context, d *dashboardProcess) {
 	t.Helper()
-	cmd := sender.Command(ibx, "dashboard")
-	cmd.Env = append(cmd.Env, "DISPLAY=", "WAYLAND_DISPLAY=")
-	term := harness.StartInTerminal(t, cmd)
-	term.WaitFor(t, "It stops")
-	link := regexp.MustCompile(`http://\S+`).FindString(term.Output())
-	if link == "" {
-		t.Fatalf("ibx dashboard printed no link:\n%s", term.Output())
-	}
-	return link
-}
-
-func approvalsPage(t *testing.T, ctx context.Context, link string) {
-	t.Helper()
-	u, err := url.Parse(link)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := chromedp.Do(ctx, chromedp.Navigate(link), chromedp.Navigate(u.Scheme+"://"+u.Host+"/approvals"), chromedp.WaitVisible(chromedp.CSS("#waiting-heading"))); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/approvals")), chromedp.WaitVisible(chromedp.CSS("#waiting-heading"))); err != nil {
 		t.Fatalf("opening the Approvals page: %v", err)
 	}
 }
@@ -78,10 +60,9 @@ func TestADashboardAnAgentStartedOnlyListsApprovals(t *testing.T) {
 	p := newProject(t)
 	p.write(filepath.Join(p.checkout, "ibx.toml"), "os = \"linux\"\n")
 	id := p.waitingSettings()
-	s := &senderOnly{ibx: p.ibx, sender: p.sender, checkout: p.checkout}
-	d := startDashboard(t, s)
+	d := startDashboard(t, p.sender, p.ibx)
 
-	approvalsPage(t, ctx, d.link)
+	approvalsPage(t, ctx, d)
 	if err := chromedp.Do(ctx, chromedp.WaitVisible(chromedp.CSS(`[data-approval="`+id+`"]`))); err != nil {
 		t.Fatal(err)
 	}

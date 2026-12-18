@@ -2,7 +2,6 @@ package main_test
 
 import (
 	"context"
-	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -81,12 +80,8 @@ func TestTheDashboardReordersTheQueueByKeyboardAndPointer(t *testing.T) {
 	}
 	third, _ := waitingRun(t, q.ibx, q.sender, "echo third")
 
-	d := startDashboardOn(t, q.sender, q.ibx)
-	link, err := url.Parse(d.link)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := chromedp.Do(ctx, chromedp.Navigate(d.link), chromedp.Navigate(link.Scheme+"://"+link.Host+"/queue"), chromedp.WaitVisible(chromedp.CSS(`[data-queued="`+third+`"]`))); err != nil {
+	d := startDashboard(t, q.sender, q.ibx)
+	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/queue")), chromedp.WaitVisible(chromedp.CSS(`[data-queued="`+third+`"]`))); err != nil {
 		t.Fatalf("opening the Queue page: %v", err)
 	}
 	waitForOrder(t, q, ctx, waitForTerminal)

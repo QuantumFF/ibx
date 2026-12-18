@@ -22,16 +22,8 @@ func TestTheDashboardReadsStopsAndSearchesRuns(t *testing.T) {
 	waitUntil(t, "the Run to start", 30*time.Second, func() bool { return hostProcesses(t, sleep) != "" })
 	id := runID(t, s, command)
 
-	d := startDashboard(t, s)
-	link, err := url.Parse(d.link)
-	if err != nil {
-		t.Fatal(err)
-	}
-	link.Path = "/run"
-	query := link.Query()
-	query.Set("id", id)
-	link.RawQuery = query.Encode()
-	if err := chromedp.Do(ctx, chromedp.Navigate(link.String()), chromedp.WaitVisible(chromedp.CSS("#stop"))); err != nil {
+	d := startDashboard(t, s.sender, s.ibx)
+	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/run?"+url.Values{"id": {id}}.Encode())), chromedp.WaitVisible(chromedp.CSS("#stop"))); err != nil {
 		t.Fatalf("opening the Run's page: %v", err)
 	}
 	output, err := chromedp.Run(ctx, chromedp.Text(chromedp.CSS("#output")))
@@ -53,9 +45,7 @@ func TestTheDashboardReadsStopsAndSearchesRuns(t *testing.T) {
 		t.Errorf("the page says %q about the stopped Run: %v", state, err)
 	}
 
-	link.Path = "/runs"
-	link.RawQuery = ""
-	if err := chromedp.Do(ctx, chromedp.Navigate(link.String()),
+	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/runs")),
 		chromedp.SetValue(chromedp.CSS("#exit"), "failed"),
 		chromedp.SetValue(chromedp.CSS("#command"), "echo"),
 		chromedp.SetValue(chromedp.CSS("#machine"), s.sender.Name),

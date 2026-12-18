@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	_ "embed"
+	"net/url"
 	"os"
 	"os/exec"
 	"regexp"
@@ -58,12 +59,7 @@ type dashboardProcess struct {
 	done chan error
 }
 
-func startDashboard(t *testing.T, s *senderOnly) *dashboardProcess {
-	t.Helper()
-	return startDashboardOn(t, s.sender, s.ibx)
-}
-
-func startDashboardOn(t *testing.T, sender *harness.Sender, ibx string) *dashboardProcess {
+func startDashboard(t *testing.T, sender *harness.Sender, ibx string) *dashboardProcess {
 	t.Helper()
 	cmd := sender.Command(ibx, "dashboard")
 	out, err := cmd.StdoutPipe()
@@ -82,6 +78,37 @@ func startDashboardOn(t *testing.T, sender *harness.Sender, ibx string) *dashboa
 	d := &dashboardProcess{cmd: cmd, link: link, done: make(chan error, 1)}
 	go func() { d.done <- cmd.Wait() }()
 	return d
+}
+
+func startDashboardInTerminal(t *testing.T, sender *harness.Sender, ibx string) *dashboardProcess {
+	t.Helper()
+	cmd := sender.Command(ibx, "dashboard")
+	cmd.Env = append(cmd.Env, "DISPLAY=", "WAYLAND_DISPLAY=")
+	term := harness.StartInTerminal(t, cmd)
+	term.WaitFor(t, "It stops")
+	link := regexp.MustCompile(`http://\S+`).FindString(term.Output())
+	if link == "" {
+		t.Fatalf("ibx dashboard printed no link:\n%s", term.Output())
+	}
+	return &dashboardProcess{link: link}
+}
+
+func (d *dashboardProcess) page(t *testing.T, path string) string {
+	t.Helper()
+	link, err := url.Parse(d.link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at, err := url.Parse(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := link.Query()
+	for name, values := range at.Query() {
+		query[name] = values
+	}
+	link.Path, link.RawQuery = at.Path, query.Encode()
+	return link.String()
 }
 
 type shownRun struct {
@@ -177,7 +204,7 @@ func TestTheDashboardShowsWhatTheTerminalReportsAndStopsWhenClosed(t *testing.T)
 		t.Fatalf("ibx status reported %+v, want the Sender with the Run %q", terminal, sleep)
 	}
 
-	d := startDashboard(t, s)
+	d := startDashboard(t, s.sender, s.ibx)
 	if err := chromedp.Do(ctx, chromedp.Navigate(d.link), chromedp.WaitVisible(chromedp.CSS("[data-run]"))); err != nil {
 		t.Fatalf("opening the dashboard: %v", err)
 	}

@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QuantumFF/ibx/internal/dashboard"
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/run"
 )
@@ -55,10 +54,8 @@ func newWaitingPool() *waitingPool {
 }
 
 func TestTheQueuePageShowsEachRunsPlaceAndWhyItWaits(t *testing.T) {
-	s := serveWith(t, newWaitingPool(), defaults()).server
-	c := browser(t)
-	get(t, c, s.Link(), nil)
-	status, body := get(t, c, base(t, s.Link())+"/queue", nil)
+	s := open(t, newWaitingPool(), defaults())
+	status, body := s.get(t, "/queue")
 	if status != http.StatusOK {
 		t.Fatalf("/queue answered %d\n%s", status, body)
 	}
@@ -69,32 +66,12 @@ func TestTheQueuePageShowsEachRunsPlaceAndWhyItWaits(t *testing.T) {
 	}
 }
 
-func postMove(t *testing.T, c *http.Client, s *dashboard.Server, form url.Values) *http.Response {
-	t.Helper()
-	root := base(t, s.Link())
-	req, err := http.NewRequest(http.MethodPost, root+"/queue/move", strings.NewReader(form.Encode()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Origin", root)
-	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	resp, err := c.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = resp.Body.Close()
-	return resp
-}
-
 func TestMovingARunMovesItInThePoolAndGoesBackToTheQueue(t *testing.T) {
 	p := newWaitingPool()
-	s := serveWith(t, p, defaults()).server
-	c := browser(t)
-	get(t, c, s.Link(), nil)
-	resp := postMove(t, c, s, url.Values{"run": {"bb"}, "position": {"1"}})
-	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/queue" {
-		t.Errorf("moving answered %d to %q, want %d to /queue", resp.StatusCode, resp.Header.Get("Location"), http.StatusSeeOther)
+	s := open(t, p, defaults())
+	status, to := s.redirect(t, "/queue/move", url.Values{"run": {"bb"}, "position": {"1"}})
+	if status != http.StatusSeeOther || to != "/queue" {
+		t.Errorf("moving answered %d to %q, want %d to /queue", status, to, http.StatusSeeOther)
 	}
 	if want := []move{{"bb", 1}}; !slices.Equal(p.moves, want) {
 		t.Errorf("the dashboard moved %v, want %v", p.moves, want)
@@ -103,14 +80,12 @@ func TestMovingARunMovesItInThePoolAndGoesBackToTheQueue(t *testing.T) {
 
 func TestAMoveThatFailsSaysWhy(t *testing.T) {
 	p := newWaitingPool()
-	s := serveWith(t, p, defaults()).server
-	c := browser(t)
-	get(t, c, s.Link(), nil)
-	if resp := postMove(t, c, s, url.Values{"run": {"gone"}, "position": {"1"}}); resp.StatusCode != http.StatusConflict {
-		t.Errorf("moving a Run that isn't waiting answered %d, want %d", resp.StatusCode, http.StatusConflict)
+	s := open(t, p, defaults())
+	if status, _ := s.redirect(t, "/queue/move", url.Values{"run": {"gone"}, "position": {"1"}}); status != http.StatusConflict {
+		t.Errorf("moving a Run that isn't waiting answered %d, want %d", status, http.StatusConflict)
 	}
-	if resp := postMove(t, c, s, url.Values{"run": {"bb"}, "position": {"first"}}); resp.StatusCode != http.StatusBadRequest {
-		t.Errorf("moving to a position that isn't a number answered %d, want %d", resp.StatusCode, http.StatusBadRequest)
+	if status, _ := s.redirect(t, "/queue/move", url.Values{"run": {"bb"}, "position": {"first"}}); status != http.StatusBadRequest {
+		t.Errorf("moving to a position that isn't a number answered %d, want %d", status, http.StatusBadRequest)
 	}
 	if want := []move{{"gone", 1}}; !slices.Equal(p.moves, want) {
 		t.Errorf("the dashboard moved %v, want %v", p.moves, want)
@@ -119,12 +94,10 @@ func TestAMoveThatFailsSaysWhy(t *testing.T) {
 
 func TestAMoveFromAnotherSiteIsRefused(t *testing.T) {
 	p := newWaitingPool()
-	s := serveWith(t, p, defaults()).server
-	c := browser(t)
-	get(t, c, s.Link(), nil)
-	req, _ := http.NewRequest(http.MethodPost, base(t, s.Link())+"/queue/move", strings.NewReader("run=bb&position=1"))
+	s := open(t, p, defaults())
+	req, _ := http.NewRequest(http.MethodPost, s.root+"/queue/move", strings.NewReader("run=bb&position=1"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	resp, err := c.Do(req)
+	resp, err := s.client.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
