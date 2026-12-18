@@ -62,6 +62,7 @@ mkdir -p ~/tools && echo tool > ~/tools/made-by-setup
 `
 
 func TestAProjectsSetupScriptRunsBeforeItsFirstRunOnAMachine(t *testing.T) {
+	t.Parallel()
 	p := newSetupPool(t, 1, map[string]string{"a.txt": "a\n"})
 	m := p.machines[0]
 	p.save(t, p.checkout, countingScript)
@@ -77,6 +78,7 @@ func TestAProjectsSetupScriptRunsBeforeItsFirstRunOnAMachine(t *testing.T) {
 }
 
 func TestChangingANamedFileReplaysTheSetupScript(t *testing.T) {
+	t.Parallel()
 	p := newSetupPool(t, 1, map[string]string{"deps.lock": "one\n", "README": "r\n"})
 	m := p.machines[0]
 	p.save(t, p.checkout, countingScript+"replay_on = [\"deps.lock\"]\n")
@@ -96,6 +98,7 @@ func TestChangingANamedFileReplaysTheSetupScript(t *testing.T) {
 }
 
 func TestANewMachineGetsTheSetupScriptBeforeItsFirstRun(t *testing.T) {
+	t.Parallel()
 	p := newSetupPool(t, 1, map[string]string{"a.txt": "a\n"})
 	p.save(t, p.checkout, countingScript)
 	setLoad(t, p.machines[0], 7)
@@ -112,6 +115,7 @@ func TestANewMachineGetsTheSetupScriptBeforeItsFirstRun(t *testing.T) {
 }
 
 func TestASharedSetupScriptRunsOncePerMachineForEveryProjectThatUsesIt(t *testing.T) {
+	t.Parallel()
 	p := newSetupPool(t, 1, map[string]string{"a.txt": "a\n"})
 	m := p.machines[0]
 	second := p.sender.NewCheckout(t, map[string]string{"b.txt": "b\n"})
@@ -130,6 +134,7 @@ func TestASharedSetupScriptRunsOncePerMachineForEveryProjectThatUsesIt(t *testin
 }
 
 func TestAFailedSetupScriptReachesTheAgentAndKeepsTheMachineOutOfTheProject(t *testing.T) {
+	t.Parallel()
 	p := newSetupPool(t, 2, map[string]string{"a.txt": "a\n"})
 	broken, other := p.machines[0], p.machines[1]
 	setLoad(t, broken, 0)
@@ -161,6 +166,7 @@ func TestAFailedSetupScriptReachesTheAgentAndKeepsTheMachineOutOfTheProject(t *t
 }
 
 func TestASetupScriptFromSettingsIbxDidNotSaveDoesNotRun(t *testing.T) {
+	t.Parallel()
 	p := newSetupPool(t, 1, map[string]string{"a.txt": "a\n"})
 	write(t, p.checkout, "ibx.toml", countingScript)
 
@@ -174,6 +180,7 @@ func TestASetupScriptFromSettingsIbxDidNotSaveDoesNotRun(t *testing.T) {
 }
 
 func TestASetupScriptWithSudoFailsWithAClearMessage(t *testing.T) {
+	t.Parallel()
 	p := newSetupPool(t, 1, map[string]string{"a.txt": "a\n"})
 	p.save(t, p.checkout, "[setup]\nscript = \"\"\"\necho ran >> ~/project-setups\nsudo apk add nodejs\n\"\"\"\n")
 
