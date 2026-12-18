@@ -1,0 +1,89 @@
+{"command": "pnpm test", "expected": "send"}
+{"command": "pnpm test --run src/cart.test.ts", "expected": "send"}
+{"command": "pnpm build && pnpm test", "expected": "send"}
+{"command": "cd /home/u/src/shop/web && pnpm test", "expected": "send"}
+{"command": "cd web; pnpm build", "expected": "send"}
+{"command": "CI=1 pnpm test", "expected": "send"}
+{"command": "timeout 600 pnpm test", "expected": "send"}
+{"command": "env NODE_ENV=test pnpm test", "expected": "send"}
+{"command": "nice -n 10 go test ./...", "expected": "send"}
+{"command": "time go test ./internal/...", "expected": "send"}
+{"command": "go test ./... 2>&1 | tail -50", "expected": "send"}
+{"command": "pnpm test > out.txt; echo $?", "expected": "send"}
+{"command": "(cd web && pnpm build)", "expected": "send"}
+{"command": "echo \"$(pnpm build)\"", "expected": "send"}
+{"command": "bash -c 'pnpm test'", "expected": "send"}
+{"command": "./node_modules/.bin/vitest run", "expected": "send"}
+{"command": "pnpm exec playwright test --project chromium", "expected": "send"}
+{"command": "pnpm test -- --grep \"it's here\"", "expected": "send"}
+{"command": "if go test ./...; then echo ok; fi", "expected": "send"}
+{"command": "for p in a b; do pnpm test $p; done", "expected": "send"}
+{"command": "pnpm test <<'EOF'\nline\nEOF", "expected": "send"}
+{"command": "pnpm lint", "expected": "local"}
+{"command": "pnpm install", "expected": "local"}
+{"command": "pnpm testing", "expected": "local"}
+{"command": "ls -la", "expected": "local"}
+{"command": "cat package.json", "expected": "local"}
+{"command": "git status", "expected": "local"}
+{"command": "git diff main...HEAD", "expected": "local"}
+{"command": "git log --oneline -5", "expected": "local"}
+{"command": "git commit -m 'pnpm test passes'", "expected": "local"}
+{"command": "echo pnpm test", "expected": "local"}
+{"command": "rg 'pnpm test' docs", "expected": "local"}
+{"command": "git push origin HEAD", "expected": "local"}
+{"command": "gh pr view 12", "expected": "local"}
+{"command": "ibx run 'pnpm test'", "expected": "local"}
+{"command": "ibx run --b64 cG5wbSB0ZXN0", "expected": "local"}
+{"command": "pnpm test &&", "expected": "local"}
+{"command": "", "expected": "local"}
+{"command": "git add -A && git commit -m wip && pnpm test", "expected": "advice"}
+{"command": "pnpm test && git push", "expected": "advice"}
+{"command": "pnpm build; gh pr create --fill", "expected": "advice"}
+{"command": "git -C /home/u/src/shop checkout main && go test ./...", "expected": "advice"}
+{"command": "go test ./... && git stash pop", "expected": "advice"}
+{"command": "sudo docker ps; pnpm test", "expected": "advice"}
+{"command": "pnpm test && ssh box uptime", "expected": "advice"}
+{"command": "pnpm build && pnpm publish", "expected": "advice"}
+{"command": "git fetch && go test ./...", "expected": "advice"}
+{"command": "git branch -D old && pnpm test", "expected": "advice"}
+{"command": "git update-index --assume-unchanged config.json && pnpm test", "expected": "advice"}
+{"command": "git update-index --refresh; go test ./...", "expected": "advice"}
+{"command": "git read-tree HEAD && go test ./...", "expected": "advice"}
+{"command": "git checkout-index -a -f && pnpm test", "expected": "advice"}
+{"command": "git symbolic-ref HEAD refs/heads/main && pnpm test", "expected": "advice"}
+{"command": "git tag v1.2.0 && pnpm test", "expected": "advice"}
+{"command": "go test ./... && git cherry-pick abc123", "expected": "advice"}
+{"command": "git submodule update --init && pnpm build", "expected": "advice"}
+{"command": "git stage -A && pnpm test", "expected": "advice"}
+{"command": "git symbolic-ref HEAD && pnpm test", "expected": "send"}
+{"command": "git replace --list && pnpm test", "expected": "send"}
+{"command": "git replace -l 'abc*' && pnpm test", "expected": "send"}
+{"command": "git replace && pnpm test", "expected": "send"}
+{"command": "git replace --format=long && pnpm test", "expected": "send"}
+{"command": "git replace --format long && pnpm test", "expected": "send"}
+{"command": "git replace abc123 def456 && pnpm test", "expected": "advice"}
+{"command": "git replace --graft abc123 && pnpm test", "expected": "advice"}
+{"command": "git replace -d abc123", "expected": "local"}
+{"command": "git tag --list && pnpm test", "expected": "send"}
+{"command": "git update-index --assume-unchanged config.json", "expected": "local"}
+{"command": "git branch && pnpm test", "expected": "send"}
+{"command": "git stash list && pnpm test", "expected": "send"}
+{"command": "git worktree list; pnpm test", "expected": "send"}
+{"command": "git config --get user.name && pnpm test", "expected": "send"}
+{"command": "git rev-parse HEAD && go test ./...", "expected": "send"}
+{"command": "IBX_LOCAL='needs the USB phone on this computer' pnpm test", "expected": "local"}
+{"command": "IBX_LOCAL=\"the dev server on port 5173 runs here\" pnpm exec playwright test", "expected": "local"}
+{"command": "IBX_LOCAL='reads the local Docker volume' ; pnpm test", "expected": "local"}
+{"command": "export IBX_LOCAL='compares against the local database' && pnpm test", "expected": "local"}
+{"command": "IBX_LOCAL='measures this laptop' git commit -m x && pnpm test", "expected": "local"}
+{"command": "IBX_LOCAL=1 pnpm test", "expected": "refuse"}
+{"command": "IBX_LOCAL= pnpm test", "expected": "refuse"}
+{"command": "IBX_LOCAL=true pnpm test", "expected": "refuse"}
+{"command": "IBX_LOCAL=local pnpm test", "expected": "refuse"}
+{"command": "IBX_LOCAL='yes' go test ./...", "expected": "refuse"}
+{"command": "IBX_LOCAL=flaky pnpm test", "expected": "refuse"}
+{"command": "IBX_LOCAL=\"$REASON\" pnpm test", "expected": "refuse"}
+{"command": "IBX_LOCAL=1 ls", "expected": "local"}
+{"command": "cd web && IBX_LOCAL='needs the phone on this computer' pnpm test", "expected": "local"}
+{"command": "cd web && IBX_LOCAL=1 pnpm test", "expected": "refuse"}
+{"command": "echo 'IBX_LOCAL=1' && pnpm test", "expected": "send"}

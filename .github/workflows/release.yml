@@ -1,0 +1,51 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to build as a dry run, such as 0.1.0; nothing is published
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: scripts/check
+      - run: scripts/build-release "$VERSION" bin/release
+        env:
+          VERSION: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: bin/release/
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+          path: bin/release
+      - run: gh release create "$GITHUB_REF_NAME" bin/release/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "ibx ${GITHUB_REF_NAME#v}"
+        env:
+          GH_TOKEN: ${{ github.token }}

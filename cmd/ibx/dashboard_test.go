@@ -1,0 +1,264 @@
+package main_test
+
+import (
+	"bufio"
+	"context"
+	_ "embed"
+	"net/url"
+	"os"
+	"os/exec"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/QuantumFF/ibx/internal/harness"
+	"github.com/chromedp/chromedp"
+)
+
+//go:embed testdata/axe-core/axe.min.js
+var axeSource string
+
+var browserNames = []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "headless_shell"}
+
+func browserPath(t *testing.T) string {
+	t.Helper()
+	if path := os.Getenv("IBX_TEST_CHROME"); path != "" {
+		return path
+	}
+	for _, name := range browserNames {
+		if path, err := exec.LookPath(name); err == nil {
+			return path
+		}
+	}
+	if os.Getenv("CI") != "" {
+		t.Fatalf("CI runs the dashboard's browser tests, and none of %v is on PATH", browserNames)
+	}
+	t.Skipf("the dashboard's browser tests need Chrome or Chromium: put one of %v on PATH or name it in IBX_TEST_CHROME", browserNames)
+	return ""
+}
+
+func openBrowser(t *testing.T) context.Context {
+	t.Helper()
+	options := append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(browserPath(t)), chromedp.NoSandbox, chromedp.WindowSize(1280, 900))
+	allocator, cancelAllocator := chromedp.NewExecAllocator(context.Background(), options...)
+	t.Cleanup(cancelAllocator)
+	browser, cancel := chromedp.NewContext(allocator)
+	t.Cleanup(cancel)
+	if err := chromedp.Do(browser); err != nil {
+		t.Fatalf("starting the browser: %v", err)
+	}
+	ctx, cancelTimeout := context.WithTimeout(browser, 2*time.Minute)
+	t.Cleanup(cancelTimeout)
+	return ctx
+}
+
+type dashboardProcess struct {
+	cmd  *exec.Cmd
+	link string
+	done chan error
+}
+
+func startDashboard(t *testing.T, sender *harness.Sender, ibx string) *dashboardProcess {
+	t.Helper()
+	cmd := sender.Command(ibx, "dashboard")
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	first, err := bufio.NewReader(out).ReadString('\n')
+	link := regexp.MustCompile(`http://\S+`).FindString(first)
+	if err != nil || link == "" {
+		t.Fatalf("ibx dashboard printed %q, want a link: %v", first, err)
+	}
+	d := &dashboardProcess{cmd: cmd, link: link, done: make(chan error, 1)}
+	go func() { d.done <- cmd.Wait() }()
+	return d
+}
+
+func startDashboardInTerminal(t *testing.T, sender *harness.Sender, ibx string) *dashboardProcess {
+	t.Helper()
+	cmd := sender.Command(ibx, "dashboard")
+	cmd.Env = append(cmd.Env, "DISPLAY=", "WAYLAND_DISPLAY=")
+	term := harness.StartInTerminal(t, cmd)
+	term.WaitFor(t, "It stops")
+	link := regexp.MustCompile(`http://\S+`).FindString(term.Output())
+	if link == "" {
+		t.Fatalf("ibx dashboard printed no link:\n%s", term.Output())
+	}
+	return &dashboardProcess{link: link}
+}
+
+func (d *dashboardProcess) page(t *testing.T, path string) string {
+	t.Helper()
+	link, err := url.Parse(d.link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at, err := url.Parse(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := link.Query()
+	for name, values := range at.Query() {
+		query[name] = values
+	}
+	link.Path, link.RawQuery = at.Path, query.Encode()
+	return link.String()
+}
+
+type shownRun struct {
+	Run     string `json:"run"`
+	Command string `json:"command"`
+	Reason  string `json:"reason"`
+}
+
+type shownMachine struct {
+	Name  string     `json:"name"`
+	State string     `json:"state"`
+	Load  string     `json:"load"`
+	Runs  []shownRun `json:"runs"`
+}
+
+const readMachines = `[...document.querySelectorAll("[data-machine]")].map(m => ({
+	name: m.dataset.machine,
+	state: m.querySelector("[data-state]").textContent,
+	load: m.querySelector("[data-load]")?.textContent ?? "",
+	runs: [...m.querySelectorAll("[data-run]")].map(r => ({
+		run: r.dataset.run,
+		command: r.querySelector("[data-command]").textContent,
+		reason: r.querySelector("[data-reason]")?.textContent ?? "",
+	})),
+}))`
+
+func statusOf(t *testing.T, s *senderOnly) []shownMachine {
+	t.Helper()
+	exit, out, stderr := run(t, s.sender.Command(s.ibx, "status"))
+	if exit != 0 {
+		t.Fatalf("ibx status exited %d\nstderr %q", exit, stderr)
+	}
+	var machines []shownMachine
+	for line := range strings.Lines(out) {
+		fields := strings.Split(strings.TrimRight(line, "\n"), "\t")
+		switch {
+		case len(fields) == 3 && fields[0] != "":
+			machines = append(machines, shownMachine{Name: fields[0], State: fields[1], Load: fields[2]})
+		case len(fields) == 4 && fields[0] == "" && len(machines) > 0:
+			last := &machines[len(machines)-1]
+			last.Runs = append(last.Runs, shownRun{Run: fields[1], Command: fields[2], Reason: "Why here: " + fields[3]})
+		default:
+			t.Fatalf("ibx status printed a line it shouldn't: %q\nall of it:\n%s", line, out)
+		}
+	}
+	return machines
+}
+
+type axeResult struct {
+	Violations []struct {
+		ID    string `json:"id"`
+		Help  string `json:"help"`
+		Nodes []struct {
+			Target []string `json:"target"`
+		} `json:"nodes"`
+	} `json:"violations"`
+}
+
+func checkAccessibility(t *testing.T, ctx context.Context, width, height int64) {
+	t.Helper()
+	if err := chromedp.Do(ctx, chromedp.EmulateViewport(width, height), chromedp.Evaluate[chromedp.Void](axeSource)); err != nil {
+		t.Fatalf("loading axe-core at %dx%d: %v", width, height, err)
+	}
+	result, err := chromedp.Run(ctx, chromedp.Evaluate[axeResult](`axe.run(document, {runOnly: {type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"]}})`, chromedp.EvalAwaitPromise))
+	if err != nil {
+		t.Fatalf("checking the page at %dx%d: %v", width, height, err)
+	}
+	overflow, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`document.documentElement.scrollWidth > window.innerWidth`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range result.Violations {
+		t.Errorf("at %d pixels wide, axe found %s: %s at %v", width, v.ID, v.Help, v.Nodes)
+	}
+	if overflow {
+		t.Errorf("at %d pixels wide, the page scrolls sideways", width)
+	}
+}
+
+func TestTheDashboardShowsWhatTheTerminalReportsAndStopsWhenClosed(t *testing.T) {
+	t.Parallel()
+	ctx := openBrowser(t)
+	s := newSenderOnly(t)
+	if exit, _, stderr := s.ibxRun(t, s.checkout, "true"); exit != 0 {
+		t.Fatalf("the first Run exited %d\nstderr %q", exit, stderr)
+	}
+	sleep := uniqueSleep(t)
+	s.start(t, sleep)
+	waitUntil(t, "the Run to start", 30*time.Second, func() bool { return hostProcesses(t, sleep) != "" })
+	s.sender.Pause(t, s.ibx)
+	terminal := statusOf(t, s)
+	if len(terminal) != 1 || len(terminal[0].Runs) != 1 || terminal[0].Runs[0].Command != sleep {
+		t.Fatalf("ibx status reported %+v, want the Sender with the Run %q", terminal, sleep)
+	}
+
+	d := startDashboard(t, s.sender, s.ibx)
+	if err := chromedp.Do(ctx, chromedp.Navigate(d.link), chromedp.WaitVisible(chromedp.CSS("[data-run]"))); err != nil {
+		t.Fatalf("opening the dashboard: %v", err)
+	}
+	page, err := chromedp.Run(ctx, chromedp.Evaluate[[]shownMachine](readMachines))
+	if err != nil {
+		t.Fatalf("reading the dashboard: %v", err)
+	}
+	if len(page) != 1 {
+		t.Fatalf("the page shows %+v, want one Machine", page)
+	}
+	want, got := terminal[0], page[0]
+	if got.Name != want.Name || got.State != want.State || len(got.Runs) != 1 || got.Runs[0] != want.Runs[0] {
+		t.Errorf("the page shows %+v, and ibx status reports %+v", got, want)
+	}
+	loadShape := regexp.MustCompile(`^load \d+\.\d on (\d+) cores, \d+\.\d GiB of \d+\.\d GiB memory free$`)
+	if g, w := loadShape.FindStringSubmatch(got.Load), loadShape.FindStringSubmatch(want.Load); g == nil || w == nil || g[1] != w[1] {
+		t.Errorf("the page shows the load %q, and ibx status reports %q", got.Load, want.Load)
+	}
+
+	if err := chromedp.Do(ctx, chromedp.KeyEvent("\t"), chromedp.KeyEvent("\r")); err != nil {
+		t.Fatal(err)
+	}
+	if focused, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.activeElement.id`)); err != nil || focused != "content" {
+		t.Errorf("Tab then Enter put the focus on %q, want the skip link to move it to the content: %v", focused, err)
+	}
+
+	checkAccessibility(t, ctx, 1280, 900)
+	checkAccessibility(t, ctx, 360, 740)
+
+	id := want.Runs[0].Run
+	if exit, _, stderr := run(t, s.sender.Command(s.ibx, "stop", id)); exit != 0 {
+		t.Fatalf("ibx stop exited %d\nstderr %q", exit, stderr)
+	}
+	reason := chromedp.CSS(`[data-logged="` + id + `"] [data-reason]`)
+	if err := chromedp.Do(ctx, chromedp.WaitNotPresent(chromedp.CSS("[data-run]")), chromedp.WaitVisible(reason)); err != nil {
+		t.Fatalf("waiting for the page to show the stopped Run: %v", err)
+	}
+	logged, err := chromedp.Run(ctx, chromedp.Text(reason))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(logged, "Why there: "+s.sender.Name+" ") {
+		t.Errorf("the page gives the reason %q for the stopped Run", logged)
+	}
+
+	if err := chromedp.Cancel(ctx); err != nil {
+		t.Fatalf("closing the browser: %v", err)
+	}
+	select {
+	case err := <-d.done:
+		if err != nil {
+			t.Errorf("ibx dashboard ended with %v", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("ibx dashboard still runs 30 seconds after the page closed")
+	}
+}
