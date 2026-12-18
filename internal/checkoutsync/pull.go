@@ -222,15 +222,15 @@ func apply(root, staging string, s Stat, b *base, out *Returned) error {
 	}
 	if blocking != "" {
 		file := filepath.Join(root, filepath.FromSlash(blocking))
-		inside := strings.TrimPrefix(s.Path, blocking)
-		runCopy, err := conflictCopy(file, inside != "")
+		inside := strings.TrimPrefix(strings.TrimPrefix(s.Path, blocking), "/")
+		runCopy, err := conflictCopy(file, inside)
 		if err != nil {
 			return err
 		}
-		if err := place(staged, runCopy+filepath.FromSlash(inside)); err != nil {
+		if err := place(staged, filepath.Join(runCopy, filepath.FromSlash(inside))); err != nil {
 			return err
 		}
-		if !slices.ContainsFunc(out.Conflicts, func(c Conflict) bool { return c.File == file }) {
+		if !slices.ContainsFunc(out.Conflicts, func(c Conflict) bool { return c.RunCopy == runCopy }) {
 			out.Conflicts = append(out.Conflicts, Conflict{File: file, RunCopy: runCopy})
 		}
 		b.Files[s.Path] = settled
@@ -250,7 +250,7 @@ func apply(root, staging string, s Stat, b *base, out *Returned) error {
 		}
 		out.Changed = append(out.Changed, s.Path)
 	default:
-		runCopy, err := conflictCopy(target, false)
+		runCopy, err := conflictCopy(target, "")
 		if err != nil {
 			return err
 		}
@@ -271,7 +271,8 @@ func apply(root, staging string, s Stat, b *base, out *Returned) error {
 	return nil
 }
 
-func conflictCopy(file string, folder bool) (string, error) {
+func conflictCopy(file, inside string) (string, error) {
+	folder := inside != ""
 	for n := 1; ; n++ {
 		name := file + ConflictSuffix
 		if n > 1 {
@@ -283,7 +284,16 @@ func conflictCopy(file string, folder bool) (string, error) {
 			return name, nil
 		case err != nil:
 			return "", err
-		case info.IsDir() == folder:
+		case info.IsDir() != folder:
+			continue
+		case !folder:
+			return name, nil
+		}
+		blocking, err := blocker(name, inside)
+		if err != nil {
+			return "", err
+		}
+		if blocking == "" {
 			return name, nil
 		}
 	}

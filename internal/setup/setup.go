@@ -34,6 +34,7 @@ const sudoPrelude = `ibx_sudo_password_%[1]s=
 { IFS= read -r ibx_sudo_password_%[1]s <&3; } 2>/dev/null
 exec 3<&-
 ibx_sudo_%[1]s() { { local -; set +x; } 2>/dev/null; IBX_SUDO_PASSWORD="$ibx_sudo_password_%[1]s" command sudo -k -A "$@"; }
+ibx_sudo_last_%[1]s() { { local -; set +x; } 2>/dev/null; ibx_sudo_%[1]s "$@"; local status=$?; unset ibx_sudo_password_%[1]s; return "$status"; }
 `
 
 func (s Script) Sudo() ([]string, error) {
@@ -52,7 +53,7 @@ func (s Script) Command(usesSudo bool) (string, error) {
 			return "", err
 		}
 		name := hex.EncodeToString(token)
-		rewritten, err := sudo.Rewrite(s.Text, "ibx_sudo_"+name, "unset ibx_sudo_password_"+name)
+		rewritten, err := sudo.Rewrite(s.Text, "ibx_sudo_"+name, "ibx_sudo_last_"+name)
 		if err != nil {
 			return "", err
 		}
