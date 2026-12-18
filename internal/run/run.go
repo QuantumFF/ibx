@@ -31,11 +31,12 @@ import (
 )
 
 type Request struct {
-	Command string
-	Dir     string
-	Agent   string
-	Port    int
-	Dirs    dirs.Dirs
+	Command   string
+	Dir       string
+	Agent     string
+	Sandboxed bool
+	Port      int
+	Dirs      dirs.Dirs
 }
 
 func Execute(req Request, stdout, stderr io.Writer) (code int, err error) {
@@ -68,6 +69,9 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 	if errors.Is(err, project.ErrNotACheckout) {
 		entry.Kind = runlog.KindLocal
 		entry.Reason = "not inside a git repository"
+		if req.Sandboxed {
+			return 0, handBack(req, entry.Reason)
+		}
 		report.Say(req.Dir + " is not inside a git repository, so this command ran here")
 		return local(req, stdout, stderr)
 	}
@@ -308,6 +312,10 @@ func machines(d dirs.Dirs) ([]remote.Machine, error) {
 		machines[i] = remote.Machine{Name: m.Name, Sockets: d.Sockets}
 	}
 	return machines, nil
+}
+
+func handBack(req Request, reason string) error {
+	return fmt.Errorf("ibx didn't run this command, because it has to run on this computer and ibx runs outside your sandbox. Run it again yourself so it stays in your sandbox:\nIBX_LOCAL='ibx handed it back, %s' %s", reason, req.Command)
 }
 
 func local(req Request, stdout, stderr io.Writer) (int, error) {

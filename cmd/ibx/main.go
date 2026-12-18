@@ -15,7 +15,7 @@ import (
 
 var version = dirs.DevelopmentVersion
 
-const usage = "usage: ibx run COMMAND | ibx serve PORT COMMAND | ibx runs | ibx stop RUN | ibx machine add NAME | ibx machine list | ibx log | ibx dirs | ibx settings | ibx project on|off|status|save | ibx approvals | ibx approve NAME | ibx permission allow|withdraw MACHINE | ibx permission list | ibx route | ibx routing on|off|status|replay | ibx version"
+const usage = "usage: ibx run COMMAND | ibx serve PORT COMMAND | ibx runs | ibx stop RUN | ibx machine add NAME | ibx machine list | ibx log | ibx dirs | ibx settings | ibx project on|off|status|save | ibx approvals | ibx approve NAME | ibx permission allow|withdraw MACHINE | ibx permission list | ibx route | ibx routing on|off|status|replay | ibx hook codex | ibx agent install|remove codex | ibx version"
 
 func main() {
 	args := os.Args[1:]
@@ -90,6 +90,14 @@ func main() {
 		if err := routingCommand(args[1:]); err != nil {
 			report.Fail(err.Error())
 		}
+	case len(args) == 2 && args[0] == "hook":
+		if err := hookCommand(args[1]); err != nil {
+			report.Fail(err.Error())
+		}
+	case len(args) >= 1 && args[0] == "agent":
+		if err := agentCommand(args[1:]); err != nil {
+			report.Fail(err.Error())
+		}
 	case len(args) == 2 && args[0] == "project":
 		if err := projectCommand(args[1]); err != nil {
 			report.Fail(err.Error())
@@ -132,18 +140,18 @@ func listMachines() {
 }
 
 func runCommand(args []string, port int) {
-	command, agent, err := routing.ParseCall(args)
+	call, err := routing.ParseCall(args)
 	if err != nil {
 		report.Fail(err.Error())
 	}
-	if agent == "" {
-		agent = os.Getenv("IBX_AGENT")
+	if call.Agent == "" {
+		call.Agent = os.Getenv("IBX_AGENT")
 	}
 	dir, err := os.Getwd()
 	if err != nil {
 		report.Fail(err.Error())
 	}
-	code, err := run.Execute(run.Request{Command: command, Dir: dir, Agent: agent, Port: port, Dirs: resolveDirs()}, os.Stdout, os.Stderr)
+	code, err := run.Execute(run.Request{Command: call.Command, Dir: dir, Agent: call.Agent, Sandboxed: call.Sandboxed, Port: port, Dirs: resolveDirs()}, os.Stdout, os.Stderr)
 	if err != nil {
 		report.Fail(err.Error())
 	}

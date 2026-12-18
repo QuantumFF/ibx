@@ -16,9 +16,10 @@ import (
 const offFile = "routing-off"
 
 type Request struct {
-	Command string `json:"command"`
-	Dir     string `json:"cwd"`
-	Agent   string `json:"agent"`
+	Command   string `json:"command"`
+	Dir       string `json:"cwd"`
+	Agent     string `json:"agent"`
+	Sandboxed bool   `json:"sandboxed"`
 }
 
 func Route(req Request, d dirs.Dirs) (Decision, error) {
@@ -42,7 +43,7 @@ func Route(req Request, d dirs.Dirs) (Decision, error) {
 	decision := Decide(req.Command, loaded.Settings)
 	switch decision.Action {
 	case Send:
-		decision.Call = Call(req.Command, req.Agent)
+		decision.Call = Invocation{Command: req.Command, Agent: req.Agent, Sandboxed: req.Sandboxed}.Line()
 	case KeepLocal, KeepLocalWithAdvice:
 		if decision.Reason != "" {
 			err = logKeptLocal(req, c, decision, d.State)
