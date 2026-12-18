@@ -10,6 +10,8 @@ type Operations interface {
 	Machines() ([]run.MachineStatus, error)
 	Queue() ([]run.Queued, error)
 	Log(runlog.Filter) ([]runlog.Entry, error)
+	Stop(id string) error
+	Output(id string, tail int64) (run.Output, error)
 }
 
 func On(d dirs.Dirs) Operations {
@@ -30,4 +32,12 @@ func (s sender) Queue() ([]run.Queued, error) {
 
 func (s sender) Log(f runlog.Filter) ([]runlog.Entry, error) {
 	return runlog.Read(s.dirs.State, f)
+}
+
+func (s sender) Stop(id string) error {
+	return run.Stop(s.dirs, id)
+}
+
+func (s sender) Output(id string, tail int64) (run.Output, error) {
+	return run.ReadOutput(s.dirs, id, tail)
 }

@@ -11,7 +11,7 @@
 <ul class="runs">
 {{range .Current}}<li data-run="{{.Run}}">
 <code data-command>{{.Command}}</code>
-<p class="meta">Run {{.Run}}{{with .From}} from {{.}}{{end}}</p>
+<p class="meta"><a href="/run?id={{.Run}}">Run {{.Run}}</a>{{with .From}} from {{.}}{{end}}</p>
 {{with .Reason}}<p data-reason>Why here: {{.}}</p>{{end}}
 </li>
 {{end}}</ul>
@@ -34,7 +34,7 @@
 <h2 id="recent-heading">Recent Runs</h2>
 {{if .Recent}}<ul class="runs">
 {{range .Recent}}<li data-logged="{{.Run}}">
-<code>{{.Command}}</code>
+{{if .Run}}<a href="/run?id={{.Run}}"><code>{{.Command}}</code></a>{{else}}<code>{{.Command}}</code>{{end}}
 <p class="meta">{{when .Start}} on {{.Machine}}, took {{took .}}, {{exit .}}</p>
 {{with .Reason}}<p data-reason>Why there: {{.}}</p>{{end}}
 {{with .Error}}<p>ibx: {{.}}</p>{{end}}

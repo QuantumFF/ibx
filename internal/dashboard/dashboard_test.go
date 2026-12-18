@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -36,6 +37,12 @@ func (pool) Queue() ([]run.Queued, error) { return nil, nil }
 
 func (pool) Log(runlog.Filter) ([]runlog.Entry, error) { return nil, nil }
 
+func (pool) Stop(id string) error { return errors.New("no Machine in the Pool has the Run " + id) }
+
+func (pool) Output(id string, tail int64) (run.Output, error) {
+	return run.Output{}, errors.New("no Machine in the Pool keeps the output of the Run " + id)
+}
+
 type served struct {
 	server *dashboard.Server
 	done   chan error
@@ -43,7 +50,12 @@ type served struct {
 
 func serve(t *testing.T, o dashboard.Options) served {
 	t.Helper()
-	s, err := dashboard.Listen(pool{}, o)
+	return serveWith(t, pool{}, o)
+}
+
+func serveWith(t *testing.T, ops dashboard.Operations, o dashboard.Options) served {
+	t.Helper()
+	s, err := dashboard.Listen(ops, o)
 	if err != nil {
 		t.Fatal(err)
 	}

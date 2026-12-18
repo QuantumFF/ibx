@@ -8,11 +8,10 @@ import (
 	"html/template"
 	"net"
 	"net/http"
-	"strconv"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
-
-	"github.com/QuantumFF/ibx/internal/runlog"
 )
 
 type Options struct {
@@ -95,8 +94,12 @@ func (s *Server) Serve() error {
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 	for _, p := range s.pages {
-		mux.HandleFunc("GET "+p.Path+"{$}", func(w http.ResponseWriter, r *http.Request) {
-			s.servePage(w, p)
+		pattern := "GET " + p.Path
+		if strings.HasSuffix(p.Path, "/") {
+			pattern += "{$}"
+		}
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			s.servePage(w, p, r.URL.Query())
 		})
 	}
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static())))
@@ -110,18 +113,31 @@ func (s *Server) routes() http.Handler {
 		answer(w, queued, err)
 	})
 	mux.HandleFunc("GET /api/log", func(w http.ResponseWriter, r *http.Request) {
-		limit, err := strconv.Atoi(r.URL.Query().Get("n"))
+		filter, err := logFilter(r.URL.Query(), recentRuns, time.Now())
 		if err != nil {
-			limit = recentRuns
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
 		}
-		entries, err := s.ops.Log(runlog.Filter{Limit: limit})
+		entries, err := s.ops.Log(filter)
 		answer(w, entries, err)
+	})
+	mux.HandleFunc("GET /api/output", func(w http.ResponseWriter, r *http.Request) {
+		output, err := s.ops.Output(r.URL.Query().Get("id"), 0)
+		answer(w, output, err)
+	})
+	mux.HandleFunc("POST /run/stop", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PostFormValue("id")
+		if err := s.ops.Stop(id); err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		http.Redirect(w, r, "/run?"+url.Values{"id": {id}}.Encode(), http.StatusSeeOther)
 	})
 	return mux
 }
 
-func (s *Server) servePage(w http.ResponseWriter, p *page) {
-	body, err := p.render(s.ops, s.pages, "layout.html")
+func (s *Server) servePage(w http.ResponseWriter, p *page, query url.Values) {
+	body, err := p.render(s.ops, s.pages, "layout.html", query)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -141,8 +157,9 @@ func (s *Server) page(path string) *page {
 
 func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
 	p := s.page(r.URL.Query().Get("page"))
+	query, err := url.ParseQuery(r.URL.Query().Get("query"))
 	flusher, ok := w.(http.Flusher)
-	if p == nil || !ok {
+	if p == nil || !ok || err != nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -153,7 +170,7 @@ func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
 	defer tick.Stop()
 	var last []byte
 	for {
-		live, err := p.render(s.ops, s.pages, "live")
+		live, err := p.render(s.ops, s.pages, "live", query)
 		if err != nil {
 			live = []byte(fmt.Sprintf("<p role=\"alert\">ibx couldn't read the Pool: %s</p>", template.HTMLEscapeString(err.Error())))
 		}

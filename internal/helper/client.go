@@ -109,6 +109,15 @@ func (h Helper) Stop(run string, interrupt bool) (bool, error) {
 	return result.Found, json.Unmarshal(s.result, &result)
 }
 
+func (h Helper) Read(run string, offset, tail int64, stdout, stderr io.Writer) (Output, error) {
+	s, err := h.session(Request{Op: OpRead, State: h.State, Run: run, Offset: offset, Tail: tail}, false, stdout, stderr)
+	if err != nil {
+		return Output{}, err
+	}
+	var o Output
+	return o, json.Unmarshal(s.result, &o)
+}
+
 func (h Helper) Discard(run, mirror string) (bool, error) {
 	s, err := h.session(Request{Op: OpDiscard, State: h.State, Run: run, Mirror: mirror}, false, io.Discard, io.Discard)
 	if err != nil {

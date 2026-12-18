@@ -17,13 +17,16 @@ import (
 	"github.com/QuantumFF/ibx/internal/runlog"
 )
 
-const logUsage = "usage: ibx log [--json] [--checkout DIR] [--since WHEN] [--until WHEN] [-n COUNT]; WHEN is a duration ago such as 2h, a date such as 2026-12-18, or a time such as 2026-12-18T14:00"
+const logUsage = "usage: ibx log [--json] [--command TEXT] [--machine NAME] [--checkout DIR] [--exit CODE|failed] [--since WHEN] [--until WHEN] [-n COUNT]; WHEN is " + runlog.WhenForms
 
 func showLog(args []string) error {
 	flags := flag.NewFlagSet("log", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	asJSON := flags.Bool("json", false, "")
 	checkout := flags.String("checkout", "", "")
+	command := flags.String("command", "", "")
+	machine := flags.String("machine", "", "")
+	exit := flags.String("exit", "", "")
 	since := flags.String("since", "", "")
 	until := flags.String("until", "", "")
 	limit := flags.Int("n", 20, "")
@@ -31,12 +34,15 @@ func showLog(args []string) error {
 		return errors.New(logUsage)
 	}
 	now := time.Now()
-	filter := runlog.Filter{Limit: *limit}
+	filter := runlog.Filter{Limit: *limit, Search: *command, Machine: *machine}
 	var err error
-	if filter.Since, err = parseWhen(*since, now); err != nil {
+	if filter.Since, err = runlog.ParseWhen(*since, now); err != nil {
 		return err
 	}
-	if filter.Until, err = parseWhen(*until, now); err != nil {
+	if filter.Until, err = runlog.ParseWhen(*until, now); err != nil {
+		return err
+	}
+	if err := filter.SetExit(*exit); err != nil {
 		return err
 	}
 	if *checkout != "" {
@@ -52,24 +58,6 @@ func showLog(args []string) error {
 		return printJSON(os.Stdout, entries)
 	}
 	return printTable(os.Stdout, entries)
-}
-
-func parseWhen(text string, now time.Time) (time.Time, error) {
-	if text == "" {
-		return time.Time{}, nil
-	}
-	if d, err := time.ParseDuration(text); err == nil {
-		return now.Add(-d), nil
-	}
-	if t, err := time.Parse(time.RFC3339, text); err == nil {
-		return t, nil
-	}
-	for _, layout := range []string{"2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02 15:04", "2006-01-02"} {
-		if t, err := time.ParseInLocation(layout, text, time.Local); err == nil {
-			return t, nil
-		}
-	}
-	return time.Time{}, fmt.Errorf("%q is not a time; %s", text, logUsage)
 }
 
 func checkoutRoot(dir string) (string, error) {
