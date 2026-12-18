@@ -28,6 +28,7 @@ type Request struct {
 	Command string
 	Dir     string
 	Agent   string
+	Port    int
 	Dirs    dirs.Dirs
 }
 
@@ -97,6 +98,13 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 		return 0, err
 	}
 	id := entry.Run
+	if req.Port != 0 {
+		f, err := openForward(m, req.Port)
+		if err != nil {
+			return 0, err
+		}
+		defer f.close()
+	}
 	if isTerminal(os.Stdin) {
 		defer stopOnInterrupt(h, id)()
 	}
