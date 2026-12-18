@@ -12,11 +12,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QuantumFF/ibx/internal/approval"
 	"github.com/QuantumFF/ibx/internal/dashboard"
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/readings"
 	"github.com/QuantumFF/ibx/internal/run"
 	"github.com/QuantumFF/ibx/internal/runlog"
+	"github.com/QuantumFF/ibx/internal/sudo"
 )
 
 type pool struct{}
@@ -36,6 +38,16 @@ func (pool) Queue() ([]run.Queued, error) { return nil, nil }
 
 func (pool) Log(runlog.Filter) ([]runlog.Entry, error) { return nil, nil }
 
+func (pool) Approvals() ([]approval.Request, error) { return nil, nil }
+
+func (pool) Approve(id, _ string) (approval.Request, error) {
+	return approval.Request{}, approval.ErrNotWaiting
+}
+
+func (pool) AfterApproval(string) (sudo.Followup, error) { return sudo.Followup{}, nil }
+
+func (pool) KeepSudoPassword(string, string, bool) (string, bool, error) { return "", false, nil }
+
 type served struct {
 	server *dashboard.Server
 	done   chan error
@@ -43,7 +55,12 @@ type served struct {
 
 func serve(t *testing.T, o dashboard.Options) served {
 	t.Helper()
-	s, err := dashboard.Listen(pool{}, o)
+	return serveOps(t, pool{}, o)
+}
+
+func serveOps(t *testing.T, ops dashboard.Operations, o dashboard.Options) served {
+	t.Helper()
+	s, err := dashboard.Listen(ops, o)
 	if err != nil {
 		t.Fatal(err)
 	}

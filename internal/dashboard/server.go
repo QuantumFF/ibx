@@ -19,6 +19,7 @@ type Options struct {
 	Refresh    time.Duration
 	Linger     time.Duration
 	FirstVisit time.Duration
+	Approve    bool
 }
 
 var Defaults = Options{Refresh: 2 * time.Second, Linger: 5 * time.Second, FirstVisit: 10 * time.Minute}
@@ -26,6 +27,7 @@ var Defaults = Options{Refresh: 2 * time.Second, Linger: 5 * time.Second, FirstV
 type Server struct {
 	access   Access
 	ops      Operations
+	desk     *desk
 	options  Options
 	pages    []*page
 	listener net.Listener
@@ -55,7 +57,8 @@ func Listen(ops Operations, o Options) (*Server, error) {
 		_ = listener.Close()
 		return nil, err
 	}
-	s := &Server{access: access, ops: ops, options: o, pages: pages, listener: listener, presence: make(chan int), stopped: make(chan struct{})}
+	d := &desk{Operations: ops, give: o.Approve}
+	s := &Server{access: access, ops: d, desk: d, options: o, pages: pages, listener: listener, presence: make(chan int), stopped: make(chan struct{})}
 	s.http = &http.Server{Handler: access.Guard(s.routes()), ReadHeaderTimeout: 10 * time.Second}
 	return s, nil
 }
@@ -101,6 +104,7 @@ func (s *Server) routes() http.Handler {
 	}
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static())))
 	mux.HandleFunc("GET /events", s.serveEvents)
+	s.approvalRoutes(mux)
 	mux.HandleFunc("GET /api/machines", func(w http.ResponseWriter, r *http.Request) {
 		machines, err := s.ops.Machines()
 		answer(w, machines, err)

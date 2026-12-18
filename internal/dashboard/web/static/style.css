@@ -139,3 +139,32 @@ p {
   font-weight: 400;
   color: var(--muted);
 }
+
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+h2,
+h3 {
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+button,
+input {
+  font: inherit;
+  padding: 0.25rem 0.75rem;
+}
+
+.notice {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--card);
+}
