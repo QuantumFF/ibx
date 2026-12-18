@@ -19,6 +19,7 @@
 </header>
 <main id="content" tabindex="-1">
 <h1>{{.Page.Title}}</h1>
+{{block "fixed" .}}{{end}}
 <div id="live" data-page="{{.Page.Path}}">
 {{template "live" .}}
 </div>

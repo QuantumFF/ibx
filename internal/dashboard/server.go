@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -34,6 +35,7 @@ type Server struct {
 	stopped  chan struct{}
 	mu       sync.Mutex
 	open     int
+	checks   pendingChecks
 }
 
 func Listen(ops Operations, o Options) (*Server, error) {
@@ -95,12 +97,17 @@ func (s *Server) Serve() error {
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 	for _, p := range s.pages {
-		mux.HandleFunc("GET "+p.Path+"{$}", func(w http.ResponseWriter, r *http.Request) {
+		pattern := "GET " + p.Path
+		if strings.HasSuffix(p.Path, "/") {
+			pattern += "{$}"
+		}
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			s.servePage(w, p)
 		})
 	}
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static())))
 	mux.HandleFunc("GET /events", s.serveEvents)
+	mux.HandleFunc("POST "+machinesPath, s.manageMachine)
 	mux.HandleFunc("GET /api/machines", func(w http.ResponseWriter, r *http.Request) {
 		machines, err := s.ops.Machines()
 		answer(w, machines, err)

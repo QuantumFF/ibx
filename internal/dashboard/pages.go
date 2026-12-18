@@ -20,6 +20,7 @@ type page struct {
 	Title string
 	file  string
 	load  func(Operations) (any, error)
+	fixed func(Operations) (any, error)
 	tmpl  *template.Template
 }
 
@@ -27,13 +28,15 @@ type view struct {
 	Page  *page
 	Pages []*page
 	Data  any
+	Fixed any
 }
 
 func newPages() ([]*page, error) {
 	pages := []*page{
 		{Path: "/", Title: "Pool", file: "pool.html", load: loadPool},
+		{Path: machinesPath, Title: "Machines", file: "machines.html", load: loadMachines, fixed: loadAddMachine},
 	}
-	funcs := template.FuncMap{"when": when, "took": took, "exit": exit}
+	funcs := template.FuncMap{"when": when, "took": took, "exit": exit, "join": join}
 	for _, p := range pages {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(web, "web/layout.html", "web/"+p.file)
 		if err != nil {
@@ -53,12 +56,23 @@ func static() fs.FS {
 }
 
 func (p *page) render(ops Operations, pages []*page, block string) ([]byte, error) {
+	var fixed any
+	if p.fixed != nil && block != "live" {
+		var err error
+		if fixed, err = p.fixed(ops); err != nil {
+			return nil, err
+		}
+	}
+	return p.renderWith(ops, pages, block, fixed)
+}
+
+func (p *page) renderWith(ops Operations, pages []*page, block string, fixed any) ([]byte, error) {
 	data, err := p.load(ops)
 	if err != nil {
 		return nil, err
 	}
 	var b bytes.Buffer
-	err = p.tmpl.ExecuteTemplate(&b, block, view{Page: p, Pages: pages, Data: data})
+	err = p.tmpl.ExecuteTemplate(&b, block, view{Page: p, Pages: pages, Data: data, Fixed: fixed})
 	return b.Bytes(), err
 }
 
