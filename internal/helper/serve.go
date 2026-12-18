@@ -66,7 +66,7 @@ func serve(req Request, input *bufio.Reader, frames frameWriter) error {
 			return err
 		}
 		if !d.exists() {
-			return fmt.Errorf("there is no Run %s on this Machine", req.Run)
+			return reply(frames, Result{Run: req.Run, Part: req.Part, Ending: Gone})
 		}
 		return attach(d, req.Offset, input, frames)
 	case OpStop:

@@ -38,6 +38,7 @@ type Entry struct {
 	Agent    string    `json:"agent,omitempty"`
 	Machine  string    `json:"machine,omitempty"`
 	Reason   string    `json:"reason,omitempty"`
+	Rejoined bool      `json:"rejoined,omitempty"`
 	ExitCode *int      `json:"exit_code,omitempty"`
 	Error    string    `json:"error,omitempty"`
 }

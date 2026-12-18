@@ -40,6 +40,18 @@ type session struct {
 
 func (h Helper) Start(req Request, stdout, stderr io.Writer) (Result, error) {
 	req.Op = OpStart
+	return h.follow(req, stdout, stderr)
+}
+
+func (h Helper) Rejoin(run string, stdout, stderr io.Writer) (Result, bool, error) {
+	result, err := h.follow(Request{Op: OpAttach, Run: run}, stdout, stderr)
+	if err != nil || result.Ending == Gone {
+		return Result{}, false, err
+	}
+	return result, true, nil
+}
+
+func (h Helper) follow(req Request, stdout, stderr io.Writer) (Result, error) {
 	req.State = h.State
 	started := false
 	lastContact := time.Now()
@@ -51,7 +63,13 @@ func (h Helper) Start(req Request, stdout, stderr io.Writer) (Result, error) {
 		}
 		if err == nil {
 			var result Result
-			return result, json.Unmarshal(s.result, &result)
+			if err := json.Unmarshal(s.result, &result); err != nil {
+				return Result{}, err
+			}
+			if result.Ending == Gone && started {
+				return Result{}, fmt.Errorf("the Run %s is gone from the Machine %s before ibx read its result", req.Run, h.Machine.Name)
+			}
+			return result, nil
 		}
 		var helperErr *HelperError
 		if errors.As(err, &helperErr) || !started {

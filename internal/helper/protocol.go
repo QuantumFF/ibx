@@ -43,6 +43,7 @@ const (
 	Interrupted Ending = "interrupted"
 	Stopped     Ending = "stopped"
 	Unattended  Ending = "unattended"
+	Gone        Ending = "gone"
 )
 
 type Result struct {

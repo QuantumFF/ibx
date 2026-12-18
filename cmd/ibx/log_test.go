@@ -19,6 +19,7 @@ type logEntry struct {
 	Agent    string    `json:"agent"`
 	Machine  string    `json:"machine"`
 	Reason   string    `json:"reason"`
+	Rejoined bool      `json:"rejoined"`
 	Start    time.Time `json:"start"`
 	End      time.Time `json:"end"`
 	ExitCode *int      `json:"exit_code"`
