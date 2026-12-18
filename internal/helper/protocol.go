@@ -101,6 +101,7 @@ type RunInfo struct {
 	Finished bool   `json:"finished"`
 	From     string `json:"from,omitempty"`
 	Reason   string `json:"reason,omitempty"`
+	SetupFor string `json:"setup_for,omitempty"`
 }
 
 type frameKind byte

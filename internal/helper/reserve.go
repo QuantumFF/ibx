@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -112,7 +113,7 @@ func releaseRoom(state, run string) error {
 	return nil
 }
 
-func reservations(state, except string) (int, error) {
+func reservations(state string, except ...string) (int, error) {
 	entries, err := os.ReadDir(reservationsDir(state))
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
@@ -130,7 +131,7 @@ func reservations(state, except string) (int, error) {
 			_ = os.Remove(filepath.Join(reservationsDir(state), e.Name()))
 			continue
 		}
-		if e.Name() != except {
+		if !slices.Contains(except, e.Name()) {
 			count++
 		}
 	}
@@ -142,8 +143,18 @@ func goingExcept(state, except string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	reserved, err := reservations(state, except)
+	reserved, err := reservations(state, append(settingUp(runs), except)...)
 	return unfinished(runs) + reserved, err
+}
+
+func settingUp(runs []RunInfo) []string {
+	var parents []string
+	for _, r := range runs {
+		if !r.Finished && r.SetupFor != "" {
+			parents = append(parents, r.SetupFor)
+		}
+	}
+	return parents
 }
 
 func aheadOf(state, run string, short bool) (int, error) {

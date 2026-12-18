@@ -159,3 +159,37 @@ func TestStartingTheReservedRunTakesItsReservation(t *testing.T) {
 		t.Errorf("the report counts %d Runs once the reserved Run started, want 1", n)
 	}
 }
+
+func TestASetupScriptAndTheReservationItRunsForCountOnce(t *testing.T) {
+	t.Parallel()
+	state := t.TempDir()
+	askSettings(t, state, SettingChange{Name: "run_limit", Value: "2"})
+	reserve(t, state, "aa", 0)
+	reserve(t, state, "bb", 1)
+
+	var started []runDir
+	t.Cleanup(func() {
+		for _, d := range started {
+			if data, err := os.ReadFile(d.pid()); err == nil {
+				if pid, err := strconv.Atoi(string(data)); err == nil {
+					_ = syscall.Kill(pid, syscall.SIGKILL)
+				}
+			}
+		}
+	})
+	for _, s := range []struct{ run, parent, project string }{{"cc", "aa", "one"}, {"dd", "bb", "two"}} {
+		checkout := t.TempDir()
+		req := Request{Op: OpStart, State: state, Run: s.run, Dir: checkout, Command: "sleep 3", Mirrors: filepath.Join(state, "mirrors"), Mirror: s.project, Checkout: checkout, GitDir: ".git", Mirrored: []string{checkout}, Setup: &SetupMark{Key: "project-" + s.project, Digest: "d"}, SetupFor: s.parent}
+		d, err := findRun(state, req.Run, req.Part)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := startUnlessRefused(d, req); err != nil {
+			t.Fatalf("starting the Setup Script for %s on a Machine with a limit of 2 failed: %v", s.parent, err)
+		}
+		started = append(started, d)
+	}
+	if n := going(t, state); n != 2 {
+		t.Errorf("the report counts %d Runs while two reserved Runs set up, want 2", n)
+	}
+}
