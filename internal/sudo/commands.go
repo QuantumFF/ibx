@@ -1,6 +1,7 @@
 package sudo
 
 import (
+	"cmp"
 	"path"
 	"slices"
 	"strings"
@@ -10,13 +11,19 @@ import (
 
 type statement struct {
 	text string
+	stmt *syntax.Stmt
 	bare *syntax.Word
 }
 
 func statements(script string) ([]statement, error) {
+	_, found, err := parse(script)
+	return found, err
+}
+
+func parse(script string) (*syntax.File, []statement, error) {
 	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(script), "")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var found []statement
 	syntax.Walk(file, func(node syntax.Node) bool {
@@ -34,14 +41,14 @@ func statements(script string) ([]statement, error) {
 				end = max(end, r.Hdoc.End().Offset())
 			}
 		}
-		s := statement{text: strings.TrimRight(script[stmt.Pos().Offset():end], "; \t")}
+		s := statement{text: strings.TrimRight(script[stmt.Pos().Offset():end], "; \t"), stmt: stmt}
 		if isBareSudo(call.Args[0]) {
 			s.bare = call.Args[0]
 		}
 		found = append(found, s)
 		return true
 	})
-	return found, nil
+	return file, found, nil
 }
 
 func isBareSudo(w *syntax.Word) bool {
@@ -66,27 +73,57 @@ func Commands(script string) ([]string, error) {
 	return commands, nil
 }
 
-func Rewrite(script, function string) (string, error) {
-	found, err := statements(script)
+type edit struct {
+	from, to uint
+	text     string
+}
+
+func Rewrite(script, function, afterLast string) (string, error) {
+	file, found, err := parse(script)
 	if err != nil {
 		return "", err
 	}
-	var bare []uint
+	var bare []statement
+	var edits []edit
 	for _, s := range found {
 		if s.bare != nil {
-			bare = append(bare, s.bare.Pos().Offset())
+			bare = append(bare, s)
+			edits = append(edits, edit{from: s.bare.Pos().Offset(), to: s.bare.End().Offset(), text: function})
 		}
 	}
-	slices.Sort(bare)
+	if forget, ok := afterLastStatement(script, file, bare, afterLast); ok {
+		edits = append(edits, forget)
+	}
+	slices.SortFunc(edits, func(a, b edit) int { return cmp.Compare(a.from, b.from) })
 	var b strings.Builder
 	var at uint
-	for _, start := range bare {
-		b.WriteString(script[at:start])
-		b.WriteString(function)
-		at = start + uint(len("sudo"))
+	for _, e := range edits {
+		b.WriteString(script[at:e.from])
+		b.WriteString(e.text)
+		at = e.to
 	}
 	b.WriteString(script[at:])
 	return b.String(), nil
+}
+
+func afterLastStatement(script string, file *syntax.File, bare []statement, text string) (edit, bool) {
+	last := -1
+	for _, s := range bare {
+		i := slices.Index(file.Stmts, s.stmt)
+		if i < 0 {
+			return edit{}, false
+		}
+		last = max(last, i)
+	}
+	switch {
+	case last < 0:
+		return edit{}, false
+	case last+1 < len(file.Stmts):
+		next := file.Stmts[last+1].Pos().Offset()
+		return edit{from: next, to: next, text: text + "; "}, true
+	}
+	end := uint(len(script))
+	return edit{from: end, to: end, text: "\n" + text + "\n"}, true
 }
 
 func runsSudo(args []*syntax.Word) bool {

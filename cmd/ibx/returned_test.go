@@ -2,6 +2,9 @@ package main_test
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -285,5 +288,122 @@ func TestAFileAnAgentChangedKeepsTheFolderTheRunMadeBesideIt(t *testing.T) {
 	exit, stdout, stderr := s.run(t, "ls -A; cat config")
 	if want := ".git\nconfig\nother.txt\nagent\n"; exit != 0 || stdout != want {
 		t.Errorf("the next Run exited %d with stdout %q, want 0 and %q\nstderr %q", exit, stdout, want, stderr)
+	}
+}
+
+func (s returnedSetup) addToSyncRecord(t *testing.T, name, content string) {
+	t.Helper()
+	records, err := filepath.Glob(filepath.Join(s.sender.Home, ".local", "state", "*", "sync", "*.json"))
+	if err != nil || len(records) != 1 {
+		t.Fatalf("found sync records %q (%v), want one", records, err)
+	}
+	data, err := os.ReadFile(records[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var record map[string]any
+	if err := json.Unmarshal(data, &record); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte(content))
+	record["files"].(map[string]any)[name] = map[string]any{"version": "f:" + hex.EncodeToString(sum[:]), "mirror": map[string]any{"path": name, "kind": "f"}}
+	if data, err = json.Marshal(record); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(records[0], data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAConflictCopyTheSyncRecordNamesStaysOnTheSender(t *testing.T) {
+	t.Parallel()
+
+	s := newReturnedSetup(t, map[string]string{"other.txt": "original\n"})
+	s.mustRun(t, "echo run > other.txt")
+	if err := os.Mkdir(filepath.Join(s.checkout, "config.ibx-conflict"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"config.ibx-conflict/main", "shared.txt.ibx-conflict"} {
+		write(t, s.checkout, name, "run\n")
+		s.addToSyncRecord(t, name, "run\n")
+	}
+
+	s.mustRun(t, "echo again > other.txt")
+
+	wantContent(t, s.checkout, "config.ibx-conflict/main", "run\n")
+	wantContent(t, s.checkout, "shared.txt.ibx-conflict", "run\n")
+	wantContent(t, s.checkout, "other.txt", "again\n")
+}
+
+func TestAConflictCopyTakesTheNextNumberWhenItsNameHoldsTheOtherKind(t *testing.T) {
+	t.Parallel()
+
+	s := newReturnedSetup(t, map[string]string{
+		"config":     "flat\n",
+		"shared.txt": "original\n",
+	})
+	write(t, s.checkout, "config.ibx-conflict", "older\n")
+	if err := os.Mkdir(filepath.Join(s.checkout, "shared.txt.ibx-conflict"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, s.checkout, "shared.txt.ibx-conflict/older", "older\n")
+
+	exit, _, stderr := s.runWhileAgentEdits(t, "rm config && mkdir config && echo split > config/main; echo run > shared.txt", func() {
+		write(t, s.checkout, "config", "agent\n")
+		write(t, s.checkout, "shared.txt", "agent\n")
+	})
+	if exit != 0 {
+		t.Fatalf("exited %d\nstderr %q", exit, stderr)
+	}
+
+	wantContent(t, s.checkout, "config", "agent\n")
+	wantContent(t, s.checkout, "config.ibx-conflict", "older\n")
+	wantContent(t, s.checkout, "config.ibx-conflict.2/main", "split\n")
+	wantContent(t, s.checkout, "shared.txt", "agent\n")
+	wantContent(t, s.checkout, "shared.txt.ibx-conflict/older", "older\n")
+	wantContent(t, s.checkout, "shared.txt.ibx-conflict.2", "run\n")
+	for _, name := range []string{"config.ibx-conflict.2", "shared.txt.ibx-conflict.2"} {
+		if !strings.Contains(stderr, filepath.Join(s.checkout, name)) {
+			t.Errorf("stderr %q, want an ibx message naming %s", stderr, name)
+		}
+	}
+
+	exit, stdout, stderr := s.run(t, "ls -A")
+	if want := ".git\nconfig\nshared.txt\n"; exit != 0 || stdout != want {
+		t.Errorf("the next Run exited %d with stdout %q, want 0 and %q\nstderr %q", exit, stdout, want, stderr)
+	}
+}
+
+func TestALinkOnTheSenderNeverLetsTheRunsFilesOutOfTheCheckout(t *testing.T) {
+	t.Parallel()
+
+	s := newReturnedSetup(t, map[string]string{
+		".gitignore": "out\n",
+		"ibx.toml":   "returned = [\"out\"]\n",
+		"logs/a":     "log\n",
+	})
+	outside := t.TempDir()
+	write(t, outside, "a", "log\n")
+	if err := os.Symlink(outside, filepath.Join(s.checkout, "out")); err != nil {
+		t.Fatal(err)
+	}
+
+	exit, _, stderr := s.runWhileAgentEdits(t, "rm logs/a; mkdir out && echo run > out/report", func() {
+		if err := os.RemoveAll(filepath.Join(s.checkout, "logs")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, filepath.Join(s.checkout, "logs")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if exit != 0 {
+		t.Fatalf("exited %d\nstderr %q", exit, stderr)
+	}
+
+	wantMissing(t, outside, "report")
+	wantContent(t, outside, "a", "log\n")
+	wantContent(t, s.checkout, "out.ibx-conflict/report", "run\n")
+	if !strings.Contains(stderr, filepath.Join(s.checkout, "out.ibx-conflict")) {
+		t.Errorf("stderr %q, want an ibx message naming out.ibx-conflict", stderr)
 	}
 }

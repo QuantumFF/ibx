@@ -93,3 +93,14 @@ func TestTimeKeepsTheSudoCommandItTimes(t *testing.T) {
 		t.Errorf("Commands gave %q, want the timed sudo command", got)
 	}
 }
+
+func TestRewriteReplacesTheWholeSudoWordAcrossALineContinuation(t *testing.T) {
+	t.Parallel()
+	got, err := sudo.Rewrite("su\\\ndo -n continued\nsudo -n plain\n", "ibx_sudo_f", "forget")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "ibx_sudo_f -n continued\nibx_sudo_f -n plain\n\nforget\n"; got != want {
+		t.Errorf("Rewrite gave %q, want %q", got, want)
+	}
+}

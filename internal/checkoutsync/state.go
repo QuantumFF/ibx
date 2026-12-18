@@ -1,9 +1,7 @@
 package checkoutsync
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -24,8 +22,8 @@ func StateOf(t Target) (MirrorState, error) {
 		return MirrorState{}, err
 	}
 	var b base
-	if err := json.Unmarshal(data, &b); err != nil {
-		return MirrorState{}, fmt.Errorf("reading %s: %w", file, err)
+	if err := decodeBase(file, data, &b); err != nil {
+		return MirrorState{}, err
 	}
 	list, err := listCheckout(t.Checkout.Root, t.Withheld)
 	if err != nil {
