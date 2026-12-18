@@ -11,13 +11,14 @@ import (
 const DevelopmentVersion = "dev"
 
 type Dirs struct {
-	Config  string
-	State   string
-	Mirrors string
-	Helpers string
-	Machine string
-	Sockets string
-	Keyring string
+	Config   string
+	State    string
+	Mirrors  string
+	Helpers  string
+	Machine  string
+	Sockets  string
+	Keyring  string
+	Launcher string
 }
 
 func Resolve(version string, getenv func(string) string) (Dirs, error) {
@@ -39,7 +40,18 @@ func Resolve(version string, getenv func(string) string) (Dirs, error) {
 	if mirrors == "" {
 		mirrors = path.Join(machine, "mirrors")
 	}
-	return Dirs{Config: config, State: state, Mirrors: mirrors, Helpers: path.Join(machine, "helpers"), Machine: machine, Sockets: sockets(getenv("XDG_RUNTIME_DIR"), name), Keyring: name}, nil
+	return Dirs{Config: config, State: state, Mirrors: mirrors, Helpers: path.Join(machine, "helpers"), Machine: machine, Sockets: sockets(getenv("XDG_RUNTIME_DIR"), name), Keyring: name, Launcher: launcher(getenv("XDG_DATA_HOME"), home, name)}, nil
+}
+
+func launcher(data, home, name string) string {
+	file := filepath.Join("applications", name+"-dashboard.desktop")
+	switch {
+	case filepath.IsAbs(data):
+		return filepath.Join(data, file)
+	case home != "":
+		return filepath.Join(home, ".local", "share", file)
+	}
+	return ""
 }
 
 func sockets(runtime, name string) string {
