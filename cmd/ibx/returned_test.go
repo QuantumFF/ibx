@@ -373,3 +373,37 @@ func TestAConflictCopyTakesTheNextNumberWhenItsNameHoldsTheOtherKind(t *testing.
 		t.Errorf("the next Run exited %d with stdout %q, want 0 and %q\nstderr %q", exit, stdout, want, stderr)
 	}
 }
+
+func TestALinkOnTheSenderNeverLetsTheRunsFilesOutOfTheCheckout(t *testing.T) {
+	t.Parallel()
+
+	s := newReturnedSetup(t, map[string]string{
+		".gitignore": "out\n",
+		"ibx.toml":   "returned = [\"out\"]\n",
+		"logs/a":     "log\n",
+	})
+	outside := t.TempDir()
+	write(t, outside, "a", "log\n")
+	if err := os.Symlink(outside, filepath.Join(s.checkout, "out")); err != nil {
+		t.Fatal(err)
+	}
+
+	exit, _, stderr := s.runWhileAgentEdits(t, "rm logs/a; mkdir out && echo run > out/report", func() {
+		if err := os.RemoveAll(filepath.Join(s.checkout, "logs")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, filepath.Join(s.checkout, "logs")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if exit != 0 {
+		t.Fatalf("exited %d\nstderr %q", exit, stderr)
+	}
+
+	wantMissing(t, outside, "report")
+	wantContent(t, outside, "a", "log\n")
+	wantContent(t, s.checkout, "out.ibx-conflict/report", "run\n")
+	if !strings.Contains(stderr, filepath.Join(s.checkout, "out.ibx-conflict")) {
+		t.Errorf("stderr %q, want an ibx message naming out.ibx-conflict", stderr)
+	}
+}

@@ -289,17 +289,26 @@ func conflictCopy(file string, folder bool) (string, error) {
 	}
 }
 
-func blocker(root, p string) (string, error) {
+func blockingParent(root, p string) (string, error) {
 	parts := strings.Split(p, "/")
 	for i := 1; i < len(parts); i++ {
 		prefix := path.Join(parts[:i]...)
-		folder, found, err := isFolder(filepath.Join(root, filepath.FromSlash(prefix)))
-		if err != nil || !found {
+		info, err := os.Lstat(filepath.Join(root, filepath.FromSlash(prefix)))
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return "", nil
+		case err != nil:
 			return "", err
-		}
-		if !folder {
+		case !info.IsDir():
 			return prefix, nil
 		}
+	}
+	return "", nil
+}
+
+func blocker(root, p string) (string, error) {
+	if prefix, err := blockingParent(root, p); err != nil || prefix != "" {
+		return prefix, err
 	}
 	file := filepath.Join(root, filepath.FromSlash(p))
 	info, err := os.Lstat(file)
@@ -314,16 +323,6 @@ func blocker(root, p string) (string, error) {
 		return "", err
 	}
 	return p, nil
-}
-
-func isFolder(file string) (folder, found bool, err error) {
-	if _, err := os.Lstat(file); errors.Is(err, fs.ErrNotExist) {
-		return false, false, nil
-	} else if err != nil {
-		return false, false, err
-	}
-	info, err := os.Stat(file)
-	return err == nil && info.IsDir(), true, nil
 }
 
 func place(staged, target string) error {
@@ -383,6 +382,9 @@ func copyFile(from, to string) error {
 func applyDeletion(root, p string, b *base, out *Returned) error {
 	before := b.Files[p]
 	delete(b.Files, p)
+	if prefix, err := blockingParent(root, p); err != nil || prefix != "" {
+		return err
+	}
 	target := filepath.Join(root, p)
 	senderVer, _, err := senderVersion(target, before)
 	switch {
