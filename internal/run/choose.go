@@ -67,6 +67,10 @@ func (r *remoteRun) ask(index int, m remote.Machine) answer {
 		a.state = refused(m.Name, err)
 		return a
 	}
+	if r.discardLost(m, h) {
+		a.state = chooser.Machine{Name: m.Name, Unreachable: "the Mirror that a lost Run changed there is still in use, so ibx couldn't delete it"}
+		return a
+	}
 	report, err := h.Report()
 	if err != nil {
 		a.state = refused(m.Name, err)

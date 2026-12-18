@@ -10,6 +10,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/checkoutsync"
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/helper"
+	"github.com/QuantumFF/ibx/internal/lost"
 	"github.com/QuantumFF/ibx/internal/mirrors"
 	"github.com/QuantumFF/ibx/internal/permission"
 	"github.com/QuantumFF/ibx/internal/pool"
@@ -224,6 +225,7 @@ func Forget(d dirs.Dirs, name string) error {
 		mirrors.ForgetMachine(d.State, name),
 		checkoutsync.ForgetMachine(d.State, name),
 		rejoin.ForgetMachine(d.State, name),
+		lost.ForgetMachine(d.State, name),
 		permission.Open(d.State).WithdrawMachine(name),
 	)
 }

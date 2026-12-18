@@ -83,6 +83,12 @@ func serve(req Request, input *bufio.Reader, frames frameWriter) error {
 			return err
 		}
 		return reply(frames, StopResult{Found: found})
+	case OpDiscard:
+		deleted, err := discardRun(req.State, req.Run, req.Mirror)
+		if err != nil {
+			return err
+		}
+		return reply(frames, DiscardResult{Deleted: deleted})
 	case OpSettings:
 		settings, err := changeMachineSettings(req.State, req.Settings)
 		if err != nil {

@@ -92,7 +92,8 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 	}
 	entry.Timing = &runlog.Timing{}
 	r := &remoteRun{id: entry.Run, req: req, entry: entry, checkout: checkout, same: same, returned: loaded.Settings.Returned, withheld: loaded.Settings.Withheld, stdout: stdout, stderr: stderr,
-		needs: chooser.Needs{OS: loaded.Settings.OS, Arch: loaded.Settings.Arch, Memory: uint64(loaded.Settings.Memory)}}
+		repeatable: loaded.Settings.Repeatable(req.Command),
+		needs:      chooser.Needs{OS: loaded.Settings.OS, Arch: loaded.Settings.Arch, Memory: uint64(loaded.Settings.Memory)}}
 	if code, rejoined, err := r.rejoin(pool); rejoined || err != nil {
 		return code, err
 	}
@@ -100,16 +101,17 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 }
 
 type remoteRun struct {
-	id       string
-	req      Request
-	entry    *runlog.Entry
-	checkout project.Checkout
-	same     rejoin.Request
-	returned []string
-	withheld []string
-	needs    chooser.Needs
-	stdout   io.Writer
-	stderr   io.Writer
+	id         string
+	req        Request
+	entry      *runlog.Entry
+	checkout   project.Checkout
+	same       rejoin.Request
+	returned   []string
+	withheld   []string
+	needs      chooser.Needs
+	repeatable bool
+	stdout     io.Writer
+	stderr     io.Writer
 }
 
 func (r *remoteRun) install(m remote.Machine) (helper.Helper, error) {
@@ -145,6 +147,9 @@ func (r *remoteRun) rejoin(pool []remote.Machine) (int, bool, error) {
 	if err != nil {
 		return 0, false, err
 	}
+	if r.discardLost(m, h) {
+		return 0, false, nil
+	}
 	target, err := r.target(m, h)
 	if err != nil {
 		return 0, false, err
@@ -161,6 +166,11 @@ func (r *remoteRun) rejoin(pool []remote.Machine) (int, bool, error) {
 		defer stopOnInterrupt(h, rec.Run)()
 	}
 	result, found, err := h.Rejoin(rec.Run, r.stdout, r.stderr)
+	var lostContact *helper.LostError
+	if errors.As(err, &lostContact) {
+		code, err := r.lost(pool, m, target, lostContact)
+		return code, true, err
+	}
 	if err != nil {
 		return 0, true, err
 	}
@@ -177,6 +187,9 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 	m, h, err := r.choose(pool)
 	if err != nil {
 		return 0, err
+	}
+	if r.entry.Repeats != "" {
+		report.Say(fmt.Sprintf("started the Repeatable Run again on %s as the Run %s", m.Name, r.entry.Run))
 	}
 	target, err := r.target(m, h)
 	if err != nil {
@@ -230,6 +243,10 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 		Helpers:  r.req.Dirs.Helpers,
 	}, r.stdout, r.stderr)
 	r.entry.Timing.Command = runlog.Since(step)
+	var lostContact *helper.LostError
+	if errors.As(err, &lostContact) {
+		return r.lost(pool, m, target, lostContact)
+	}
 	if err != nil {
 		return 0, err
 	}

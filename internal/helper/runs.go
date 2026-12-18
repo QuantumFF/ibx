@@ -9,7 +9,12 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+
+	"github.com/QuantumFF/ibx/internal/mirrors"
+	"github.com/QuantumFF/ibx/internal/readings"
 )
+
+const discardWithin = 5 * time.Second
 
 var runID = regexp.MustCompile(`^[0-9a-f]{1,64}$`)
 
@@ -137,4 +142,31 @@ func stopRun(state, run string, interrupt bool) (bool, error) {
 		}
 	}
 	return found, nil
+}
+
+func discardRun(state, run, mirror string) (bool, error) {
+	if _, err := stopRun(state, run, false); err != nil {
+		return false, err
+	}
+	parts, err := filepath.Glob(filepath.Join(runsDir(state), run, "*"))
+	if err != nil {
+		return false, err
+	}
+	for _, dir := range parts {
+		if d := runDir(dir); !d.supervised() {
+			d.remove()
+		}
+	}
+	if mirror == "" {
+		return true, nil
+	}
+	store := mirrors.NewStore(state, readings.ForMachine(state))
+	deadline := time.Now().Add(discardWithin)
+	for {
+		deleted, err := store.Delete(mirror)
+		if err != nil || deleted || time.Now().After(deadline) {
+			return deleted, err
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }

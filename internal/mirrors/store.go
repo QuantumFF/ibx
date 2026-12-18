@@ -80,6 +80,10 @@ func (s Store) Tidy(current string, gone []string) (forgotten []string, err erro
 	return forgotten, errors.Join(problems...)
 }
 
+func (s Store) Delete(mirror string) (bool, error) {
+	return s.delete(mirror, func(record) bool { return true })
+}
+
 func (s Store) makeRoom(current string) error {
 	var problems []error
 	tried := map[string]bool{}

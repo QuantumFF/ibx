@@ -8,6 +8,7 @@ import (
 const (
 	Prefix     = "ibx: "
 	IBXFailure = 125
+	LostRun    = 122
 )
 
 func Say(message string) {
