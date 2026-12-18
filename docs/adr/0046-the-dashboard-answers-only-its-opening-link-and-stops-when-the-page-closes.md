@@ -4,7 +4,7 @@ Stories 96, 97 and 106 to 109 ask for one page that shows every Machine's load, 
 
 ## Listening
 
-The server listens on `127.0.0.1` on a port the kernel picks, and never dials out ([ADR 0014](0014-ibx-connects-only-through-ssh.md)). `ibx dashboard` prints the opening link. When standard input is a terminal and a display is set, it also starts `xdg-open` with the link; an agent or a test never gets a browser window.
+The server listens on `127.0.0.1` on a port the kernel picks, and never dials out ([ADR 0014](0014-ibx-connects-only-through-ssh.md)). `ibx dashboard` prints the opening link. When a display is set and standard input is a terminal, it also starts `xdg-open` with the link, so an agent or a test that runs plain `ibx dashboard` never gets a browser window. `ibx dashboard --open` starts `xdg-open` without a terminal, for app launchers ([ADR 0056](0056-a-launcher-opens-the-dashboard-through-a-flag-and-an-entry-ibx-writes.md)).
 
 ## Access checks live in one place
 
