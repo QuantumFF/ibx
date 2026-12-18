@@ -47,6 +47,7 @@ func (r *remoteRun) here(pool []remote.Machine, m remote.Machine, h helper.Helpe
 		Dir:     path.Join(r.checkout.Root, r.checkout.Subfolder),
 		Command: r.req.Command,
 		InPlace: true,
+		Secrets: r.secrets,
 		Helpers: r.req.Dirs.Helpers,
 
 		Repeatable: r.repeatable,

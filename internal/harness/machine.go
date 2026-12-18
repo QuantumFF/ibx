@@ -219,11 +219,17 @@ func (m *Machine) RequireSudoPassword(t testing.TB, password string) {
 
 func (m *Machine) FilesContaining(t testing.TB, secret string) []string {
 	t.Helper()
-	cmd := exec.Command("docker", "exec", "-i", m.Name, "sh", "-c", "grep -r -l -a -F -f - / --exclude-dir=proc --exclude-dir=sys --exclude-dir=dev || true")
-	cmd.Stdin = strings.NewReader(secret + "\n")
+	search := `pattern=$(cat)
+for dir in /*; do case $dir in /proc|/sys|/dev|/usr) continue;; esac; grep -r -l -s -F -e "$pattern" "$dir"; done
+find /usr -type f -newer /etc/hostname -exec grep -l -s -F -e "$pattern" {} +
+exit 0`
+	cmd := exec.Command("docker", "exec", "-i", m.Name, "sh", "-c", search)
+	cmd.Stdin = strings.NewReader(secret)
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
 	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("searching %s for a secret: %v", m.Name, err)
+	if err != nil || stderr.Len() > 0 {
+		t.Fatalf("searching %s for a secret: %v %s", m.Name, err, stderr.String())
 	}
 	return strings.Fields(string(out))
 }

@@ -11,16 +11,24 @@ func (s Settings) Repeatable(command string) bool {
 	if strings.ContainsAny(command, shellControl) {
 		return false
 	}
+	return s.ForCommand(command).Repeatable
+}
+
+func (s Settings) ForCommand(command string) Command {
 	words := strings.Fields(command)
-	best, repeatable := 0, false
+	best, found := 0, Command{}
 	for key, c := range s.Commands {
 		keyWords := strings.Fields(key)
 		if len(keyWords) == 0 || len(keyWords) > len(words) || len(keyWords) <= best {
 			continue
 		}
 		if slices.Equal(keyWords, words[:len(keyWords)]) {
-			best, repeatable = len(keyWords), c.Repeatable
+			best, found = len(keyWords), c
 		}
 	}
-	return repeatable
+	return found
+}
+
+func (c Command) NeedsPermission() bool {
+	return len(c.Secrets) > 0 || len(c.Withheld) > 0
 }

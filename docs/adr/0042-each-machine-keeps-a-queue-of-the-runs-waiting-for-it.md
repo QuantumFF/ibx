@@ -14,7 +14,7 @@ The Chooser sorts every Machine it leaves out into one of three kinds:
 
 - **full**, as above;
 - **not now**: an Availability Rule, too little free memory, or a refused reservation;
-- **never**: unreachable, can't run ibx, the wrong operating system or processor type, a failed Setup Script, Paused, or less memory in all than the Run needs.
+- **never**: unreachable, can't run ibx, the wrong operating system or processor type, a failed Setup Script, Paused, less memory in all than the Run needs, or no permission for the Withheld Files and Project Secrets the Run needs ([ADR 0044](0044-project-secrets-ride-in-the-start-request-and-are-hidden-by-exact-value.md)).
 
 The Run waits when at least one Machine is full or not now. When every Machine is never, waiting can't help, and the Run ends with 125 ([ADR 0010](0010-ibx-failures-exit-with-125.md)) as before. Paused counts as never because only a person ends it, and the agent would otherwise wait without end.
 

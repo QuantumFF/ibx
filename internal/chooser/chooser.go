@@ -31,6 +31,7 @@ type Needs struct {
 	Arch          string
 	Memory        uint64
 	PastWaitLimit bool
+	Permission    bool
 }
 
 type Machine struct {
@@ -50,6 +51,7 @@ type Machine struct {
 	RunLimit        int
 	Mirror          Mirror
 	SetupFailed     string
+	Allowed         bool
 
 	InUse                 bool
 	OnBattery             bool
@@ -156,6 +158,8 @@ func excluded(needs Needs, m Machine) (string, exclusion) {
 		return "can't run ibx: " + m.Unsupported, never
 	case m.Refused != "":
 		return "refused the Run: " + m.Refused, notNow
+	case needs.Permission && !m.Allowed:
+		return fmt.Sprintf("isn't allowed this Project's Withheld Files and Project Secrets, which the command needs; a person allows them with `ibx permission allow %s` in a terminal inside the Checkout", m.Name), never
 	case needs.OS != "" && m.OS != needs.OS:
 		return fmt.Sprintf("runs %s, and the Project needs %s", m.OS, needs.OS), never
 	case needs.Arch != "" && m.Arch != needs.Arch:

@@ -55,7 +55,7 @@ func (s Settings) Wait() time.Duration {
 var (
 	operatingSystems = []string{"linux"}
 	processorTypes   = []string{"amd64", "arm64"}
-	secretName       = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+	SecretName       = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	SharedScriptName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 )
 
@@ -97,7 +97,7 @@ func (s Settings) validate() error {
 			return err
 		}
 		for _, secret := range c.Secrets {
-			if !secretName.MatchString(secret) {
+			if !SecretName.MatchString(secret) {
 				return fmt.Errorf("commands.%q.secrets: %q is not a valid environment variable name", name, secret)
 			}
 		}

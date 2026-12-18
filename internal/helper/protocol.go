@@ -28,32 +28,33 @@ const (
 )
 
 type Request struct {
-	Op         Op              `json:"op"`
-	State      string          `json:"state"`
-	Run        string          `json:"run"`
-	Part       int             `json:"part"`
-	Dir        string          `json:"dir,omitempty"`
-	Command    string          `json:"command,omitempty"`
-	Mirrors    string          `json:"mirrors,omitempty"`
-	Mirror     string          `json:"mirror,omitempty"`
-	Uses       []string        `json:"uses,omitempty"`
-	Gone       []string        `json:"gone,omitempty"`
-	Checkout   string          `json:"checkout,omitempty"`
-	GitDir     string          `json:"git_dir,omitempty"`
-	Mirrored   []string        `json:"mirrored,omitempty"`
-	InPlace    bool            `json:"in_place,omitempty"`
-	Offset     int64           `json:"offset,omitempty"`
-	Interrupt  bool            `json:"interrupt,omitempty"`
-	Helpers    string          `json:"helpers,omitempty"`
-	Settings   []SettingChange `json:"settings,omitempty"`
-	Seen       int             `json:"seen,omitempty"`
-	Setup      *SetupMark      `json:"setup,omitempty"`
-	Setups     []string        `json:"setups,omitempty"`
-	Sender     bool            `json:"sender,omitempty"`
-	Password   string          `json:"password,omitempty"`
-	From       string          `json:"from,omitempty"`
-	Position   int             `json:"position,omitempty"`
-	Repeatable bool            `json:"repeatable,omitempty"`
+	Op         Op                `json:"op"`
+	State      string            `json:"state"`
+	Run        string            `json:"run"`
+	Part       int               `json:"part"`
+	Dir        string            `json:"dir,omitempty"`
+	Command    string            `json:"command,omitempty"`
+	Mirrors    string            `json:"mirrors,omitempty"`
+	Mirror     string            `json:"mirror,omitempty"`
+	Uses       []string          `json:"uses,omitempty"`
+	Gone       []string          `json:"gone,omitempty"`
+	Checkout   string            `json:"checkout,omitempty"`
+	GitDir     string            `json:"git_dir,omitempty"`
+	Mirrored   []string          `json:"mirrored,omitempty"`
+	InPlace    bool              `json:"in_place,omitempty"`
+	Offset     int64             `json:"offset,omitempty"`
+	Interrupt  bool              `json:"interrupt,omitempty"`
+	Helpers    string            `json:"helpers,omitempty"`
+	Settings   []SettingChange   `json:"settings,omitempty"`
+	Seen       int               `json:"seen,omitempty"`
+	Setup      *SetupMark        `json:"setup,omitempty"`
+	Setups     []string          `json:"setups,omitempty"`
+	Sender     bool              `json:"sender,omitempty"`
+	Password   string            `json:"password,omitempty"`
+	From       string            `json:"from,omitempty"`
+	Position   int               `json:"position,omitempty"`
+	Repeatable bool              `json:"repeatable,omitempty"`
+	Secrets    map[string]string `json:"secrets,omitempty"`
 }
 
 type Ending string

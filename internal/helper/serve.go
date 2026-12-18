@@ -234,8 +234,11 @@ func start(d runDir, req Request) error {
 	if err := os.MkdirAll(string(d), 0o700); err != nil {
 		return fmt.Errorf("the helper could not make the Run's folder: %w", err)
 	}
-	password := req.Password
-	req.Password = ""
+	secrets, err := json.Marshal(runSecrets{Password: req.Password, Secrets: req.Secrets})
+	if err != nil {
+		return err
+	}
+	req.Password, req.Secrets = "", nil
 	request, err := json.Marshal(req)
 	if err != nil {
 		return err
@@ -273,7 +276,7 @@ func start(d runDir, req Request) error {
 	_ = readyW.Close()
 	_ = secret.Close()
 	if startErr == nil {
-		_, _ = io.WriteString(secretW, password)
+		_, _ = secretW.Write(secrets)
 	}
 	_ = secretW.Close()
 	_ = log.Close()

@@ -60,7 +60,7 @@ func (r *remoteRun) again(pool []remote.Machine, left remote.Machine) (int, erro
 	state := r.req.Dirs.State
 	id := r.entry.Run
 	r.entry.End = time.Now()
-	if err := runlog.Append(state, *r.entry); err != nil {
+	if err := runlog.Append(state, hideEntry(*r.entry, r.secrets)); err != nil {
 		report.Say("the Run's attempt on " + left.Name + " went unlogged: " + err.Error())
 	}
 	r.id = newID()

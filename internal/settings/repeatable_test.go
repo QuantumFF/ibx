@@ -38,3 +38,28 @@ func TestACommandIsRepeatableWhenItStartsWithARepeatableCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestACommandTakesTheSettingsOfTheLongestCommandItStartsWith(t *testing.T) {
+	s := settings.Settings{Commands: map[string]settings.Command{
+		"pnpm test":     {Secrets: []string{"DB_URL"}},
+		"pnpm test e2e": {Secrets: []string{"DB_URL", "API_KEY"}},
+		"./deploy":      {Withheld: []string{".env"}},
+		"pnpm lint":     {Heavy: true},
+	}}
+	for command, want := range map[string]bool{
+		"pnpm test --filter shop": true,
+		"pnpm test && echo done":  true,
+		"pnpm test e2e --headed":  true,
+		"./deploy staging":        true,
+		"pnpm lint":               false,
+		"echo pnpm test":          false,
+		"pnpm testing":            false,
+	} {
+		if got := s.ForCommand(command).NeedsPermission(); got != want {
+			t.Errorf("ForCommand(%q).NeedsPermission() = %v, want %v", command, got, want)
+		}
+	}
+	if got := s.ForCommand("pnpm test e2e").Secrets; len(got) != 2 {
+		t.Errorf("pnpm test e2e needs the Project Secrets %q, want DB_URL and API_KEY from the longer key", got)
+	}
+}
