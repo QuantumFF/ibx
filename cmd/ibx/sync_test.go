@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRunsToOneMachineShareOneSSHConnection(t *testing.T) {
@@ -121,6 +122,45 @@ func TestGitChangesOnTheSenderReachTheNextRun(t *testing.T) {
 		exit, stdout, stderr := o.ibxRun(t, "echo $(git branch --show-current) $(git log -1 --format=%s)")
 		if exit != 0 || stdout != step.want+"\n" {
 			t.Errorf("exited %d with stdout %q, want 0 and %q\nstderr %q", exit, stdout, step.want+"\n", stderr)
+		}
+	}
+}
+
+func TestAGitChangeInTheSameSecondAsTheLastSyncReachesTheNextRun(t *testing.T) {
+	o := newOneMachine(t)
+	o.sender.Git(t, o.checkout, "branch", "aaa")
+	o.sender.Git(t, o.checkout, "branch", "bbb")
+	second := time.Now().Truncate(time.Second)
+	for i, step := range []struct {
+		branch string
+		want   string
+	}{
+		{"aaa", "aaa\n"},
+		{"bbb", "bbb\n"},
+	} {
+		o.sender.Git(t, o.checkout, "switch", "--quiet", step.branch)
+		head := filepath.Join(o.checkout, ".git", "HEAD")
+		if err := os.Chtimes(head, second, second.Add(time.Duration(i+1)*time.Millisecond)); err != nil {
+			t.Fatal(err)
+		}
+		exit, stdout, stderr := o.ibxRun(t, "git branch --show-current")
+		if exit != 0 || stdout != step.want {
+			t.Errorf("exited %d with stdout %q, want 0 and %q\nstderr %q", exit, stdout, step.want, stderr)
+		}
+	}
+}
+
+func TestAFileChangeInTheSameSecondAsTheLastSyncReachesTheNextRun(t *testing.T) {
+	o := newOneMachine(t)
+	second := time.Now().Truncate(time.Second)
+	for i, content := range []string{"x\n", "y\n"} {
+		write(t, o.checkout, "a.txt", content)
+		if err := os.Chtimes(filepath.Join(o.checkout, "a.txt"), second, second.Add(time.Duration(i+1)*time.Millisecond)); err != nil {
+			t.Fatal(err)
+		}
+		exit, stdout, stderr := o.ibxRun(t, "cat a.txt")
+		if exit != 0 || stdout != content {
+			t.Errorf("exited %d with stdout %q, want 0 and %q\nstderr %q", exit, stdout, content, stderr)
 		}
 	}
 }
