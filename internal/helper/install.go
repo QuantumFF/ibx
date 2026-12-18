@@ -25,7 +25,16 @@ var architectures = map[string]string{
 }
 
 func Install(m remote.Machine, helpersDir string) (string, error) {
-	answer, err := m.Run("uname -sm; ls -1 "+remote.Quote(helpersDir)+" 2>/dev/null || true", nil)
+	self, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	own, err := fileName(self)
+	if err != nil {
+		return "", err
+	}
+	dir := remote.Quote(helpersDir)
+	answer, err := m.Run("uname -sm; touch -c "+dir+"/"+own+" 2>/dev/null; ls -1 "+dir+" 2>/dev/null || true", nil)
 	if err != nil {
 		return "", err
 	}
@@ -38,13 +47,15 @@ func Install(m remote.Machine, helpersDir string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("the Machine %s has a %s processor, and ibx has no helper for it", m.Name, system[1])
 	}
-	binary, err := binaryFor(arch)
+	binary, err := binaryFor(self, arch)
 	if err != nil {
 		return "", err
 	}
-	name, err := fileName(binary)
-	if err != nil {
-		return "", err
+	name := own
+	if binary != self {
+		if name, err = fileName(binary); err != nil {
+			return "", err
+		}
 	}
 	installed := path.Join(helpersDir, name)
 	if slices.Contains(lines[1:], name) {
@@ -55,20 +66,20 @@ func Install(m remote.Machine, helpersDir string) (string, error) {
 		return "", err
 	}
 	defer func() { _ = f.Close() }()
-	partial := installed + ".partial-" + randomID()
-	script := fmt.Sprintf("mkdir -p %s && cat > %s && chmod 755 %[2]s && mv -f %[2]s %s",
-		remote.Quote(helpersDir), remote.Quote(partial), remote.Quote(installed))
+	info, err := f.Stat()
+	if err != nil {
+		return "", err
+	}
+	partial := remote.Quote(installed + partialMark + randomID())
+	script := fmt.Sprintf("mkdir -p %s && cat > %s && test \"$(wc -c < %[2]s)\" -eq %d && chmod 755 %[2]s && mv -f %[2]s %[4]s || { rm -f %[2]s; exit 1; }",
+		dir, partial, info.Size(), remote.Quote(installed))
 	if _, err := m.Run(script, f); err != nil {
 		return "", fmt.Errorf("copying the helper: %w", err)
 	}
 	return installed, nil
 }
 
-func binaryFor(arch string) (string, error) {
-	self, err := os.Executable()
-	if err != nil {
-		return "", err
-	}
+func binaryFor(self, arch string) (string, error) {
 	if arch == runtime.GOARCH && runtime.GOOS == "linux" {
 		return self, nil
 	}

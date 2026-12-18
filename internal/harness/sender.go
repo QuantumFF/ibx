@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,9 +10,11 @@ import (
 )
 
 type Sender struct {
-	Home string
-	Env  []string
-	bin  string
+	Home    string
+	Env     []string
+	bin     string
+	realSSH string
+	config  string
 }
 
 func NewSender(t testing.TB, machines ...*Machine) *Sender {
@@ -43,10 +46,8 @@ func NewSender(t testing.TB, machines ...*Machine) *Sender {
 	if err != nil {
 		t.Fatalf("container tests need an ssh client on PATH: %v", err)
 	}
-	wrapper := "#!/bin/sh\nexec " + shellQuote(realSSH) + " -F " + shellQuote(configPath) + " \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(wrapper), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	s := &Sender{Home: home, bin: bin, realSSH: realSSH, config: configPath}
+	s.LimitSSHInput(t, 0)
 
 	env := []string{
 		"HOME=" + home,
@@ -62,7 +63,20 @@ func NewSender(t testing.TB, machines ...*Machine) *Sender {
 			env = append(env, kv)
 		}
 	}
-	return &Sender{Home: home, Env: env, bin: bin}
+	s.Env = env
+	return s
+}
+
+func (s *Sender) LimitSSHInput(t testing.TB, bytes int) {
+	t.Helper()
+	ssh := "exec " + shellQuote(s.realSSH) + " -F " + shellQuote(s.config) + " \"$@\"\n"
+	wrapper := "#!/bin/sh\n" + ssh
+	if bytes > 0 {
+		wrapper = fmt.Sprintf("#!/bin/sh\nhead -c %d | %s", bytes, ssh)
+	}
+	if err := os.WriteFile(filepath.Join(s.bin, "ssh"), []byte(wrapper), 0o700); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (s *Sender) Command(name string, args ...string) *exec.Cmd {
