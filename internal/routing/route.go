@@ -15,6 +15,8 @@ import (
 
 const offFile = "routing-off"
 
+const sentMessage = "ibx ran this command on a Machine, in a Mirror of this Checkout at the same paths, and brought the files it changed back here. Paths outside the Checkout, such as /tmp, and any port it opened were on the Machine: write files you want to read inside the Checkout, and start a server with `ibx serve PORT COMMAND`. To keep one command on this computer, start it with " + KeepLocalVariable + "='<why it has to run here>'."
+
 type Request struct {
 	Command   string `json:"command"`
 	Dir       string `json:"cwd"`
@@ -44,6 +46,7 @@ func Route(req Request, d dirs.Dirs) (Decision, error) {
 	switch decision.Action {
 	case Send:
 		decision.Call = Invocation{Command: req.Command, Agent: req.Agent, Sandboxed: req.Sandboxed}.Line()
+		decision.Message = sentMessage
 	case KeepLocal, KeepLocalWithAdvice:
 		if decision.Reason != "" {
 			err = logKeptLocal(req, c, decision, d.State)

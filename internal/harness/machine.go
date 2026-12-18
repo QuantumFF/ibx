@@ -150,6 +150,13 @@ func (m *Machine) DropConnections(t testing.TB) {
 	}
 }
 
+func (m *Machine) Remove(t testing.TB) {
+	t.Helper()
+	if _, err := docker("rm", "-f", m.Name); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func (m *Machine) Pause(t testing.TB) {
 	t.Helper()
 	if _, err := docker("pause", m.Name); err != nil {

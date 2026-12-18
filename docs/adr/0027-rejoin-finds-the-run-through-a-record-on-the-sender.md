@@ -19,6 +19,7 @@ The log entry of a Rejoin names the Rejoined Run, sets `rejoined`, and gives the
 - **The helper finds a matching Run itself.** Rejected because the Sender has to know which Machine to ask once the Pool has several, and the helper can't tell a result already delivered from one nobody read.
 - **Matching on the log.** Rejected because an agent's time limit may kill ibx before it writes the entry.
 - **Pushing before a Rejoin, as before a Run.** Rejected for the reason above.
+- **Adding the git folder's fingerprint ([ADR 0019](0019-files-come-back-by-comparing-with-the-last-sync.md)) to the record.** Rejected because `git status` rewrites the index, and an agent whose command timed out often runs it before sending the command again, which would turn every such retry into a fresh Run. Story 23 asks for a fresh Run when the files change; the files are what the Run's command reads. A request is Rejoined only while the record exists, before the result has been delivered, so a commit or a `git switch` after a Run the agent saw end always gets a fresh Run, and that Run sees the new git folder.
 
 ## Consequences
 

@@ -43,6 +43,10 @@ func (s System) Memory() (Memory, error) {
 	if err != nil {
 		return Memory{}, err
 	}
+	return parseMeminfo(data)
+}
+
+func parseMeminfo(data []byte) (Memory, error) {
 	var m Memory
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	for scanner.Scan() {

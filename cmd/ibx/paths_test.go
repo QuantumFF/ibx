@@ -20,9 +20,7 @@ func newPathsSetup(t *testing.T) pathsSetup {
 	ibx := harness.BuildIBX(t, "")
 	m := harness.StartMachines(t, 1)[0]
 	sender := harness.NewSender(t, m)
-	if out, err := sender.Command(ibx, "machine", "add", m.Name).CombinedOutput(); err != nil {
-		t.Fatalf("ibx machine add: %v\n%s", err, out)
-	}
+	sender.AddMachine(t, ibx, m)
 	return pathsSetup{ibx: ibx, m: m, sender: sender}
 }
 
@@ -74,10 +72,10 @@ func TestPathsInARunAreTheSendersPaths(t *testing.T) {
 	})
 
 	t.Run("long output names the Sender's paths throughout", func(t *testing.T) {
-		exit, stdout, _ := s.run(t, checkout, "for i in $(seq 20000); do echo \"$PWD/$i\"; done")
+		exit, stdout, stderr := s.run(t, checkout, "for i in $(seq 20000); do echo \"$PWD/$i\"; done")
 		lines := strings.Split(strings.TrimSuffix(stdout, "\n"), "\n")
 		if exit != 0 || len(lines) != 20000 {
-			t.Fatalf("exited %d with %d lines, want 0 and 20000", exit, len(lines))
+			t.Fatalf("exited %d with %d lines, want 0 and 20000\nstderr %q", exit, len(lines), stderr)
 		}
 		for i, line := range lines {
 			if want := checkout + "/" + strconv.Itoa(i+1); line != want {

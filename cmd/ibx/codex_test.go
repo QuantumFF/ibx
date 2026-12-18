@@ -68,6 +68,9 @@ func TestCodexHookRewritesAHeavyCommandIntoOneSandboxedIbxCall(t *testing.T) {
 	if want := "ibx run --agent codex --sandboxed 'pnpm test'"; out.UpdatedInput.Command != want {
 		t.Errorf("rewritten to %q, want %q", out.UpdatedInput.Command, want)
 	}
+	if !strings.Contains(out.AdditionalContext, "on a Machine") {
+		t.Errorf("context %q doesn't tell the agent where the command ran", out.AdditionalContext)
+	}
 }
 
 func TestCodexHookSendsACommandWithASingleQuoteAsBase64(t *testing.T) {
@@ -164,7 +167,7 @@ func (c codexHome) read(name string) string {
 
 func (c codexHome) installInTerminal(answer string) (exit int, output string) {
 	c.p.t.Helper()
-	cmd := c.p.sender.Command(c.p.ibx, "agent", "install", "codex")
+	cmd := c.p.sender.Command(c.p.ibx, "hook", "install", "codex")
 	term := harness.StartInTerminal(c.p.t, cmd)
 	if answer != "" {
 		term.WaitFor(c.p.t, "[y/N]")
@@ -230,7 +233,7 @@ func TestCodexInstallShowsTheExactRuleAndItsRiskAndAddsItOnlyWithConsent(t *test
 	if got := ibxHookCommands(c.preToolUse()); len(got) != 1 || !strings.HasPrefix(got[0], "'"+p.ibx+"'") {
 		t.Errorf("hooks.json holds the ibx hook %v", got)
 	}
-	if !strings.Contains(output, "/hooks") {
+	if !strings.Contains(output, "open /hooks") {
 		t.Errorf("install doesn't tell the person to trust the hook in /hooks:\n%s", output)
 	}
 }
@@ -238,7 +241,7 @@ func TestCodexInstallShowsTheExactRuleAndItsRiskAndAddsItOnlyWithConsent(t *test
 func TestCodexInstallNeedsAPersonForTheRule(t *testing.T) {
 	p := newProject(t)
 	c := newCodexHome(p)
-	exit, _, stderr := p.ibxIn(p.sender.Home, "agent", "install", "codex")
+	exit, _, stderr := p.ibxIn(p.sender.Home, "hook", "install", "codex")
 	if exit != ibxFailure || !strings.Contains(stderr, "terminal") {
 		t.Errorf("exit %d, stderr %q", exit, stderr)
 	}
@@ -295,7 +298,7 @@ func TestCodexInstallSaysWhenTheHookWaitsForApproval(t *testing.T) {
 	p.write(filepath.Join(c.path, "config.toml"), "[hooks.state.\""+key+"\"]\ntrusted_hash = \"sha256:abc\"\n")
 
 	_, output := c.installInTerminal("")
-	if strings.Contains(output, "/hooks") {
+	if strings.Contains(output, "open /hooks") {
 		t.Errorf("an unchanged, trusted hook was said to need approval:\n%s", output)
 	}
 
@@ -306,13 +309,13 @@ func TestCodexInstallSaysWhenTheHookWaitsForApproval(t *testing.T) {
 	if err := exec.Command("cp", p.ibx, other).Run(); err != nil {
 		t.Fatal(err)
 	}
-	cmd := p.sender.Command(other, "agent", "install", "codex")
+	cmd := p.sender.Command(other, "hook", "install", "codex")
 	term := harness.StartInTerminal(t, cmd)
 	_, output, err := term.Wait()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(output, "/hooks") {
+	if !strings.Contains(output, "open /hooks") {
 		t.Errorf("a changed hook wasn't said to need approval again:\n%s", output)
 	}
 }
@@ -323,7 +326,7 @@ func TestCodexRemoveTakesOutOnlyIbx(t *testing.T) {
 	p.write(filepath.Join(c.path, "hooks.json"), `{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "notify-send done"}]}]}}`)
 	c.installInTerminal("y")
 
-	p.mustIBX(p.sender.Home, "agent", "remove", "codex")
+	p.mustIBX(p.sender.Home, "hook", "remove", "codex")
 	if got := ibxHookCommands(c.preToolUse()); len(got) != 0 {
 		t.Errorf("remove left %v", got)
 	}

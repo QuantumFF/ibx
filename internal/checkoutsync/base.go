@@ -180,3 +180,32 @@ func version(file string, kind Kind) (string, error) {
 	}
 	return string(kind) + ":" + hex.EncodeToString(sum.Sum(nil)), nil
 }
+
+func ForgetMachine(state, machine string) error {
+	bases, err := filepath.Glob(filepath.Join(state, "sync", "*.json"))
+	if err != nil {
+		return err
+	}
+	var problems []error
+	for _, file := range bases {
+		if err := forgetBaseOf(file, machine); err != nil {
+			problems = append(problems, err)
+		}
+	}
+	return errors.Join(problems...)
+}
+
+func forgetBaseOf(file, machine string) error {
+	b, unlock, err := lockBaseFile(file)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if b.Machine != machine {
+		return nil
+	}
+	if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return os.Remove(file + ".lock")
+}

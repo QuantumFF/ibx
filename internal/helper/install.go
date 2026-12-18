@@ -24,59 +24,88 @@ var architectures = map[string]string{
 	"arm64":   "arm64",
 }
 
+type Plan struct {
+	Machine remote.Machine
+	System  string
+	Binary  string
+	Size    int64
+	Path    string
+	Present bool
+}
+
+type UnsupportedError struct {
+	Message string
+}
+
+func (e *UnsupportedError) Error() string { return e.Message }
+
 func Install(m remote.Machine, helpersDir string) (string, error) {
-	self, err := os.Executable()
+	p, err := PlanInstall(m, helpersDir)
 	if err != nil {
 		return "", err
 	}
+	return p.Path, p.Install()
+}
+
+func PlanInstall(m remote.Machine, helpersDir string) (Plan, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return Plan{}, err
+	}
 	own, err := fileName(self)
 	if err != nil {
-		return "", err
+		return Plan{}, err
 	}
 	dir := remote.Quote(helpersDir)
 	answer, err := m.Run("uname -sm; touch -c "+dir+"/"+own+" 2>/dev/null; ls -1 "+dir+" 2>/dev/null || true", nil)
 	if err != nil {
-		return "", err
+		return Plan{}, err
 	}
 	lines := strings.Split(strings.TrimSpace(answer), "\n")
+	p := Plan{Machine: m, System: lines[0]}
 	system := strings.Fields(lines[0])
 	if len(system) != 2 || system[0] != "Linux" {
-		return "", fmt.Errorf("the Machine %s runs %q, and ibx only runs on Linux", m.Name, lines[0])
+		return p, &UnsupportedError{fmt.Sprintf("the Machine %s runs %q, and ibx only runs on Linux", m.Name, lines[0])}
 	}
 	arch, ok := architectures[system[1]]
 	if !ok {
-		return "", fmt.Errorf("the Machine %s has a %s processor, and ibx has no helper for it", m.Name, system[1])
+		return p, &UnsupportedError{fmt.Sprintf("the Machine %s has a %s processor, and ibx has no helper for it", m.Name, system[1])}
 	}
-	binary, err := binaryFor(self, arch)
-	if err != nil {
-		return "", err
+	if p.Binary, err = binaryFor(self, arch); err != nil {
+		return p, &UnsupportedError{err.Error()}
 	}
 	name := own
-	if binary != self {
-		if name, err = fileName(binary); err != nil {
-			return "", err
+	if p.Binary != self {
+		if name, err = fileName(p.Binary); err != nil {
+			return p, err
 		}
 	}
-	installed := path.Join(helpersDir, name)
-	if slices.Contains(lines[1:], name) {
-		return installed, nil
-	}
-	f, err := os.Open(binary)
+	info, err := os.Stat(p.Binary)
 	if err != nil {
-		return "", err
+		return p, err
+	}
+	p.Size = info.Size()
+	p.Path = path.Join(helpersDir, name)
+	p.Present = slices.Contains(lines[1:], name)
+	return p, nil
+}
+
+func (p Plan) Install() error {
+	if p.Present {
+		return nil
+	}
+	f, err := os.Open(p.Binary)
+	if err != nil {
+		return err
 	}
 	defer func() { _ = f.Close() }()
-	info, err := f.Stat()
-	if err != nil {
-		return "", err
-	}
-	partial := remote.Quote(installed + partialMark + randomID())
+	partial := remote.Quote(p.Path + partialMark + randomID())
 	script := fmt.Sprintf("mkdir -p %s && cat > %s && test \"$(wc -c < %[2]s)\" -eq %d && chmod 755 %[2]s && mv -f %[2]s %[4]s || { rm -f %[2]s; exit 1; }",
-		dir, partial, info.Size(), remote.Quote(installed))
-	if _, err := m.Run(script, f); err != nil {
-		return "", fmt.Errorf("copying the helper: %w", err)
+		remote.Quote(path.Dir(p.Path)), partial, p.Size, remote.Quote(p.Path))
+	if _, err := p.Machine.Run(script, f); err != nil {
+		return fmt.Errorf("copying the helper: %w", err)
 	}
-	return installed, nil
+	return nil
 }
 
 func binaryFor(self, arch string) (string, error) {

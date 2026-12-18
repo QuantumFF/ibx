@@ -22,9 +22,7 @@ func newOneMachine(t *testing.T) *oneMachine {
 	ibx := harness.BuildIBX(t, "")
 	m := harness.StartMachines(t, 1)[0]
 	sender := harness.NewSender(t, m)
-	if out, err := sender.Command(ibx, "machine", "add", m.Name).CombinedOutput(); err != nil {
-		t.Fatalf("ibx machine add: %v\n%s", err, out)
-	}
+	sender.AddMachine(t, ibx, m)
 	return &oneMachine{ibx: ibx, machine: m, sender: sender, checkout: sender.NewCheckout(t, map[string]string{"a.txt": "a\n"})}
 }
 

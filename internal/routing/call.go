@@ -21,10 +21,6 @@ func Call(command, agent string) string {
 	return Invocation{Command: command, Agent: agent}.Line()
 }
 
-func SandboxedCall(command, agent string) string {
-	return Invocation{Command: command, Agent: agent, Sandboxed: true}.Line()
-}
-
 func (inv Invocation) Line() string {
 	var b strings.Builder
 	b.WriteString("ibx run")

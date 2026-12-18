@@ -89,3 +89,25 @@ func forgetOld(state string) {
 		}
 	}
 }
+
+func ForgetMachine(state, machine string) error {
+	files, err := filepath.Glob(filepath.Join(folder(state), "*.json"))
+	if err != nil {
+		return err
+	}
+	var problems []error
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			continue
+		}
+		var rec Record
+		if json.Unmarshal(data, &rec) != nil || rec.Machine != machine {
+			continue
+		}
+		if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			problems = append(problems, err)
+		}
+	}
+	return errors.Join(problems...)
+}

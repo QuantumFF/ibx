@@ -70,3 +70,14 @@ func updateSent(stateDir, machine string, change func([]Sent) []Sent) error {
 	}
 	return writeAtomically(path, data)
 }
+
+func ForgetMachine(stateDir, machine string) error {
+	path := filepath.Join(stateDir, sentDir, machine+".json")
+	var problems []error
+	for _, p := range []string{path, path + ".lock"} {
+		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			problems = append(problems, err)
+		}
+	}
+	return errors.Join(problems...)
+}

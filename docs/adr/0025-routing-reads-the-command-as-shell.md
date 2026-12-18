@@ -32,7 +32,7 @@ A command kept local with the agent's reason, or kept local with advice, gets an
 
 ## The rewritten command
 
-A sent command becomes one call, `ibx run --agent <name> '<command>'`. Codex matches its rules only against plain words and single-quoted strings, and `FOO=1 ibx …` doesn't match ([agent hooks](../agent-hooks.md#codex-rules-and-quoting)), so the agent travels as an option, not as `IBX_AGENT=…` in front. A command that holds a single quote travels as `--b64 <base64>`, because `'\''` doesn't parse for Codex. Building that line lives beside the decision, in `routing.Call`, and `ibx run` reads it back with `routing.ParseCall`, so the two can't drift apart. An agent in a sandbox also gets `--sandboxed`, for the reason in [ADR 0029](0029-codex-runs-ibx-outside-its-sandbox-and-gets-sender-commands-back.md).
+A sent command becomes one call, `ibx run --agent <name> '<command>'`. Codex matches its rules only against plain words and single-quoted strings, and `FOO=1 ibx …` doesn't match ([agent hooks](../agent-hooks.md#codex-rules-and-quoting)), so the agent travels as an option, not as `IBX_AGENT=…` in front. A command that holds a single quote travels as `--b64 <base64>`, because `'\''` doesn't parse for Codex. Building that line lives beside the decision, in `routing.Call`, and `ibx run` reads it back with `routing.ParseCall`, so the two can't drift apart. The call of an agent whose sandbox ibx leaves also carries `--sandboxed` after the agent, for the reason in [ADR 0032](0032-codex-runs-ibx-outside-its-sandbox-and-gets-sender-commands-back.md#commands-for-the-sender-are-handed-back).
 
 ## Turning Routing off
 

@@ -189,9 +189,7 @@ func TestRunsOnAMachineAreLogged(t *testing.T) {
 	ibx := harness.BuildIBX(t, "")
 	m := harness.StartMachines(t, 1)[0]
 	sender := harness.NewSender(t, m)
-	if out, err := sender.Command(ibx, "machine", "add", m.Name).CombinedOutput(); err != nil {
-		t.Fatalf("ibx machine add: %v\n%s", err, out)
-	}
+	sender.AddMachine(t, ibx, m)
 	checkout := sender.NewCheckout(t, map[string]string{"a.txt": "a\n"})
 
 	for _, command := range []string{"cat a.txt", "sleep 1; exit 3"} {

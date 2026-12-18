@@ -21,9 +21,7 @@ func newPool(t *testing.T, ibx string) (string, *harness.Machine, *harness.Sende
 	t.Helper()
 	m := harness.StartMachines(t, 1)[0]
 	sender := harness.NewSender(t, m)
-	if out, err := sender.Command(ibx, "machine", "add", m.Name).CombinedOutput(); err != nil {
-		t.Fatalf("ibx machine add: %v\n%s", err, out)
-	}
+	sender.AddMachine(t, ibx, m)
 	return ibx, m, sender
 }
 

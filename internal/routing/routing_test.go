@@ -150,7 +150,7 @@ func TestPlainRunArgumentsAreTheCommand(t *testing.T) {
 
 func TestSandboxedCallSaysSoAndGivesItBack(t *testing.T) {
 	for _, command := range []string{"pnpm test", "pnpm test -- --grep \"it's here\""} {
-		line := routing.SandboxedCall(command, "codex")
+		line := routing.Invocation{Command: command, Agent: "codex", Sandboxed: true}.Line()
 		w := words(t, line)
 		if strings.Join(w[:5], " ") != "ibx run --agent codex --sandboxed" {
 			t.Errorf("%q doesn't start with ibx run --agent codex --sandboxed", line)
