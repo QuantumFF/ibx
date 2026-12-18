@@ -14,7 +14,7 @@ When reading a Machine's settings fails, its card shows the reason, such as the 
 
 ## Approval and confirmation
 
-Checking a Machine shows `Report.Describe`, the same text as the terminal, with what ibx will install. The server holds the report in memory, keyed by the Machine's name, until the person presses Install or Don't add; an approval without a waiting report asks for a new check. Spec #3 lets approvals come from the dashboard as well as an interactive terminal; the terminal still refuses an agent. Removing asks for a second press, since it deletes the Machine's Mirrors.
+Checking a Machine shows `Report.Describe`, the same text as the terminal, with what ibx will install. The server holds the report in memory, keyed by the Machine's name, until the person presses Install or Don't add; an approval without a waiting report asks for a new check. Spec #3 lets approvals come from the dashboard as well as an interactive terminal; the page offers Install only when a terminal started the dashboard ([ADR 0051](0051-the-dashboard-gives-approvals-only-when-a-terminal-started-it.md)), so an agent is refused on both. Removing asks for a second press, since it deletes the Machine's Mirrors.
 
 ## What the page draws outside the live block
 

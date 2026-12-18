@@ -7,6 +7,7 @@
 <button type="submit" name="action" value="add" id="approve-add">Install and add {{.Name}}</button>
 <button type="submit" name="action" value="decline" id="decline-add">Don't add {{.Name}}</button>
 </form>
+{{else if not $.Still.Give}}<p>This dashboard started without an interactive terminal, so it doesn't add Machines. To add {{.Name}}, start <code>ibx dashboard</code> in an interactive terminal, or run <code>ibx machine add {{.Name}}</code> in one.</p>
 {{end}}</section>
 {{end}}{{with .Confirm}}<section aria-labelledby="confirm-heading" class="panel">
 <h2 id="confirm-heading">{{if .Forget}}Take {{.Name}} out of the Pool?{{else}}Remove {{.Name}}?{{end}}</h2>

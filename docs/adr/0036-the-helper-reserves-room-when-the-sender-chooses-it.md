@@ -17,7 +17,7 @@ A Rejoin reserves nothing, since its Run is already counted.
 
 ## Releasing
 
-Starting the Run removes its reservation under the same lock, so the Run never counts twice. Starting doesn't count the Run's own reservation against the Run limit.
+Starting the Run removes its reservation under the same lock, so the Run never counts twice. Starting doesn't count the Run's own reservation against the Run limit. A Setup Script the Run needs starts under an ID of its own while the Run still holds its reservation, so its start request names the Run, and the helper doesn't count that Run's reservation against the limit either; otherwise a Machine with a limit of 1 would refuse every Run that needs a Setup Script.
 
 When the Sender fails before it asks for the start, it releases the reservation. When it can't, because it was killed or lost the Machine, the reservation lapses 30 seconds after the last renewal. The Sender renews it every 10 seconds while it pushes, so a long first copy keeps its room. A lapsed reservation is a file the helper deletes when it next counts.
 

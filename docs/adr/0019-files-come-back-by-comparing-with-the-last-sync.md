@@ -23,7 +23,7 @@ The Sender drops new files that `git check-ignore` ignores, unless they are insi
 - The Sender already has the Run's version: nothing to do.
 - Otherwise both sides changed. The Sender's version stays, the Run's goes to `<name>.ibx-conflict` beside it, and an `ibx:` line names both.
 
-A file gone from the Mirror is deleted on the Sender only if the Sender's file still equals the record; otherwise ibx says it kept the file. The record then holds what each side agreed on, and a later push sends any file the agent kept.
+A file gone from the Mirror is deleted on the Sender only if the Sender's file still equals the record; otherwise ibx says it kept the file. The record then holds what each side agreed on, and a later push sends any file the agent kept. Deletions go first, so a Run that turned a file into a folder, or a folder into a file, gets its new files a place to land; a folder that the deletions left empty gives way to the file that replaces it.
 
 `.git` folders and files are never scanned, so commits and other git changes made in a Mirror don't come back. Names ending in `.ibx-conflict` are never sent or scanned. Withheld Files never come back either ([ADR 0023](0023-withheld-files-wait-for-a-permission-per-project-and-machine.md)).
 

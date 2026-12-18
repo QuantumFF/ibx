@@ -1,16 +1,17 @@
 package sudo
 
 import (
+	"path"
 	"slices"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
 )
 
-func Commands(script string) []string {
+func Commands(script string) ([]string, error) {
 	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(script), "")
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var commands []string
 	syntax.Walk(file, func(node syntax.Node) bool {
@@ -18,7 +19,7 @@ func Commands(script string) []string {
 		if !ok {
 			return true
 		}
-		if call, ok := stmt.Cmd.(*syntax.CallExpr); ok && len(call.Args) > 0 && call.Args[0].Lit() == "sudo" {
+		if call, ok := stmt.Cmd.(*syntax.CallExpr); ok && runsSudo(call.Args) {
 			end := stmt.End().Offset()
 			for _, r := range stmt.Redirs {
 				if r.Hdoc != nil {
@@ -32,5 +33,99 @@ func Commands(script string) []string {
 		}
 		return true
 	})
-	return commands
+	return commands, nil
+}
+
+func runsSudo(args []*syntax.Word) bool {
+	words := make([]string, len(args))
+	for i, w := range args {
+		words[i] = literal(w)
+	}
+	for len(words) > 0 {
+		var o options
+		switch path.Base(words[0]) {
+		case "sudo":
+			return true
+		case "command":
+			if o = parseOptions(words[1:], ""); strings.ContainsAny(o.flags, "vV") {
+				return false
+			}
+		case "exec":
+			o = parseOptions(words[1:], "a")
+		case "env":
+			o = parseOptions(words[1:], "uCS", "--unset", "--chdir", "--split-string")
+			for len(o.rest) > 0 && strings.Contains(o.rest[0], "=") && !strings.HasPrefix(o.rest[0], "=") {
+				o.rest = o.rest[1:]
+			}
+			if split, ok := o.values['S']; ok {
+				o.rest = append(strings.Fields(split), o.rest...)
+			}
+		default:
+			return false
+		}
+		words = o.rest
+	}
+	return false
+}
+
+type options struct {
+	flags  string
+	values map[byte]string
+	rest   []string
+}
+
+func parseOptions(words []string, withValue string, longWithValue ...string) options {
+	o := options{values: map[byte]string{}}
+	for len(words) > 0 && strings.HasPrefix(words[0], "-") && words[0] != "-" {
+		word := words[0]
+		words = words[1:]
+		switch {
+		case word == "--":
+			o.rest = words
+			return o
+		case strings.HasPrefix(word, "--"):
+			if slices.Contains(longWithValue, word) && len(words) > 0 {
+				words = words[1:]
+			}
+			continue
+		}
+		for i := 1; i < len(word); i++ {
+			flag := word[i]
+			o.flags += string(flag)
+			if !strings.ContainsRune(withValue, rune(flag)) {
+				continue
+			}
+			if value := word[i+1:]; value != "" {
+				o.values[flag] = value
+			} else if len(words) > 0 {
+				o.values[flag], words = words[0], words[1:]
+			}
+			break
+		}
+	}
+	o.rest = words
+	return o
+}
+
+func literal(w *syntax.Word) string {
+	var b strings.Builder
+	for _, part := range w.Parts {
+		switch p := part.(type) {
+		case *syntax.Lit:
+			b.WriteString(p.Value)
+		case *syntax.SglQuoted:
+			b.WriteString(p.Value)
+		case *syntax.DblQuoted:
+			for _, inner := range p.Parts {
+				lit, ok := inner.(*syntax.Lit)
+				if !ok {
+					return ""
+				}
+				b.WriteString(lit.Value)
+			}
+		default:
+			return ""
+		}
+	}
+	return b.String()
 }

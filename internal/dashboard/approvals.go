@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -12,6 +13,15 @@ import (
 )
 
 var errListsOnly = errors.New("this dashboard started without an interactive terminal, so it only lists what waits. A person approves by starting `ibx dashboard` in an interactive terminal, or with `ibx approve NAME` in one")
+
+func refusedWithoutTerminal(what, command string) string {
+	return fmt.Sprintf("this dashboard started without an interactive terminal, so it doesn't %s. A person does that by starting `ibx dashboard` in an interactive terminal, or with `%s` in one", what, command)
+}
+
+func gives(ops Operations) bool {
+	d, ok := ops.(*desk)
+	return ok && d.give
+}
 
 type desk struct {
 	Operations

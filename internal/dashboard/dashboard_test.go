@@ -174,6 +174,12 @@ func defaults() dashboard.Options {
 	return dashboard.Options{Refresh: 50 * time.Millisecond, Linger: time.Minute, FirstVisit: time.Minute}
 }
 
+func fromTerminal() dashboard.Options {
+	o := defaults()
+	o.Approve = true
+	return o
+}
+
 func browser(t *testing.T) *http.Client {
 	t.Helper()
 	jar, err := cookiejar.New(nil)

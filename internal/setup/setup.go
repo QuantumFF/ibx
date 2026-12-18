@@ -32,16 +32,20 @@ func (s Script) Name() string {
 const sudoPrelude = `ibx_sudo_password=
 { IFS= read -r ibx_sudo_password <&3; } 2>/dev/null
 exec 3<&-
-sudo() { IBX_SUDO_PASSWORD="$ibx_sudo_password" command sudo -A "$@"; }
+sudo() { IBX_SUDO_PASSWORD="$ibx_sudo_password" command sudo -k -A "$@"; }
 `
 
-func (s Script) Sudo() []string {
-	return sudo.Commands(s.Text)
+func (s Script) Sudo() ([]string, error) {
+	commands, err := sudo.Commands(s.Text)
+	if err != nil {
+		return nil, fmt.Errorf("ibx can't read it as Bash, so it can't tell which sudo commands need approval: %w; %s", err, s.HowToFix())
+	}
+	return commands, nil
 }
 
-func (s Script) Command() string {
+func (s Script) Command(usesSudo bool) string {
 	prelude := "set -e\n"
-	if len(s.Sudo()) > 0 {
+	if usesSudo {
 		prelude = sudoPrelude + prelude
 	}
 	if s.Shared != "" {

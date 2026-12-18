@@ -37,6 +37,10 @@ func readAvailability(state string, s Settings) (availability.State, error) {
 	if s.needsIdle() {
 		keepSampling(state)
 	}
+	return measureAvailability(state, s)
+}
+
+func measureAvailability(state string, s Settings) (availability.State, error) {
 	return meter(state).Read(supervisors(state), s.NotWhileRunning)
 }
 
