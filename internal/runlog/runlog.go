@@ -40,6 +40,7 @@ type Entry struct {
 	Reason   string    `json:"reason,omitempty"`
 	Rejoined bool      `json:"rejoined,omitempty"`
 	Lost     bool      `json:"lost,omitempty"`
+	Moved    bool      `json:"moved,omitempty"`
 	Repeats  string    `json:"repeats,omitempty"`
 	ExitCode *int      `json:"exit_code,omitempty"`
 	Error    string    `json:"error,omitempty"`

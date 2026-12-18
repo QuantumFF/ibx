@@ -18,7 +18,7 @@ The helper's report carries the facts: whether the Machine is in use, its power,
 
 The helper doesn't refuse a reservation or a start for breaking a rule. A rule changes with readings from one moment to the next, and the Chooser already acted on a report taken a moment before. Paused and the Run limit stay the only refusals.
 
-The supervisor applies `low_priority` when it starts the Run. It lowers the nice value and I/O priority of its own thread, locked to that thread, and starts the Run from it, so the Run's first process inherits both and no child starts before they apply. A Run keeps the priority it started with.
+The supervisor applies `low_priority` when it starts the Run. It lowers the nice value and I/O priority of its own thread, locked to that thread, and starts the Run from it, so the Run's first process inherits both and no child starts before they apply. A Run keeps the priority it started with, unless a listed program starts while it runs ([ADR 0042](0042-the-supervisor-gives-the-machine-back-when-a-listed-program-starts.md)).
 
 ## The Sender's defaults
 

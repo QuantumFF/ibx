@@ -191,6 +191,10 @@ func (r *remoteRun) rejoin(pool []remote.Machine) (int, bool, error) {
 		r.entry.Run, r.entry.Rejoined = r.id, false
 		return 0, false, rejoin.Forget(r.req.Dirs.State, r.same, rec.Run)
 	}
+	if result.Ending == helper.Moved {
+		code, err := r.moved(pool, m, h, target, result)
+		return code, true, err
+	}
 	report.Say("Rejoined the Run " + rec.Run + " on " + m.Name + ", which the same command started with the same files")
 	code, err := r.finish(m, target, result)
 	return code, true, err
@@ -205,7 +209,7 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 		report.Say(fmt.Sprintf("started the Repeatable Run again on %s as the Run %s", m.Name, r.entry.Run))
 	}
 	if m.Here {
-		return r.here(m, h, held)
+		return r.here(pool, m, h, held)
 	}
 	starting := false
 	defer func() {
@@ -245,6 +249,8 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 		Mirror:   target.Mirror,
 		Uses:     target.Uses(),
 		Helpers:  r.req.Dirs.Helpers,
+
+		Repeatable: r.repeatable,
 	}
 	if err := r.setUp(m, h, start); err != nil {
 		return 0, err
@@ -275,6 +281,9 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 	}
 	if err != nil {
 		return 0, err
+	}
+	if result.Ending == helper.Moved {
+		return r.moved(pool, m, h, target, result)
 	}
 	if len(pushed.Withheld) > 0 {
 		report.Say(withheldMessage(m.Name, r.checkout.Root, pushed.Withheld))

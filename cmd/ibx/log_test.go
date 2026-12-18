@@ -21,6 +21,7 @@ type logEntry struct {
 	Reason   string    `json:"reason"`
 	Rejoined bool      `json:"rejoined"`
 	Lost     bool      `json:"lost"`
+	Moved    bool      `json:"moved"`
 	Repeats  string    `json:"repeats"`
 	Start    time.Time `json:"start"`
 	End      time.Time `json:"end"`

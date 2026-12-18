@@ -65,7 +65,7 @@ One share of a Run that is split across Machines.
 _Avoid_: Shard, slice
 
 **Repeatable**:
-Describes a command the Project says is safe to run twice. Only a Repeatable Run starts again on another Machine when its own is lost.
+Describes a command the Project says is safe to run twice. Only a Repeatable Run starts again on another Machine when its own is lost or a program the Machine lists starts there.
 _Avoid_: Idempotent, retryable
 
 **Rejoin**:
