@@ -84,7 +84,7 @@ func supervise(d runDir) error {
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
 	r := &supervisedRun{dir: d, req: req, paths: paths, limit: settings.UnattendedLimit, frames: frames, secrets: secrets}
 	if settings.LowPriority != Never {
-		a, err := readAvailability(req.State, settings)
+		a, err := measureAvailability(req.State, settings)
 		if err != nil {
 			return notReady(ready, err)
 		}

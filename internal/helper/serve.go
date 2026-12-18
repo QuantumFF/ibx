@@ -251,6 +251,13 @@ func start(d runDir, req Request) error {
 	if err := d.recordHelper(); err != nil {
 		return err
 	}
+	settings, err := loadMachineSettings(req.State)
+	if err != nil {
+		return err
+	}
+	if settings.needsIdle() {
+		keepSampling(req.State)
+	}
 	self, err := os.Executable()
 	if err != nil {
 		return err

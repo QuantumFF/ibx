@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -12,7 +13,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	if len(os.Args) == 4 && os.Args[1] == "helper" && os.Args[2] == "supervise" {
+	if len(os.Args) == 4 && os.Args[1] == "helper" && (os.Args[2] == "supervise" || os.Args[2] == "sample") {
 		go func() {
 			for {
 				runtime.GC()
@@ -120,5 +121,42 @@ func TestARunWithoutLowPriorityKeepsTheHelpersPriority(t *testing.T) {
 	nice, class := priorities(t, startSleeper(t, state))
 	if nice != ownNice || class == ioprioClassIdle {
 		t.Errorf("the Run has nice %d and I/O class %d, want nice %d and not the idle class", nice, class, ownNice)
+	}
+}
+
+func samplerOf(t *testing.T, state string) int {
+	t.Helper()
+	want := "helper\x00sample\x00" + state + "\x00"
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		cmdlines, _ := filepath.Glob("/proc/[0-9]*/cmdline")
+		for _, path := range cmdlines {
+			data, err := os.ReadFile(path)
+			if err != nil || !strings.HasSuffix(string(data), want) {
+				continue
+			}
+			if pid, err := strconv.Atoi(filepath.Base(filepath.Dir(path))); err == nil {
+				return pid
+			}
+		}
+	}
+	t.Fatal("no idle sampler started")
+	return 0
+}
+
+func TestTheIdleSamplerIsNoPartOfTheRunsProcessTree(t *testing.T) {
+	t.Parallel()
+	state := t.TempDir()
+	askSettings(t, state, SettingChange{Name: "low_priority", Value: "while in use"})
+	startSleeper(t, state)
+	sampler := samplerOf(t, state)
+	t.Cleanup(func() { _ = syscall.Kill(sampler, syscall.SIGKILL) })
+	running := supervisors(state)
+	if len(running) == 0 {
+		t.Fatal("no supervisor is running the Run")
+	}
+	for _, supervisor := range running {
+		if slices.Contains(descendants(supervisor), sampler) {
+			t.Errorf("the idle sampler %d is in the process tree of the supervisor %d, so the Run's end stops it", sampler, supervisor)
+		}
 	}
 }
