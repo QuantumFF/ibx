@@ -34,6 +34,8 @@ func (p *project) approveInTerminal(id, answer string) (exit int, output string)
 }
 
 func TestSettingsSavedThroughIbxNeedNoApproval(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	p.mustIBX(p.checkout, "project", "on")
 
@@ -43,6 +45,8 @@ func TestSettingsSavedThroughIbxNeedNoApproval(t *testing.T) {
 }
 
 func TestSettingsIbxDidNotSaveWaitForApproval(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	p.write(filepath.Join(p.checkout, "ibx.toml"), "os = \"linux\"\n")
 
@@ -59,6 +63,8 @@ func TestSettingsIbxDidNotSaveWaitForApproval(t *testing.T) {
 }
 
 func TestAnApprovalHoldsUntilTheSettingsChange(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	file := filepath.Join(p.checkout, "ibx.toml")
 	p.write(file, "os = \"linux\"\n")
@@ -82,6 +88,8 @@ func TestAnApprovalHoldsUntilTheSettingsChange(t *testing.T) {
 }
 
 func TestRefusingLeavesTheSettingsWaiting(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	p.write(filepath.Join(p.checkout, "ibx.toml"), "os = \"linux\"\n")
 	id := p.waitingSettings()
@@ -95,6 +103,8 @@ func TestRefusingLeavesTheSettingsWaiting(t *testing.T) {
 }
 
 func TestApprovingNeedsAnInteractiveTerminal(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	p.write(filepath.Join(p.checkout, "ibx.toml"), "os = \"linux\"\n")
 	id := p.waitingSettings()
@@ -113,6 +123,8 @@ func TestApprovingNeedsAnInteractiveTerminal(t *testing.T) {
 }
 
 func TestApprovingSettingsThatChangedMeanwhileFails(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	file := filepath.Join(p.checkout, "ibx.toml")
 	p.write(file, "os = \"linux\"\n")

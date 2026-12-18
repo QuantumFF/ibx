@@ -43,6 +43,8 @@ func (o *oneMachine) runFrom(t *testing.T, ibx, command string) (int, string, st
 }
 
 func TestAMachineWithoutTheHelperGetsItBackOnTheNextRun(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 	o.machine.Exec(t, "rm -rf "+machineHelpers)
 	name := helperName(t, o.ibx)
@@ -60,6 +62,8 @@ func TestAMachineWithoutTheHelperGetsItBackOnTheNextRun(t *testing.T) {
 }
 
 func TestARunUnderAnOlderHelperFinishesAndCanBeRejoinedAfterAnUpdate(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 	older := harness.BuildOtherIBX(t)
 	done := make(chan struct{})
@@ -102,6 +106,8 @@ func TestARunUnderAnOlderHelperFinishesAndCanBeRejoinedAfterAnUpdate(t *testing.
 }
 
 func TestHelpersNoRunUsesAreDeleted(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 	o.setUnattendedLimit(t, "2s")
 	older := harness.BuildOtherIBX(t)
@@ -134,6 +140,8 @@ func TestHelpersNoRunUsesAreDeleted(t *testing.T) {
 }
 
 func TestAnInterruptedUploadLeavesNoHelper(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 	o.machine.Exec(t, "rm -rf "+machineHelpers)
 	o.sender.LimitSSHInput(t, 1<<20)

@@ -3,3 +3,14 @@ formatters:
   enable:
     - gofmt
     - goimports
+linters:
+  enable:
+    - paralleltest
+  settings:
+    paralleltest:
+      ignore-missing-subtests: true
+  exclusions:
+    rules:
+      - path-except: ^(cmd/ibx|internal/harness)/
+        linters:
+          - paralleltest

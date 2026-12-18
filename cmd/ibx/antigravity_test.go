@@ -72,6 +72,8 @@ func mergedArgs(args map[string]any, reply antigravityReply) map[string]any {
 }
 
 func TestAntigravityHeavyCommandIsMergedIntoOneIbxCall(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	args := antigravityArgs("pnpm test")
 	reply := p.antigravityHook(antigravityMessage(t, p.checkout, "run_command", args))
@@ -85,6 +87,8 @@ func TestAntigravityHeavyCommandIsMergedIntoOneIbxCall(t *testing.T) {
 }
 
 func TestAntigravityLightCommandRunsUnchanged(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	args := antigravityArgs("ls -la")
 	reply := p.antigravityHook(antigravityMessage(t, p.checkout, "run_command", args))
@@ -97,6 +101,8 @@ func TestAntigravityLightCommandRunsUnchanged(t *testing.T) {
 }
 
 func TestAntigravityMixedCommandRunsUnchangedWithAdvice(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	args := antigravityArgs("git commit -am wip && pnpm test")
 	reply := p.antigravityHook(antigravityMessage(t, p.checkout, "run_command", args))
@@ -109,6 +115,8 @@ func TestAntigravityMixedCommandRunsUnchangedWithAdvice(t *testing.T) {
 }
 
 func TestAntigravityMeaninglessKeepLocalReasonIsDenied(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	reply := p.antigravityHook(antigravityMessage(t, p.checkout, "run_command", antigravityArgs("IBX_LOCAL=1 pnpm test")))
 	if reply.Decision != "deny" || !strings.Contains(reply.Reason, "IBX_LOCAL") || reply.Overwrite != nil {
@@ -117,6 +125,8 @@ func TestAntigravityMeaninglessKeepLocalReasonIsDenied(t *testing.T) {
 }
 
 func TestAntigravityOtherToolsPassThrough(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	args := map[string]any{"AbsolutePath": filepath.Join(p.checkout, "pnpm test")}
 	if reply := p.antigravityHook(antigravityMessage(t, p.checkout, "view_file", args)); !reflect.DeepEqual(reply, antigravityReply{}) {
@@ -169,6 +179,8 @@ func (p *project) installedAntigravityCommand() string {
 }
 
 func TestAntigravityHookInstallsBesideOtherHooksAndRemoves(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	p.write(p.antigravityFile("config/hooks.json"), otherAntigravityHook)
 	p.write(p.antigravityFile("antigravity-cli/settings.json"), `{"agentMode": "", "theme": "dark"}`)
@@ -242,6 +254,8 @@ func (p *project) installAntigravityInTerminal(answer string) string {
 }
 
 func TestAntigravitySandboxRuleIsAddedOnlyAfterAPersonAgrees(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	p.write(p.antigravityFile("antigravity-cli/settings.json"), sandboxedAntigravitySettings)
 
@@ -277,6 +291,8 @@ func TestAntigravitySandboxRuleIsAddedOnlyAfterAPersonAgrees(t *testing.T) {
 }
 
 func TestSandboxedAntigravityCommandForTheSenderIsHandedBack(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	p.write(p.antigravityFile("antigravity-cli/settings.json"), sandboxedAntigravitySettings)
 	p.installAntigravityInTerminal("y")

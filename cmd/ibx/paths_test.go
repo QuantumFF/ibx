@@ -43,6 +43,8 @@ func (s pathsSetup) here(t *testing.T, dir, command string) string {
 }
 
 func TestPathsInARunAreTheSendersPaths(t *testing.T) {
+	t.Parallel()
+
 	s := newPathsSetup(t)
 	checkout := s.sender.NewCheckout(t, map[string]string{
 		"pkg/lib/lib.txt": "in a subfolder\n",
@@ -86,6 +88,8 @@ func TestPathsInARunAreTheSendersPaths(t *testing.T) {
 }
 
 func TestGitReadsInARunMatchTheSender(t *testing.T) {
+	t.Parallel()
+
 	s := newPathsSetup(t)
 	checkout := s.sender.NewCheckout(t, map[string]string{
 		"a.txt":      "first\n",
@@ -143,6 +147,8 @@ func TestGitReadsInARunMatchTheSender(t *testing.T) {
 }
 
 func TestEachWorktreeIsItsOwnCheckout(t *testing.T) {
+	t.Parallel()
+
 	s := newPathsSetup(t)
 	primary := s.sender.NewCheckout(t, map[string]string{"shared.txt": "shared\n"})
 	worktrees := map[string]string{}

@@ -53,6 +53,8 @@ func readLog(t testing.TB, sender *harness.Sender, ibx string, args ...string) [
 }
 
 func TestACommandRunHereIsLoggedAsKeptLocal(t *testing.T) {
+	t.Parallel()
+
 	ibx := harness.BuildIBX(t, "")
 	sender := harness.NewSender(t)
 	dir := t.TempDir()
@@ -88,6 +90,8 @@ func TestACommandRunHereIsLoggedAsKeptLocal(t *testing.T) {
 }
 
 func TestAFailureOfIBXIsLogged(t *testing.T) {
+	t.Parallel()
+
 	ibx := harness.BuildIBX(t, "")
 	sender := harness.NewSender(t)
 	checkout := sender.NewCheckout(t, map[string]string{"a.txt": "a\n"})
@@ -109,6 +113,8 @@ func TestAFailureOfIBXIsLogged(t *testing.T) {
 }
 
 func TestTheLogFiltersByCheckoutAndTime(t *testing.T) {
+	t.Parallel()
+
 	ibx := harness.BuildIBX(t, "")
 	sender := harness.NewSender(t)
 	first := sender.NewCheckout(t, map[string]string{"a.txt": "a\n"})
@@ -154,6 +160,8 @@ func TestTheLogFiltersByCheckoutAndTime(t *testing.T) {
 }
 
 func TestTheLogReadsAsATableForAPerson(t *testing.T) {
+	t.Parallel()
+
 	ibx := harness.BuildIBX(t, "")
 	sender := harness.NewSender(t)
 
@@ -178,6 +186,8 @@ func TestTheLogReadsAsATableForAPerson(t *testing.T) {
 }
 
 func TestTheLogRefusesAnUnknownTime(t *testing.T) {
+	t.Parallel()
+
 	ibx := harness.BuildIBX(t, "")
 	sender := harness.NewSender(t)
 	if exit, _, stderr := run(t, sender.Command(ibx, "log", "--since", "yesterday")); exit != ibxFailure || !hasIBXPrefix(stderr) {
@@ -186,6 +196,8 @@ func TestTheLogRefusesAnUnknownTime(t *testing.T) {
 }
 
 func TestRunsOnAMachineAreLogged(t *testing.T) {
+	t.Parallel()
+
 	ibx := harness.BuildIBX(t, "")
 	m := harness.StartMachines(t, 1)[0]
 	sender := harness.NewSender(t, m)

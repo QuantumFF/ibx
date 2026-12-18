@@ -75,6 +75,8 @@ func wantMissing(t *testing.T, dir, name string) {
 }
 
 func TestFilesARunChangesComeBack(t *testing.T) {
+	t.Parallel()
+
 	s := newReturnedSetup(t, map[string]string{
 		"formatted.txt": "messy\n",
 		"obsolete.txt":  "old\n",
@@ -124,6 +126,8 @@ func (s returnedSetup) runWhileAgentEdits(t *testing.T, command string, edit fun
 }
 
 func TestAnAgentsEditStaysWhenTheRunChangedTheSameFile(t *testing.T) {
+	t.Parallel()
+
 	s := newReturnedSetup(t, map[string]string{
 		"shared.txt":  "original\n",
 		"removed.txt": "original\n",
@@ -160,6 +164,8 @@ func TestAnAgentsEditStaysWhenTheRunChangedTheSameFile(t *testing.T) {
 }
 
 func TestIgnoredFoldersComeBackOnlyWhenTheProjectNamesThem(t *testing.T) {
+	t.Parallel()
+
 	s := newReturnedSetup(t, map[string]string{
 		".gitignore": "test-results/\ncache/\n",
 		"ibx.toml":   "returned = [\"test-results\"]\n",
@@ -178,6 +184,8 @@ func TestIgnoredFoldersComeBackOnlyWhenTheProjectNamesThem(t *testing.T) {
 }
 
 func TestCommitsMadeInAMirrorDontComeBack(t *testing.T) {
+	t.Parallel()
+
 	s := newReturnedSetup(t, map[string]string{"a.txt": "a\n"})
 	head := s.sender.Git(t, s.checkout, "rev-parse", "HEAD")
 
@@ -190,6 +198,8 @@ func TestCommitsMadeInAMirrorDontComeBack(t *testing.T) {
 }
 
 func TestTwoRunsFromOneCheckoutShareItsMirror(t *testing.T) {
+	t.Parallel()
+
 	s := newReturnedSetup(t, map[string]string{"formatted.txt": "messy\n"})
 
 	var second string

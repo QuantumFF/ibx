@@ -7,14 +7,17 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 type Sender struct {
-	Home    string
-	Env     []string
-	bin     string
-	realSSH string
-	config  string
+	Home       string
+	Env        []string
+	bin        string
+	realSSH    string
+	config     string
+	inputLimit int
+	sshOptions []string
 }
 
 func NewSender(t testing.TB, machines ...*Machine) *Sender {
@@ -47,7 +50,7 @@ func NewSender(t testing.TB, machines ...*Machine) *Sender {
 		t.Fatalf("container tests need an ssh client on PATH: %v", err)
 	}
 	s := &Sender{Home: home, bin: bin, realSSH: realSSH, config: configPath}
-	s.LimitSSHInput(t, 0)
+	s.writeSSH(t)
 
 	env := []string{
 		"HOME=" + home,
@@ -69,10 +72,31 @@ func NewSender(t testing.TB, machines ...*Machine) *Sender {
 
 func (s *Sender) LimitSSHInput(t testing.TB, bytes int) {
 	t.Helper()
-	ssh := "exec " + shellQuote(s.realSSH) + " -F " + shellQuote(s.config) + " \"$@\"\n"
+	s.inputLimit = bytes
+	s.writeSSH(t)
+}
+
+func (s *Sender) NoticeCutsWithin(t testing.TB, d time.Duration) {
+	t.Helper()
+	seconds := max(1, int(d.Seconds()))
+	s.sshOptions = []string{
+		"-o", fmt.Sprintf("ConnectTimeout=%d", seconds),
+		"-o", "ServerAliveInterval=1",
+		"-o", fmt.Sprintf("ServerAliveCountMax=%d", seconds),
+	}
+	s.writeSSH(t)
+}
+
+func (s *Sender) writeSSH(t testing.TB) {
+	t.Helper()
+	ssh := "exec " + shellQuote(s.realSSH) + " -F " + shellQuote(s.config)
+	for _, option := range s.sshOptions {
+		ssh += " " + shellQuote(option)
+	}
+	ssh += " \"$@\"\n"
 	wrapper := "#!/bin/sh\n" + ssh
-	if bytes > 0 {
-		wrapper = fmt.Sprintf("#!/bin/sh\nhead -c %d | %s", bytes, ssh)
+	if s.inputLimit > 0 {
+		wrapper = fmt.Sprintf("#!/bin/sh\nhead -c %d | %s", s.inputLimit, ssh)
 	}
 	if err := os.WriteFile(filepath.Join(s.bin, "ssh"), []byte(wrapper), 0o700); err != nil {
 		t.Fatal(err)

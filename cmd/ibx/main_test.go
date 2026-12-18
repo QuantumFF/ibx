@@ -11,6 +11,8 @@ import (
 )
 
 func TestVersion(t *testing.T) {
+	t.Parallel()
+
 	out, err := exec.Command(harness.BuildIBX(t, "1.2.3"), "version").Output()
 	if err != nil {
 		t.Fatal(err)
@@ -21,6 +23,8 @@ func TestVersion(t *testing.T) {
 }
 
 func TestUnknownCommandFails(t *testing.T) {
+	t.Parallel()
+
 	var stderr strings.Builder
 	cmd := exec.Command(harness.BuildIBX(t, ""), "nonsense")
 	cmd.Stderr = &stderr
@@ -47,6 +51,8 @@ func dirs(t *testing.T, version string, env ...string) string {
 }
 
 func TestDevelopmentBuildKeepsOutOfTheBashVersionsFolders(t *testing.T) {
+	t.Parallel()
+
 	want := "config ~/.config/ibx-dev\nstate ~/.local/state/ibx-dev\nmirrors .local/state/ibx-dev/mirrors\nhelpers .local/state/ibx-dev/helpers\n"
 	if got := dirs(t, ""); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
@@ -54,6 +60,8 @@ func TestDevelopmentBuildKeepsOutOfTheBashVersionsFolders(t *testing.T) {
 }
 
 func TestReleaseBuildUsesTheIbxFolders(t *testing.T) {
+	t.Parallel()
+
 	want := "config ~/.config/ibx\nstate ~/.local/state/ibx\nmirrors .local/state/ibx/mirrors\nhelpers .local/state/ibx/helpers\n"
 	if got := dirs(t, "1.2.3"); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
@@ -61,6 +69,8 @@ func TestReleaseBuildUsesTheIbxFolders(t *testing.T) {
 }
 
 func TestFoldersComeFromTheEnvironment(t *testing.T) {
+	t.Parallel()
+
 	other := t.TempDir()
 	got := dirs(t, "1.2.3",
 		"IBX_CONFIG_DIR="+filepath.Join(other, "c"),
@@ -74,6 +84,8 @@ func TestFoldersComeFromTheEnvironment(t *testing.T) {
 }
 
 func TestFoldersFollowXDG(t *testing.T) {
+	t.Parallel()
+
 	other := t.TempDir()
 	got := dirs(t, "",
 		"XDG_CONFIG_HOME="+filepath.Join(other, "c"),

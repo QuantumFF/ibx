@@ -42,6 +42,8 @@ func (p *twoMachines) runOnce(t *testing.T) logEntry {
 }
 
 func TestARunGoesToTheLessLoadedMachine(t *testing.T) {
+	t.Parallel()
+
 	p := newTwoMachines(t)
 	busy, free := p.machines[0], p.machines[1]
 	setLoad(t, busy, 7)
@@ -57,6 +59,8 @@ func TestARunGoesToTheLessLoadedMachine(t *testing.T) {
 }
 
 func TestAnUpToDateMirrorWinsACloseCall(t *testing.T) {
+	t.Parallel()
+
 	p := newTwoMachines(t)
 	first, second := p.machines[0], p.machines[1]
 	setLoad(t, first, 7)
@@ -77,6 +81,8 @@ func TestAnUpToDateMirrorWinsACloseCall(t *testing.T) {
 }
 
 func TestAPausedMachineIsNeverChosen(t *testing.T) {
+	t.Parallel()
+
 	p := newTwoMachines(t)
 	paused, busy := p.machines[0], p.machines[1]
 	setLoad(t, paused, 0)
@@ -92,6 +98,8 @@ func TestAPausedMachineIsNeverChosen(t *testing.T) {
 }
 
 func TestAnUnreachableMachineIsSkipped(t *testing.T) {
+	t.Parallel()
+
 	p := newTwoMachines(t)
 	cut, other := p.machines[0], p.machines[1]
 	setLoad(t, cut, 0)

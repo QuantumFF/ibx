@@ -9,6 +9,8 @@ import (
 )
 
 func TestOutsideAGitRepositoryTheCommandRunsHere(t *testing.T) {
+	t.Parallel()
+
 	ibx := harness.BuildIBX(t, "")
 	sender := harness.NewSender(t)
 
@@ -24,6 +26,8 @@ func TestOutsideAGitRepositoryTheCommandRunsHere(t *testing.T) {
 }
 
 func TestRunOnAMachine(t *testing.T) {
+	t.Parallel()
+
 	ibx := harness.BuildIBX(t, "")
 	m := harness.StartMachines(t, 1)[0]
 	sender := harness.NewSender(t, m)
@@ -90,6 +94,8 @@ func TestRunOnAMachine(t *testing.T) {
 }
 
 func TestRunFailsAsIBXWhenItCantReachTheMachine(t *testing.T) {
+	t.Parallel()
+
 	ibx := harness.BuildIBX(t, "")
 	m := harness.StartMachines(t, 1)[0]
 	sender := harness.NewSender(t, m)
