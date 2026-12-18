@@ -32,6 +32,7 @@ type view struct {
 func newPages() ([]*page, error) {
 	pages := []*page{
 		{Path: "/", Title: "Pool", file: "pool.html", load: loadPool},
+		{Path: "/queue", Title: "Queue", file: "queue.html", load: loadQueue},
 	}
 	funcs := template.FuncMap{"when": when, "took": took, "exit": exit}
 	for _, p := range pages {

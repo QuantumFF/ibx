@@ -34,6 +34,8 @@ func (pool) Machines() ([]run.MachineStatus, error) {
 
 func (pool) Queue() ([]run.Queued, error) { return nil, nil }
 
+func (pool) MoveInQueue(string, int) error { return nil }
+
 func (pool) Log(runlog.Filter) ([]runlog.Entry, error) { return nil, nil }
 
 type served struct {

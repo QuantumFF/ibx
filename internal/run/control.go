@@ -128,6 +128,7 @@ func List(d dirs.Dirs, w io.Writer) error {
 type Queued struct {
 	Machine  string `json:"machine"`
 	Position int    `json:"position"`
+	Reason   string `json:"reason"`
 	helper.Waiting
 }
 
@@ -139,7 +140,7 @@ func Queue(d dirs.Dirs) ([]Queued, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		for i, w := range r.Queue {
-			byMachine[h.Machine.Name] = append(byMachine[h.Machine.Name], Queued{Machine: h.Machine.Name, Position: i + 1, Waiting: w})
+			byMachine[h.Machine.Name] = append(byMachine[h.Machine.Name], Queued{Machine: h.Machine.Name, Position: i + 1, Reason: chooser.Availability(chooserMachine(h.Machine.Name, r, i, chooser.MirrorMissing)), Waiting: w})
 		}
 		return err
 	})
