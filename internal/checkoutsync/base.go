@@ -39,7 +39,17 @@ type Target struct {
 }
 
 func IsConflictCopy(name string) bool {
-	return slices.ContainsFunc(strings.Split(name, "/"), func(part string) bool { return strings.HasSuffix(part, ConflictSuffix) })
+	return slices.ContainsFunc(strings.Split(name, "/"), isConflictName)
+}
+
+func isConflictName(name string) bool {
+	at := strings.LastIndex(name, ConflictSuffix)
+	if at < 0 {
+		return false
+	}
+	rest := name[at+len(ConflictSuffix):]
+	number, numbered := strings.CutPrefix(rest, ".")
+	return rest == "" || numbered && number != "" && strings.Trim(number, "0123456789") == ""
 }
 
 type senderStat struct {

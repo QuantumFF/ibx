@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -221,11 +222,16 @@ func apply(root, staging string, s Stat, b *base, out *Returned) error {
 	}
 	if blocking != "" {
 		file := filepath.Join(root, filepath.FromSlash(blocking))
-		if err := place(staged, filepath.Join(root, filepath.FromSlash(blocking+ConflictSuffix+strings.TrimPrefix(s.Path, blocking)))); err != nil {
+		inside := strings.TrimPrefix(s.Path, blocking)
+		runCopy, err := conflictCopy(file, inside != "")
+		if err != nil {
+			return err
+		}
+		if err := place(staged, runCopy+filepath.FromSlash(inside)); err != nil {
 			return err
 		}
 		if !slices.ContainsFunc(out.Conflicts, func(c Conflict) bool { return c.File == file }) {
-			out.Conflicts = append(out.Conflicts, Conflict{File: file, RunCopy: file + ConflictSuffix})
+			out.Conflicts = append(out.Conflicts, Conflict{File: file, RunCopy: runCopy})
 		}
 		b.Files[s.Path] = settled
 		return nil
@@ -244,10 +250,14 @@ func apply(root, staging string, s Stat, b *base, out *Returned) error {
 		}
 		out.Changed = append(out.Changed, s.Path)
 	default:
-		if err := place(staged, target+ConflictSuffix); err != nil {
+		runCopy, err := conflictCopy(target, false)
+		if err != nil {
 			return err
 		}
-		out.Conflicts = append(out.Conflicts, Conflict{File: target, RunCopy: target + ConflictSuffix})
+		if err := place(staged, runCopy); err != nil {
+			return err
+		}
+		out.Conflicts = append(out.Conflicts, Conflict{File: target, RunCopy: runCopy})
 		now = senderVer
 	}
 	seen, ok, err := statSender(target)
@@ -259,6 +269,24 @@ func apply(root, staging string, s Stat, b *base, out *Returned) error {
 	}
 	b.Files[s.Path] = settled
 	return nil
+}
+
+func conflictCopy(file string, folder bool) (string, error) {
+	for n := 1; ; n++ {
+		name := file + ConflictSuffix
+		if n > 1 {
+			name += "." + strconv.Itoa(n)
+		}
+		info, err := os.Lstat(name)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return name, nil
+		case err != nil:
+			return "", err
+		case info.IsDir() == folder:
+			return name, nil
+		}
+	}
 }
 
 func blocker(root, p string) (string, error) {

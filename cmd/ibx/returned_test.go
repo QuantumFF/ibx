@@ -334,3 +334,42 @@ func TestAConflictCopyTheSyncRecordNamesStaysOnTheSender(t *testing.T) {
 	wantContent(t, s.checkout, "shared.txt.ibx-conflict", "run\n")
 	wantContent(t, s.checkout, "other.txt", "again\n")
 }
+
+func TestAConflictCopyTakesTheNextNumberWhenItsNameHoldsTheOtherKind(t *testing.T) {
+	t.Parallel()
+
+	s := newReturnedSetup(t, map[string]string{
+		"config":     "flat\n",
+		"shared.txt": "original\n",
+	})
+	write(t, s.checkout, "config.ibx-conflict", "older\n")
+	if err := os.Mkdir(filepath.Join(s.checkout, "shared.txt.ibx-conflict"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, s.checkout, "shared.txt.ibx-conflict/older", "older\n")
+
+	exit, _, stderr := s.runWhileAgentEdits(t, "rm config && mkdir config && echo split > config/main; echo run > shared.txt", func() {
+		write(t, s.checkout, "config", "agent\n")
+		write(t, s.checkout, "shared.txt", "agent\n")
+	})
+	if exit != 0 {
+		t.Fatalf("exited %d\nstderr %q", exit, stderr)
+	}
+
+	wantContent(t, s.checkout, "config", "agent\n")
+	wantContent(t, s.checkout, "config.ibx-conflict", "older\n")
+	wantContent(t, s.checkout, "config.ibx-conflict.2/main", "split\n")
+	wantContent(t, s.checkout, "shared.txt", "agent\n")
+	wantContent(t, s.checkout, "shared.txt.ibx-conflict/older", "older\n")
+	wantContent(t, s.checkout, "shared.txt.ibx-conflict.2", "run\n")
+	for _, name := range []string{"config.ibx-conflict.2", "shared.txt.ibx-conflict.2"} {
+		if !strings.Contains(stderr, filepath.Join(s.checkout, name)) {
+			t.Errorf("stderr %q, want an ibx message naming %s", stderr, name)
+		}
+	}
+
+	exit, stdout, stderr := s.run(t, "ls -A")
+	if want := ".git\nconfig\nshared.txt\n"; exit != 0 || stdout != want {
+		t.Errorf("the next Run exited %d with stdout %q, want 0 and %q\nstderr %q", exit, stdout, want, stderr)
+	}
+}
