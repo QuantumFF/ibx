@@ -31,6 +31,22 @@ func (e *HelperError) Error() string {
 	return fmt.Sprintf("the helper on the Machine %s: %s", e.Machine, e.Message)
 }
 
+type LostError struct {
+	Machine string
+	Run     string
+	Silent  time.Duration
+	Err     error
+}
+
+func (e *LostError) Error() string {
+	return fmt.Sprintf("lost contact with the Machine %s %s ago, and its Run %s may still be going there; `ibx stop %[3]s` stops it: %v",
+		e.Machine, e.Silent.Round(time.Second), e.Run, e.Err)
+}
+
+func (e *LostError) Unwrap() error {
+	return e.Err
+}
+
 type session struct {
 	result      []byte
 	offset      int64
@@ -75,9 +91,8 @@ func (h Helper) follow(req Request, stdout, stderr io.Writer) (Result, error) {
 		if errors.As(err, &helperErr) || !started {
 			return Result{}, err
 		}
-		if time.Since(lastContact) > LostAfter {
-			return Result{}, fmt.Errorf("lost contact with the Machine %s %s ago, and its Run %s may still be going there; `ibx stop %[3]s` stops it: %w",
-				h.Machine.Name, time.Since(lastContact).Round(time.Second), req.Run, err)
+		if silent := time.Since(lastContact); silent > LostAfter {
+			return Result{}, &LostError{Machine: h.Machine.Name, Run: req.Run, Silent: silent, Err: err}
 		}
 		time.Sleep(reconnectEvery)
 		req.Op = OpAttach
@@ -92,6 +107,15 @@ func (h Helper) Stop(run string, interrupt bool) (bool, error) {
 	}
 	var result StopResult
 	return result.Found, json.Unmarshal(s.result, &result)
+}
+
+func (h Helper) Discard(run, mirror string) (bool, error) {
+	s, err := h.session(Request{Op: OpDiscard, State: h.State, Run: run, Mirror: mirror}, false, io.Discard, io.Discard)
+	if err != nil {
+		return false, err
+	}
+	var result DiscardResult
+	return result.Deleted, json.Unmarshal(s.result, &result)
 }
 
 func (h Helper) Runs() ([]RunInfo, error) {
@@ -169,12 +193,13 @@ func (h Helper) session(req Request, watched bool, stdout, stderr io.Writer) (se
 	ended := make(chan struct{})
 	contact := func() {}
 	if watched {
-		silence := time.AfterFunc(silentFor, func() {
+		quiet := min(silentFor, LostAfter)
+		silence := time.AfterFunc(quiet, func() {
 			_ = cmd.Process.Kill()
 			h.Machine.Disconnect()
 		})
 		defer silence.Stop()
-		contact = func() { silence.Reset(silentFor) }
+		contact = func() { silence.Reset(quiet) }
 		go sendHeartbeats(stdin, ended)
 	} else {
 		_ = stdin.Close()

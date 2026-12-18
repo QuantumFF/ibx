@@ -6,6 +6,8 @@ When ibx itself fails, for example when it can't reach the Machine or the Pool i
 
 No exit code is safe from every command, because a command may exit with any number from 0 to 255. 125 is rarely used, and `docker run` and `podman run` use it for the same purpose. The prefix on the message tells the rest apart.
 
+A Run whose Machine is lost and that isn't Repeatable exits with 122 and an `ibx: ` message that it may have partly finished ([ADR 0039](0039-a-lost-repeatable-run-starts-again-on-another-machine.md)). That is neither a failure of the command nor one of ibx: the command may have done some of its work, and the agent has to look before it sends it again. A code of its own lets the agent tell it from 125 without reading the message. 122 sits beside 125 in the range that few commands use, and no common tool gives it a meaning; 124 was left out because `timeout` uses it, and agents run commands under `timeout`.
+
 Outside a git repository, ibx runs the command on the Sender, says so in one `ibx: ` line, and returns the command's own exit code. Agents should not have to work out whether ibx fits before they call it.
 
 ## Considered options

@@ -39,6 +39,8 @@ type Entry struct {
 	Machine  string    `json:"machine,omitempty"`
 	Reason   string    `json:"reason,omitempty"`
 	Rejoined bool      `json:"rejoined,omitempty"`
+	Lost     bool      `json:"lost,omitempty"`
+	Repeats  string    `json:"repeats,omitempty"`
 	ExitCode *int      `json:"exit_code,omitempty"`
 	Error    string    `json:"error,omitempty"`
 	Timing   *Timing   `json:"timing,omitempty"`

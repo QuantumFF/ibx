@@ -21,6 +21,7 @@ const (
 	OpReserve  Op = "reserve"
 	OpRelease  Op = "release"
 	OpRetry    Op = "retry"
+	OpDiscard  Op = "discard"
 )
 
 type Request struct {
@@ -71,6 +72,10 @@ type StopResult struct {
 	Found bool `json:"found"`
 }
 
+type DiscardResult struct {
+	Deleted bool `json:"deleted"`
+}
+
 type RunInfo struct {
 	Run      string `json:"run"`
 	Part     int    `json:"part"`
@@ -98,8 +103,9 @@ const (
 const (
 	heartbeatEvery = 5 * time.Second
 	silentFor      = 20 * time.Second
-	LostAfter      = 2 * time.Minute
 )
+
+var LostAfter = lostAfter()
 
 type frameWriter struct {
 	mu *sync.Mutex

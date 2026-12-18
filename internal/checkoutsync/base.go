@@ -65,8 +65,12 @@ type base struct {
 }
 
 func (t Target) basePath() string {
-	sum := sha256.Sum256([]byte(t.Machine.Name + "\n" + t.Mirror))
-	return filepath.Join(t.State, "sync", hex.EncodeToString(sum[:])[:16]+".json")
+	return basePathOf(t.State, t.Machine.Name, t.Mirror)
+}
+
+func basePathOf(state, machine, mirror string) string {
+	sum := sha256.Sum256([]byte(machine + "\n" + mirror))
+	return filepath.Join(state, "sync", hex.EncodeToString(sum[:])[:16]+".json")
 }
 
 func lockBase(t Target) (*base, func(), error) {
@@ -193,6 +197,14 @@ func ForgetMachine(state, machine string) error {
 		}
 	}
 	return errors.Join(problems...)
+}
+
+func ForgetMirror(state, machine, mirror string) error {
+	file := basePathOf(state, machine, mirror)
+	if _, err := os.Stat(file); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return forgetBaseOf(file, machine)
 }
 
 func forgetBaseOf(file, machine string) error {
