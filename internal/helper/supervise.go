@@ -1,0 +1,213 @@
+package helper
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"os/signal"
+	"strconv"
+	"sync"
+	"syscall"
+	"time"
+)
+
+const (
+	stopGrace    = 5 * time.Second
+	supervisorFD = 3
+	killAttempts = 100
+)
+
+func supervise(d runDir) error {
+	syscall.CloseOnExec(supervisorFD)
+	ready := os.NewFile(supervisorFD, "ready")
+	lock, err := os.OpenFile(d.lock(), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return notReady(ready, err)
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return notReady(ready, fmt.Errorf("another helper already supervises %s: %w", d, err))
+	}
+	req, err := d.readRequest()
+	if err != nil {
+		return notReady(ready, err)
+	}
+	settings, err := loadMachineSettings(req.State)
+	if err != nil {
+		return notReady(ready, err)
+	}
+	if err := becomeSubreaper(); err != nil {
+		return notReady(ready, fmt.Errorf("the helper could not adopt the Run's processes: %w", err))
+	}
+	output, err := os.OpenFile(d.output(), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return notReady(ready, err)
+	}
+	frames := newFrameWriter(output)
+	for _, step := range []func() error{
+		func() error { return frames.write(frameStarted, nil) },
+		func() error { return os.WriteFile(d.heartbeat(), nil, 0o600) },
+		func() error { return os.WriteFile(d.pid(), []byte(strconv.Itoa(os.Getpid())), 0o600) },
+		func() error { return os.MkdirAll(req.Dir, 0o755) },
+	} {
+		if err := step(); err != nil {
+			return notReady(ready, err)
+		}
+	}
+	signals := make(chan os.Signal, 2)
+	signal.Ignore(syscall.SIGHUP)
+	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
+	r := &supervisedRun{dir: d, req: req, limit: settings.UnattendedLimit, frames: frames}
+	if err := r.start(); err != nil {
+		return notReady(ready, fmt.Errorf("the helper could not start the Run: %w", err))
+	}
+	_ = ready.Close()
+	r.watch(signals)
+	if err := r.finish(); err != nil {
+		return err
+	}
+	_ = output.Close()
+	if err := os.WriteFile(d.done(), nil, 0o600); err != nil {
+		return err
+	}
+	for time.Since(d.lastBeat()) <= r.limit {
+		time.Sleep(time.Second)
+	}
+	d.remove()
+	return nil
+}
+
+func notReady(ready *os.File, err error) error {
+	_, _ = io.WriteString(ready, err.Error())
+	_ = ready.Close()
+	return err
+}
+
+type supervisedRun struct {
+	dir     runDir
+	req     Request
+	limit   time.Duration
+	frames  frameWriter
+	pgid    int
+	copying sync.WaitGroup
+	exited  chan syscall.WaitStatus
+	status  syscall.WaitStatus
+	ending  Ending
+}
+
+func (r *supervisedRun) start() error {
+	outR, outW, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	errR, errW, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command("bash", "-c", r.req.Command)
+	cmd.Dir = r.req.Dir
+	cmd.Stdout = outW
+	cmd.Stderr = errW
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	startErr := cmd.Start()
+	_ = outW.Close()
+	_ = errW.Close()
+	if startErr != nil {
+		return startErr
+	}
+	r.pgid = cmd.Process.Pid
+	r.copying.Go(func() { r.relay(outR, frameStdout) })
+	r.copying.Go(func() { r.relay(errR, frameStderr) })
+	r.exited = make(chan syscall.WaitStatus, 1)
+	go reap(cmd.Process.Pid, r.exited)
+	return nil
+}
+
+func (r *supervisedRun) relay(pipe *os.File, kind frameKind) {
+	if _, err := io.Copy(stream{frames: r.frames, kind: kind}, pipe); err != nil {
+		_, _ = io.Copy(io.Discard, pipe)
+	}
+	_ = pipe.Close()
+}
+
+func reap(main int, exited chan<- syscall.WaitStatus) {
+	for {
+		var status syscall.WaitStatus
+		pid, err := syscall.Wait4(-1, &status, 0, nil)
+		if errors.Is(err, syscall.EINTR) {
+			continue
+		}
+		if err != nil {
+			return
+		}
+		if pid == main {
+			exited <- status
+		}
+	}
+}
+
+func (r *supervisedRun) watch(signals <-chan os.Signal) {
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	var kill <-chan time.Time
+	stop := func(ending Ending, signal syscall.Signal) {
+		if r.ending != Finished {
+			return
+		}
+		r.ending = ending
+		signalTree(r.pgid, signal)
+		kill = time.After(stopGrace)
+	}
+	for {
+		select {
+		case r.status = <-r.exited:
+			return
+		case s := <-signals:
+			if s == syscall.SIGINT {
+				stop(Interrupted, syscall.SIGINT)
+			} else {
+				stop(Stopped, syscall.SIGTERM)
+			}
+		case <-tick.C:
+			if time.Since(r.dir.lastBeat()) > r.limit {
+				stop(Unattended, syscall.SIGTERM)
+			}
+		case <-kill:
+			signalTree(r.pgid, syscall.SIGKILL)
+		}
+	}
+}
+
+func (r *supervisedRun) finish() error {
+	if signalTree(r.pgid, syscall.SIGTERM) > 0 {
+		deadline := time.Now().Add(stopGrace)
+		for len(descendants(os.Getpid())) > 0 && time.Now().Before(deadline) {
+			time.Sleep(50 * time.Millisecond)
+		}
+		for range killAttempts {
+			if signalTree(r.pgid, syscall.SIGKILL) == 0 {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	r.copying.Wait()
+	result := Result{Run: r.req.Run, Part: r.req.Part, ExitCode: exitCode(r.status), Ending: r.ending}
+	if r.ending == Unattended {
+		result.UnattendedLimit = r.limit
+	}
+	payload, err := json.Marshal(result)
+	if err != nil {
+		return err
+	}
+	return r.frames.write(frameResult, payload)
+}
+
+func exitCode(status syscall.WaitStatus) int {
+	if status.Signaled() {
+		return 128 + int(status.Signal())
+	}
+	return status.ExitStatus()
+}

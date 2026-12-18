@@ -142,6 +142,13 @@ func (m *Machine) firewall(t testing.TB, action string) {
 	}
 }
 
+func (m *Machine) DropConnections(t testing.TB) {
+	t.Helper()
+	if _, err := docker("exec", m.Name, "sh", "-c", "pkill -KILL sshd-session || true"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func (m *Machine) Pause(t testing.TB) {
 	t.Helper()
 	if _, err := docker("pause", m.Name); err != nil {

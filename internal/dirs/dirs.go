@@ -13,6 +13,7 @@ type Dirs struct {
 	State   string
 	Mirrors string
 	Helpers string
+	Machine string
 }
 
 func Resolve(version string, getenv func(string) string) (Dirs, error) {
@@ -29,12 +30,12 @@ func Resolve(version string, getenv func(string) string) (Dirs, error) {
 	if err != nil {
 		return Dirs{}, err
 	}
+	machine := path.Join(".local", "state", name)
 	mirrors := getenv("IBX_MIRROR_DIR")
 	if mirrors == "" {
-		mirrors = path.Join(".local", "state", name, "mirrors")
+		mirrors = path.Join(machine, "mirrors")
 	}
-	helpers := path.Join(".local", "state", name, "helpers")
-	return Dirs{Config: config, State: state, Mirrors: mirrors, Helpers: helpers}, nil
+	return Dirs{Config: config, State: state, Mirrors: mirrors, Helpers: path.Join(machine, "helpers"), Machine: machine}, nil
 }
 
 func pick(override, xdg, home, fallback, name string) (string, error) {
