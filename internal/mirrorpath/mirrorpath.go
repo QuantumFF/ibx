@@ -1,9 +1,10 @@
 package mirrorpath
 
 import (
-	"bytes"
 	"io"
 	"strings"
+
+	"github.com/QuantumFF/ibx/internal/replace"
 )
 
 type Map struct {
@@ -53,67 +54,12 @@ func nameByte(b byte) bool {
 	return strings.IndexByte("._-+@~%,", b) >= 0
 }
 
-type Output struct {
-	w        io.Writer
-	patterns [][]byte
-	held     []byte
-}
+type Output = replace.Writer
 
 func (m Map) Output(w io.Writer) *Output {
-	o := &Output{w: w}
-	for _, mirrors := range m.Mirrors {
-		o.patterns = append(o.patterns, []byte(strings.TrimSuffix(mirrors, "/")+"/"))
+	pairs := make([]replace.Pair, len(m.Mirrors))
+	for i, mirrors := range m.Mirrors {
+		pairs[i] = replace.Pair{Old: strings.TrimSuffix(mirrors, "/") + "/", New: "/"}
 	}
-	return o
-}
-
-func (o *Output) Write(p []byte) (int, error) {
-	o.held = append(o.held, p...)
-	var out []byte
-	rest := o.held
-	for {
-		at, pattern := o.next(rest)
-		if pattern == nil {
-			break
-		}
-		out = append(out, rest[:at]...)
-		out = append(out, '/')
-		rest = rest[at+len(pattern):]
-	}
-	keep := o.partial(rest)
-	out = append(out, rest[:len(rest)-keep]...)
-	o.held = append(o.held[:0], rest[len(rest)-keep:]...)
-	if _, err := o.w.Write(out); err != nil {
-		return 0, err
-	}
-	return len(p), nil
-}
-
-func (o *Output) Flush() error {
-	_, err := o.w.Write(o.held)
-	o.held = o.held[:0]
-	return err
-}
-
-func (o *Output) next(b []byte) (int, []byte) {
-	first, found := -1, []byte(nil)
-	for _, pattern := range o.patterns {
-		if at := bytes.Index(b, pattern); at >= 0 && (first < 0 || at < first) {
-			first, found = at, pattern
-		}
-	}
-	return first, found
-}
-
-func (o *Output) partial(b []byte) int {
-	longest := 0
-	for _, pattern := range o.patterns {
-		for n := min(len(pattern)-1, len(b)); n > longest; n-- {
-			if bytes.HasPrefix(pattern, b[len(b)-n:]) {
-				longest = n
-				break
-			}
-		}
-	}
-	return longest
+	return replace.NewWriter(w, pairs...)
 }

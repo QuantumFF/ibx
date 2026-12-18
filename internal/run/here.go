@@ -47,6 +47,7 @@ func (r *remoteRun) here(m remote.Machine, h helper.Helper, held *reserved) (int
 		Dir:     path.Join(r.checkout.Root, r.checkout.Subfolder),
 		Command: r.req.Command,
 		InPlace: true,
+		Secrets: r.secrets,
 		Helpers: r.req.Dirs.Helpers,
 	}, r.stdout, r.stderr)
 	r.entry.Timing.Command = runlog.Since(step)

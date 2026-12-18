@@ -27,9 +27,10 @@ func (m Mirror) String() string {
 }
 
 type Needs struct {
-	OS     string
-	Arch   string
-	Memory uint64
+	OS         string
+	Arch       string
+	Memory     uint64
+	Permission bool
 }
 
 type Machine struct {
@@ -48,6 +49,7 @@ type Machine struct {
 	RunLimit        int
 	Mirror          Mirror
 	SetupFailed     string
+	Allowed         bool
 
 	InUse                 bool
 	OnBattery             bool
@@ -139,6 +141,8 @@ func excluded(needs Needs, m Machine) string {
 		return "can't run ibx: " + m.Unsupported
 	case m.Refused != "":
 		return "refused the Run: " + m.Refused
+	case needs.Permission && !m.Allowed:
+		return fmt.Sprintf("isn't allowed this Project's Withheld Files and Project Secrets, which the command needs; a person allows them with `ibx permission allow %s` in a terminal inside the Checkout", m.Name)
 	case needs.OS != "" && m.OS != needs.OS:
 		return fmt.Sprintf("runs %s, and the Project needs %s", m.OS, needs.OS)
 	case needs.Arch != "" && m.Arch != needs.Arch:

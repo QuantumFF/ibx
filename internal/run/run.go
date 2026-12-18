@@ -51,22 +51,24 @@ func Execute(req Request, stdout, stderr io.Writer) (code int, err error) {
 		Sender:  sender(),
 		Agent:   req.Agent,
 	}
+	values := map[string]string{}
 	defer func() {
 		entry.End = time.Now()
 		logged := code
 		if err != nil {
 			logged = report.IBXFailure
+			err = hideError(err, values)
 			entry.Error = err.Error()
 		}
 		entry.ExitCode = &logged
-		if logErr := runlog.Append(req.Dirs.State, entry); logErr != nil {
+		if logErr := runlog.Append(req.Dirs.State, hideEntry(entry, values)); logErr != nil {
 			report.Say("the Run went unlogged: " + logErr.Error())
 		}
 	}()
-	return execute(req, &entry, stdout, stderr)
+	return execute(req, &entry, values, stdout, stderr)
 }
 
-func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, error) {
+func execute(req Request, entry *runlog.Entry, values map[string]string, stdout, stderr io.Writer) (int, error) {
 	checkout, err := project.Find(req.Dir)
 	if errors.Is(err, project.ErrNotACheckout) {
 		entry.Kind = runlog.KindLocal
@@ -96,9 +98,10 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 		return 0, err
 	}
 	entry.Timing = &runlog.Timing{}
-	r := &remoteRun{scripts: scripts, id: entry.Run, req: req, entry: entry, checkout: checkout, same: same, returned: loaded.Settings.Returned, withheld: loaded.Settings.Withheld, stdout: stdout, stderr: stderr,
+	command := loaded.Settings.ForCommand(req.Command)
+	r := &remoteRun{secrets: values, command: command, scripts: scripts, id: entry.Run, req: req, entry: entry, checkout: checkout, same: same, returned: loaded.Settings.Returned, withheld: loaded.Settings.Withheld, stdout: stdout, stderr: stderr,
 		repeatable: loaded.Settings.Repeatable(req.Command),
-		needs:      chooser.Needs{OS: loaded.Settings.OS, Arch: loaded.Settings.Arch, Memory: uint64(loaded.Settings.Memory)}}
+		needs:      chooser.Needs{OS: loaded.Settings.OS, Arch: loaded.Settings.Arch, Memory: uint64(loaded.Settings.Memory), Permission: command.NeedsPermission()}}
 	if code, rejoined, err := r.rejoin(pool); rejoined || err != nil {
 		return code, err
 	}
@@ -106,6 +109,8 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 }
 
 type remoteRun struct {
+	command    settings.Command
+	secrets    map[string]string
 	id         string
 	req        Request
 	entry      *runlog.Entry
@@ -197,6 +202,9 @@ func (r *remoteRun) rejoin(pool []remote.Machine) (int, bool, error) {
 }
 
 func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
+	if err := r.gatherSecrets(); err != nil {
+		return 0, err
+	}
 	m, h, held, err := r.choose(pool)
 	if err != nil {
 		return 0, err
@@ -249,6 +257,7 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 	if err := r.setUp(m, h, start); err != nil {
 		return 0, err
 	}
+	start.Secrets = r.secrets
 	id := r.entry.Run
 	if err := rejoin.Remember(r.req.Dirs.State, r.same, rejoin.Record{Run: id, Machine: m.Name, Files: files}); err != nil {
 		return 0, err

@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"syscall"
@@ -17,20 +19,22 @@ import (
 	"github.com/QuantumFF/ibx/internal/mirrorpath"
 	"github.com/QuantumFF/ibx/internal/mirrors"
 	"github.com/QuantumFF/ibx/internal/readings"
+	"github.com/QuantumFF/ibx/internal/replace"
+	"github.com/QuantumFF/ibx/internal/secrets"
 )
 
 const (
 	stopGrace    = 5 * time.Second
 	supervisorFD = 3
-	passwordFD   = 4
+	secretsFD    = 4
 	killAttempts = 100
 )
 
 func supervise(d runDir) error {
 	syscall.CloseOnExec(supervisorFD)
-	syscall.CloseOnExec(passwordFD)
+	syscall.CloseOnExec(secretsFD)
 	ready := os.NewFile(supervisorFD, "ready")
-	password, err := readPassword()
+	secrets, err := readSecrets()
 	if err != nil {
 		return notReady(ready, err)
 	}
@@ -76,7 +80,7 @@ func supervise(d runDir) error {
 	signals := make(chan os.Signal, 2)
 	signal.Ignore(syscall.SIGHUP)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
-	r := &supervisedRun{dir: d, req: req, paths: paths, limit: settings.UnattendedLimit, frames: frames, password: password}
+	r := &supervisedRun{dir: d, req: req, paths: paths, limit: settings.UnattendedLimit, frames: frames, secrets: secrets}
 	if settings.LowPriority != Never {
 		a, err := readAvailability(req.State, settings)
 		if err != nil {
@@ -136,21 +140,21 @@ func notReady(ready *os.File, err error) error {
 }
 
 type supervisedRun struct {
-	password string
-	dir      runDir
-	req      Request
-	paths    mirrorpath.Map
-	limit    time.Duration
-	low      bool
-	frames   frameWriter
-	pgid     int
-	copying  sync.WaitGroup
-	exited   chan syscall.WaitStatus
-	status   syscall.WaitStatus
-	ending   Ending
-	tidied   chan struct{}
-	forgot   []string
-	tidyErr  error
+	secrets runSecrets
+	dir     runDir
+	req     Request
+	paths   mirrorpath.Map
+	limit   time.Duration
+	low     bool
+	frames  frameWriter
+	pgid    int
+	copying sync.WaitGroup
+	exited  chan syscall.WaitStatus
+	status  syscall.WaitStatus
+	ending  Ending
+	tidied  chan struct{}
+	forgot  []string
+	tidyErr error
 }
 
 func (r *supervisedRun) tidy(store mirrors.Store) {
@@ -184,7 +188,7 @@ func (r *supervisedRun) start() error {
 			return fmt.Errorf("lowering the Run's priority: %w", err)
 		}
 	}
-	secret, err := r.givePassword(cmd)
+	secret, err := r.giveSecrets(cmd)
 	if err != nil {
 		return err
 	}
@@ -207,9 +211,11 @@ func (r *supervisedRun) start() error {
 
 func (r *supervisedRun) relay(pipe *os.File, kind frameKind) {
 	out := r.paths.Output(stream{frames: r.frames, kind: kind})
-	if _, err := io.Copy(out, pipe); err != nil {
+	hidden := replace.NewWriter(out, secrets.Hiding(r.secrets.Secrets)...)
+	if _, err := io.Copy(hidden, pipe); err != nil {
 		_, _ = io.Copy(io.Discard, pipe)
 	}
+	_ = hidden.Flush()
 	_ = out.Flush()
 	_ = pipe.Close()
 }
@@ -307,21 +313,36 @@ func exitCode(status syscall.WaitStatus) int {
 
 const askpass = "#!/bin/sh\nprintf '%s\\n' \"$IBX_SUDO_PASSWORD\"\n"
 
-func readPassword() (string, error) {
-	f := os.NewFile(passwordFD, "password")
-	if f == nil {
-		return "", nil
-	}
-	defer func() { _ = f.Close() }()
-	password, err := io.ReadAll(f)
-	if errors.Is(err, syscall.EBADF) {
-		return "", nil
-	}
-	return string(password), err
+type runSecrets struct {
+	Password string            `json:"password,omitempty"`
+	Secrets  map[string]string `json:"secrets,omitempty"`
 }
 
-func (r *supervisedRun) givePassword(cmd *exec.Cmd) (*os.File, error) {
-	if r.password == "" {
+func readSecrets() (runSecrets, error) {
+	var secrets runSecrets
+	f := os.NewFile(secretsFD, "secrets")
+	if f == nil {
+		return secrets, nil
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(f)
+	if errors.Is(err, syscall.EBADF) || err == nil && len(data) == 0 {
+		return secrets, nil
+	}
+	if err != nil {
+		return secrets, err
+	}
+	return secrets, json.Unmarshal(data, &secrets)
+}
+
+func (r *supervisedRun) giveSecrets(cmd *exec.Cmd) (*os.File, error) {
+	if len(r.secrets.Secrets) > 0 {
+		cmd.Env = os.Environ()
+		for _, name := range slices.Sorted(maps.Keys(r.secrets.Secrets)) {
+			cmd.Env = append(cmd.Env, name+"="+r.secrets.Secrets[name])
+		}
+	}
+	if r.secrets.Password == "" {
 		return nil, nil
 	}
 	path, err := filepath.Abs(r.dir.file("askpass"))
@@ -336,10 +357,13 @@ func (r *supervisedRun) givePassword(cmd *exec.Cmd) (*os.File, error) {
 		return nil, err
 	}
 	go func() {
-		_, _ = io.WriteString(secretW, r.password+"\n")
+		_, _ = io.WriteString(secretW, r.secrets.Password+"\n")
 		_ = secretW.Close()
 	}()
-	cmd.Env = append(os.Environ(), "SUDO_ASKPASS="+path)
+	if cmd.Env == nil {
+		cmd.Env = os.Environ()
+	}
+	cmd.Env = append(cmd.Env, "SUDO_ASKPASS="+path)
 	cmd.ExtraFiles = []*os.File{secret}
 	return secret, nil
 }

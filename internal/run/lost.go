@@ -35,7 +35,7 @@ func (r *remoteRun) lost(pool []remote.Machine, m remote.Machine, target checkou
 		m.Name, silent, id))
 	r.entry.End = time.Now()
 	r.entry.Error = cause.Error()
-	if err := runlog.Append(state, *r.entry); err != nil {
+	if err := runlog.Append(state, hideEntry(*r.entry, r.secrets)); err != nil {
 		report.Say("the lost Run went unlogged: " + err.Error())
 	}
 	r.id = newID()

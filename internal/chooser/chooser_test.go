@@ -67,6 +67,27 @@ func TestChoose(t *testing.T) {
 			want: "quiet",
 		},
 		{
+			name:  "a Run that needs Project Secrets goes only to an allowed Machine",
+			needs: chooser.Needs{Permission: true},
+			machines: []chooser.Machine{
+				idle("rented"),
+				with(idle("mine"), func(m *chooser.Machine) { m.Load = 6; m.Allowed = true }),
+			},
+			want:   "mine",
+			reason: []string{"rented isn't allowed this Project's Withheld Files and Project Secrets", "ibx permission allow rented"},
+		},
+		{
+			name:     "a Run that needs Project Secrets waits when no Machine is allowed",
+			needs:    chooser.Needs{Permission: true},
+			machines: []chooser.Machine{idle("rented")},
+			reason:   []string{"no Machine can take the Run now", "rented isn't allowed"},
+		},
+		{
+			name:     "a Run that needs nothing secret goes to a Machine that isn't allowed",
+			machines: []chooser.Machine{idle("rented")},
+			want:     "rented",
+		},
+		{
 			name: "a Machine whose Setup Script failed is skipped",
 			machines: []chooser.Machine{
 				with(idle("broken"), func(m *chooser.Machine) { m.SetupFailed = "the Project's Setup Script failed there with exit code 3" }),

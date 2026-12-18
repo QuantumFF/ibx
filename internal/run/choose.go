@@ -68,9 +68,9 @@ func (r *remoteRun) choose(pool []remote.Machine) (remote.Machine, helper.Helper
 		case err != nil:
 			states[i] = chooser.Machine{Name: pool[i].Name, Unreachable: err.Error()}
 		case reservation.Refused != "":
-			seen, failed := states[i].Runs, states[i].SetupFailed
+			seen, failed, allowed := states[i].Runs, states[i].SetupFailed, states[i].Allowed
 			states[i] = machineState(pool[i].Name, reservation.Report, states[i].Mirror)
-			states[i].SetupFailed = failed
+			states[i].SetupFailed, states[i].Allowed = failed, allowed
 			if states[i].Runs <= seen {
 				states[i].Refused = reservation.Refused
 			}
@@ -105,6 +105,7 @@ func (r *remoteRun) ask(index int, m remote.Machine) answer {
 	}
 	a.helper, a.ok = h, true
 	a.state = machineState(m.Name, report, r.mirrorOn(m, h))
+	a.state.Allowed = r.allowedOn(m)
 	if !m.Here {
 		a.setups, a.state.SetupFailed = r.setupsFor(report.Setups)
 	}
