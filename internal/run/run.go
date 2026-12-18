@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"time"
 
 	"github.com/QuantumFF/ibx/internal/checkoutsync"
@@ -76,8 +77,11 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 	if err != nil {
 		return 0, err
 	}
-	mirror := checkoutsync.MirrorPath(req.Dirs.Mirrors, checkout)
-	if err := checkoutsync.Push(m, checkout, mirror); err != nil {
+	if err := checkoutsync.Push(m, checkout, req.Dirs.Mirrors); err != nil {
+		return 0, err
+	}
+	gitDir, err := filepath.Rel(checkout.Root, checkout.GitDir)
+	if err != nil {
 		return 0, err
 	}
 	id := entry.Run
@@ -85,10 +89,14 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 		defer stopOnInterrupt(h, id)()
 	}
 	result, err := h.Start(helper.Request{
-		Run:     id,
-		Part:    0,
-		Dir:     path.Join(mirror, checkout.Subfolder),
-		Command: req.Command,
+		Run:      id,
+		Part:     0,
+		Dir:      path.Join(checkout.Root, checkout.Subfolder),
+		Command:  req.Command,
+		Mirrors:  req.Dirs.Mirrors,
+		Checkout: checkout.Root,
+		GitDir:   filepath.ToSlash(gitDir),
+		Mirrored: []string{checkout.Root, checkout.CommonDir},
 	}, stdout, stderr)
 	if err != nil {
 		return 0, err

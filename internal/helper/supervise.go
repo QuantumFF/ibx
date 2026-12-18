@@ -12,6 +12,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/QuantumFF/ibx/internal/mirrorpath"
 )
 
 const (
@@ -38,6 +40,10 @@ func supervise(d runDir) error {
 	if err != nil {
 		return notReady(ready, err)
 	}
+	paths, err := mirrorPaths(req)
+	if err != nil {
+		return notReady(ready, err)
+	}
 	if err := becomeSubreaper(); err != nil {
 		return notReady(ready, fmt.Errorf("the helper could not adopt the Run's processes: %w", err))
 	}
@@ -50,7 +56,8 @@ func supervise(d runDir) error {
 		func() error { return frames.write(frameStarted, nil) },
 		func() error { return os.WriteFile(d.heartbeat(), nil, 0o600) },
 		func() error { return os.WriteFile(d.pid(), []byte(strconv.Itoa(os.Getpid())), 0o600) },
-		func() error { return os.MkdirAll(req.Dir, 0o755) },
+		func() error { return os.MkdirAll(paths.Path(req.Dir), 0o755) },
+		func() error { return linkGitDir(paths.Path(req.Checkout), req.GitDir) },
 	} {
 		if err := step(); err != nil {
 			return notReady(ready, err)
@@ -59,7 +66,7 @@ func supervise(d runDir) error {
 	signals := make(chan os.Signal, 2)
 	signal.Ignore(syscall.SIGHUP)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
-	r := &supervisedRun{dir: d, req: req, limit: settings.UnattendedLimit, frames: frames}
+	r := &supervisedRun{dir: d, req: req, paths: paths, limit: settings.UnattendedLimit, frames: frames}
 	if err := r.start(); err != nil {
 		return notReady(ready, fmt.Errorf("the helper could not start the Run: %w", err))
 	}
@@ -88,6 +95,7 @@ func notReady(ready *os.File, err error) error {
 type supervisedRun struct {
 	dir     runDir
 	req     Request
+	paths   mirrorpath.Map
 	limit   time.Duration
 	frames  frameWriter
 	pgid    int
@@ -106,8 +114,8 @@ func (r *supervisedRun) start() error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command("bash", "-c", r.req.Command)
-	cmd.Dir = r.req.Dir
+	cmd := exec.Command("bash", "-c", r.paths.Command(r.req.Command))
+	cmd.Dir = r.paths.Path(r.req.Dir)
 	cmd.Stdout = outW
 	cmd.Stderr = errW
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -126,9 +134,11 @@ func (r *supervisedRun) start() error {
 }
 
 func (r *supervisedRun) relay(pipe *os.File, kind frameKind) {
-	if _, err := io.Copy(stream{frames: r.frames, kind: kind}, pipe); err != nil {
+	out := r.paths.Output(stream{frames: r.frames, kind: kind})
+	if _, err := io.Copy(out, pipe); err != nil {
 		_, _ = io.Copy(io.Discard, pipe)
 	}
+	_ = out.Flush()
 	_ = pipe.Close()
 }
 

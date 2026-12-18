@@ -76,7 +76,7 @@ func TestRunOnAMachine(t *testing.T) {
 
 	t.Run("sees uncommitted and untracked files but not ignored ones", func(t *testing.T) {
 		exit, stdout, stderr := ibxRun(checkout, "cat tracked.txt untracked.txt; ls -A")
-		want := "changed, not committed\nnever added\n.gitignore\npkg\ntracked.txt\nuntracked.txt\n"
+		want := "changed, not committed\nnever added\n.git\n.gitignore\npkg\ntracked.txt\nuntracked.txt\n"
 		if exit != 0 || stdout != want {
 			t.Errorf("exited %d with stdout %q, want 0 and %q\nstderr %q", exit, stdout, want, stderr)
 		}
@@ -85,8 +85,8 @@ func TestRunOnAMachine(t *testing.T) {
 	t.Run("starts in the matching subfolder", func(t *testing.T) {
 		exit, stdout, stderr := ibxRun(filepath.Join(checkout, "pkg", "lib"), "cat lib.txt; pwd")
 		lines := strings.Split(strings.TrimSuffix(stdout, "\n"), "\n")
-		if exit != 0 || len(lines) != 2 || lines[0] != "in a subfolder" || !strings.HasSuffix(lines[1], checkout+"/pkg/lib") {
-			t.Errorf("exited %d with stdout %q, want 0, %q and a folder ending in %s/pkg/lib\nstderr %q", exit, stdout, "in a subfolder", checkout, stderr)
+		if exit != 0 || len(lines) != 2 || lines[0] != "in a subfolder" || lines[1] != checkout+"/pkg/lib" {
+			t.Errorf("exited %d with stdout %q, want 0, %q and %s/pkg/lib\nstderr %q", exit, stdout, "in a subfolder", checkout, stderr)
 		}
 	})
 }

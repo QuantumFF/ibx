@@ -19,14 +19,18 @@ const (
 )
 
 type Request struct {
-	Op        Op     `json:"op"`
-	State     string `json:"state"`
-	Run       string `json:"run"`
-	Part      int    `json:"part"`
-	Dir       string `json:"dir,omitempty"`
-	Command   string `json:"command,omitempty"`
-	Offset    int64  `json:"offset,omitempty"`
-	Interrupt bool   `json:"interrupt,omitempty"`
+	Op        Op       `json:"op"`
+	State     string   `json:"state"`
+	Run       string   `json:"run"`
+	Part      int      `json:"part"`
+	Dir       string   `json:"dir,omitempty"`
+	Command   string   `json:"command,omitempty"`
+	Mirrors   string   `json:"mirrors,omitempty"`
+	Checkout  string   `json:"checkout,omitempty"`
+	GitDir    string   `json:"git_dir,omitempty"`
+	Mirrored  []string `json:"mirrored,omitempty"`
+	Offset    int64    `json:"offset,omitempty"`
+	Interrupt bool     `json:"interrupt,omitempty"`
 }
 
 type Ending string

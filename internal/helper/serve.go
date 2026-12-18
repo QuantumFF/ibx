@@ -9,8 +9,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 	"time"
+
+	"github.com/QuantumFF/ibx/internal/mirrorpath"
 )
 
 const outputPoll = 25 * time.Millisecond
@@ -227,6 +230,35 @@ func ignoreEOF(err error) error {
 		return nil
 	}
 	return err
+}
+
+func mirrorPaths(req Request) (mirrorpath.Map, error) {
+	mirrors := req.Mirrors
+	if !filepath.IsAbs(mirrors) {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return mirrorpath.Map{}, fmt.Errorf("the helper could not find the home folder: %w", err)
+		}
+		mirrors = filepath.Join(home, mirrors)
+	}
+	if err := os.MkdirAll(mirrors, 0o755); err != nil {
+		return mirrorpath.Map{}, fmt.Errorf("the helper could not make the mirror folder: %w", err)
+	}
+	names := []string{mirrors}
+	if real, err := filepath.EvalSymlinks(mirrors); err == nil && real != mirrors {
+		names = append(names, real)
+	}
+	return mirrorpath.Map{Mirrors: names, Roots: req.Mirrored}, nil
+}
+
+func linkGitDir(mirror, gitDir string) error {
+	if gitDir == ".git" {
+		return nil
+	}
+	if err := os.WriteFile(filepath.Join(mirror, ".git"), []byte("gitdir: "+gitDir+"\n"), 0o644); err != nil {
+		return fmt.Errorf("the helper could not point the Mirror at its git folder: %w", err)
+	}
+	return nil
 }
 
 func ExitCode(err error) (int, error) {

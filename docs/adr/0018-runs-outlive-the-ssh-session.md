@@ -34,5 +34,6 @@ The supervisor makes itself the child subreaper of its processes, so a process t
 
 ## Consequences
 
+- The supervisor rewrites paths in the output ([ADR 0011](0011-a-mirror-sits-at-the-checkouts-own-path.md)) before it stores the output, so an attach from any offset, after a reconnect too, replays the Sender's paths.
 - A Machine where systemd-logind kills a user's processes at logout (`KillUserProcesses=yes`) kills Runs when their SSH session ends. Most distributions leave that off.
 - The supervisor runs from the helper file it started from, so it keeps running when a newer helper arrives.
