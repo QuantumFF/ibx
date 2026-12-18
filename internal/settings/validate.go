@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type Memory uint64
@@ -24,6 +25,31 @@ func (m *Memory) UnmarshalText(text []byte) error {
 	}
 	*m = Memory(n * scale)
 	return nil
+}
+
+const defaultWaitLimit = 2 * time.Minute
+
+type WaitLimit time.Duration
+
+func (d *WaitLimit) UnmarshalText(text []byte) error {
+	s := strings.TrimSpace(string(text))
+	parsed, err := time.ParseDuration(s)
+	if err != nil || parsed <= 0 {
+		return fmt.Errorf("wait_limit %q is not a length of time such as \"90s\" or \"5m\"", s)
+	}
+	*d = WaitLimit(parsed)
+	return nil
+}
+
+func (d WaitLimit) MarshalText() ([]byte, error) {
+	return []byte(time.Duration(d).String()), nil
+}
+
+func (s Settings) Wait() time.Duration {
+	if s.WaitLimit == 0 {
+		return defaultWaitLimit
+	}
+	return time.Duration(s.WaitLimit)
 }
 
 var (

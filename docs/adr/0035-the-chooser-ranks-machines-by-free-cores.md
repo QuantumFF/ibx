@@ -31,7 +31,7 @@ A Machine is never chosen when:
 
 Among the rest, the Machine with the most free room wins. A Machine within one core, or a tenth of the most free room if that is larger, counts as a close call. In a close call, an up-to-date Mirror beats one that is behind, and one that is behind beats a missing one. Then more free room wins, then more free memory, then the earlier Machine in the Pool. Memory decides only ties because a Run's memory need, when known, already excludes Machines without enough.
 
-When no Machine is left, the Chooser says to wait and lists why it skipped each Machine. Until the Queue exists, the Sender reports that reason and exits with 125 ([ADR 0010](0010-ibx-failures-exit-with-125.md)).
+When no Machine is left, the Chooser says to wait and lists why it skipped each Machine. The Run then waits in the Queue ([ADR 0042](0042-each-machine-keeps-a-queue-of-the-runs-waiting-for-it.md)), which adds a Machine with as many Runs as cores to the list above until the wait limit.
 
 ## Asking in parallel
 

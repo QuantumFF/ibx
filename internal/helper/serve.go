@@ -117,6 +117,23 @@ func serve(req Request, input *bufio.Reader, frames frameWriter) error {
 			return err
 		}
 		return reply(frames, struct{}{})
+	case OpWait:
+		r, err := waitInQueue(req)
+		if err != nil {
+			return err
+		}
+		return reply(frames, r)
+	case OpLeave:
+		if err := leaveQueue(req.State, req.Run); err != nil {
+			return err
+		}
+		return reply(frames, struct{}{})
+	case OpMove:
+		r, err := moveInQueue(req.State, req.Run, req.Position)
+		if err != nil {
+			return err
+		}
+		return reply(frames, r)
 	case OpReport:
 		r, err := report(req.State, req.Setups)
 		if err != nil {
@@ -184,6 +201,9 @@ func startUnlessRefused(d runDir, req Request) (runDir, *Result, error) {
 	}
 	defer unlock()
 	defer func() { _ = releaseRoom(req.State, req.Run) }()
+	if err := leaveQueue(req.State, req.Run); err != nil {
+		return "", nil, err
+	}
 	if req.Setup == nil {
 		if err := refuseNewRun(req.State, req.Run); err != nil {
 			return "", nil, err

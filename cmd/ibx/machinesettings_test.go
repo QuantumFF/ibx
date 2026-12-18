@@ -49,7 +49,7 @@ func TestAPausedMachineTakesNoNewRunsUntilResumed(t *testing.T) {
 	}
 }
 
-func TestAMachineRefusesRunsBeyondItsRunLimit(t *testing.T) {
+func TestAMachineTakesNoRunsBeyondItsRunLimit(t *testing.T) {
 	t.Parallel()
 
 	o := newOneMachine(t)
@@ -68,11 +68,16 @@ func TestAMachineRefusesRunsBeyondItsRunLimit(t *testing.T) {
 	o.waitFor(t, "the first Run to start", 30*time.Second, func() bool { return o.processes(t, "sleep 6") != "" })
 
 	exit, stdout, stderr := o.ibxRun(t, "echo second")
-	if exit != ibxFailure || !hasIBXPrefix(stderr) || !strings.Contains(stderr, "limit of 1 Run") || stdout != "" {
-		t.Errorf("a second Run exited %d with stdout %q and stderr %q, want %d and a message about the limit of 1 Run", exit, stdout, stderr, ibxFailure)
+	if exit != 0 || stdout != "second\n" || !strings.Contains(stderr, "limit of 1 Run") {
+		t.Errorf("a second Run exited %d with stdout %q and stderr %q, want it to wait for the limit of 1 Run and print second", exit, stdout, stderr)
 	}
-	if exit := <-done; exit != 0 {
-		t.Errorf("the first Run exited %d, want 0", exit)
+	select {
+	case exit := <-done:
+		if exit != 0 {
+			t.Errorf("the first Run exited %d, want 0", exit)
+		}
+	default:
+		t.Error("the second Run ended before the first, though the Machine's limit is 1 Run")
 	}
 	if exit, stdout, stderr := o.ibxRun(t, "echo third"); exit != 0 || stdout != "third\n" {
 		t.Errorf("a Run after the first ended exited %d with stdout %q and stderr %q, want 0 and third", exit, stdout, stderr)

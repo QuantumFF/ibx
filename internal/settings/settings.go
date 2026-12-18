@@ -19,13 +19,14 @@ import (
 const ProjectFileName = "ibx.toml"
 
 type Settings struct {
-	Returned []string           `toml:"returned"`
-	Withheld []string           `toml:"withheld"`
-	OS       string             `toml:"os"`
-	Arch     string             `toml:"arch"`
-	Memory   Memory             `toml:"memory"`
-	Commands map[string]Command `toml:"commands"`
-	Setup    Setup              `toml:"setup"`
+	Returned  []string           `toml:"returned"`
+	Withheld  []string           `toml:"withheld"`
+	OS        string             `toml:"os"`
+	Arch      string             `toml:"arch"`
+	Memory    Memory             `toml:"memory"`
+	WaitLimit WaitLimit          `toml:"wait_limit"`
+	Commands  map[string]Command `toml:"commands"`
+	Setup     Setup              `toml:"setup"`
 }
 
 type Setup struct {

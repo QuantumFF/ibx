@@ -22,6 +22,9 @@ const (
 	OpRelease  Op = "release"
 	OpRetry    Op = "retry"
 	OpDiscard  Op = "discard"
+	OpWait     Op = "wait"
+	OpLeave    Op = "leave"
+	OpMove     Op = "move"
 )
 
 type Request struct {
@@ -48,6 +51,8 @@ type Request struct {
 	Setups    []string        `json:"setups,omitempty"`
 	Sender    bool            `json:"sender,omitempty"`
 	Password  string          `json:"password,omitempty"`
+	From      string          `json:"from,omitempty"`
+	Position  int             `json:"position,omitempty"`
 }
 
 type Ending string

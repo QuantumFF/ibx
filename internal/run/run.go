@@ -98,6 +98,7 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 	entry.Timing = &runlog.Timing{}
 	r := &remoteRun{scripts: scripts, id: entry.Run, req: req, entry: entry, checkout: checkout, same: same, returned: loaded.Settings.Returned, withheld: loaded.Settings.Withheld, stdout: stdout, stderr: stderr,
 		repeatable: loaded.Settings.Repeatable(req.Command),
+		waitLimit:  loaded.Settings.Wait(),
 		needs:      chooser.Needs{OS: loaded.Settings.OS, Arch: loaded.Settings.Arch, Memory: uint64(loaded.Settings.Memory)}}
 	if code, rejoined, err := r.rejoin(pool); rejoined || err != nil {
 		return code, err
@@ -117,6 +118,7 @@ type remoteRun struct {
 	scripts    []setup.Script
 	needed     []setup.Script
 	repeatable bool
+	waitLimit  time.Duration
 	stdout     io.Writer
 	stderr     io.Writer
 }

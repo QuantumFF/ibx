@@ -12,7 +12,7 @@ The Sender logs the lost attempt, then asks the Chooser for another Machine ([AD
 
 The log ([ADR 0017](0017-the-sender-logs-each-run-as-a-json-line.md)) has one entry for each attempt. The lost one has `lost` set and the error; the next has `repeats`, naming the lost Run.
 
-If no other Machine can take the Run, the Chooser's reason ends the Run with 125 ([ADR 0010](0010-ibx-failures-exit-with-125.md)), as for any Run.
+If no other Machine can take the Run, it waits in the Queue or ends with 125 ([ADR 0042](0042-each-machine-keeps-a-queue-of-the-runs-waiting-for-it.md)), as any Run does.
 
 ## A Run that isn't Repeatable
 

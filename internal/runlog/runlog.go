@@ -50,6 +50,7 @@ type Timing struct {
 	Connect Millis `json:"connect_ms"`
 	Push    Millis `json:"push_ms"`
 	Setup   Millis `json:"setup_ms,omitempty"`
+	Queue   Millis `json:"queue_ms,omitempty"`
 	Command Millis `json:"command_ms"`
 	Return  Millis `json:"return_ms"`
 }
