@@ -22,7 +22,7 @@ The password rides in the start request on the helper's standard input over SSH,
 
 ## Tests
 
-The Sender's keyring in the tests is GNOME Keyring on its own session bus in a container, whose socket is shared with the test through a mounted folder. The bus checks that a client's claimed user ID matches the one the kernel reports, and under rootless Docker the test's user appears as root inside the container. `internal/harness` therefore puts a small relay in front of the socket that rewrites the client's `AUTH EXTERNAL` line to the user ID the container sees, which it learns by having the container read the owner of a file the test made. The relay lives in the test harness, so ibx itself links no such code.
+The Sender's keyring in the tests is GNOME Keyring on its own session bus in a container, whose socket is shared with the test through a mounted folder. The bus checks that a client's claimed user ID matches the one the kernel reports, and under rootless Docker the test's user appears as root inside the container. `internal/harness` therefore puts a small relay in front of the socket that rewrites the client's `AUTH EXTERNAL` line to the user ID the container sees, which it learns by having the container read the owner of a file the test made. The bus also drops a client whose user ID has no entry in the container's `/etc/passwd`, because it looks up the user's groups to apply its policy. Under rootful Docker, as on GitHub's runners, the test's user keeps its own ID (1001 there), which Alpine doesn't know, so the harness adds a user with that ID to the keyring container before the relay starts. The relay lives in the test harness, so ibx itself links no such code.
 
 ## Considered options
 

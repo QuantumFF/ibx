@@ -126,7 +126,12 @@ func proxyBus(t testing.TB, container, shared string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	uid := hex.EncodeToString([]byte(strings.TrimSpace(out)))
+	containerUID := strings.TrimSpace(out)
+	if _, err := docker("exec", "--user", "root", container, "sh", "-c",
+		"getent passwd "+containerUID+" >/dev/null || adduser -D -H -u "+containerUID+" ibx-test"); err != nil {
+		t.Fatal(err)
+	}
+	uid := hex.EncodeToString([]byte(containerUID))
 	path := filepath.Join(t.TempDir(), "bus")
 	listener, err := net.Listen("unix", path)
 	if err != nil {
