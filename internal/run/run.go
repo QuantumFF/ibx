@@ -20,6 +20,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/remote"
 	"github.com/QuantumFF/ibx/internal/report"
 	"github.com/QuantumFF/ibx/internal/runlog"
+	"github.com/QuantumFF/ibx/internal/settings"
 )
 
 type Request struct {
@@ -77,7 +78,13 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 	if err != nil {
 		return 0, err
 	}
-	if err := checkoutsync.Push(m, checkout, req.Dirs.Mirrors); err != nil {
+	loaded, err := settings.Load(checkout, req.Dirs.Config)
+	if err != nil {
+		return 0, err
+	}
+	mirror := checkoutsync.MirrorPath(req.Dirs.Mirrors, checkout)
+	target := checkoutsync.Target{Machine: m, Helper: h.Path, Checkout: checkout, Mirrors: req.Dirs.Mirrors, Mirror: mirror, State: req.Dirs.State}
+	if err := checkoutsync.Push(target); err != nil {
 		return 0, err
 	}
 	gitDir, err := filepath.Rel(checkout.Root, checkout.GitDir)
@@ -104,8 +111,17 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 	switch result.Ending {
 	case helper.Stopped:
 		report.Say("the Run " + id + " was stopped with `ibx stop`")
+		return result.ExitCode, nil
 	case helper.Unattended:
 		report.Say(fmt.Sprintf("nobody was waiting for the Run %s for %s, so the Machine %s stopped it", id, result.UnattendedLimit, m.Name))
+		return result.ExitCode, nil
+	}
+	returned, err := checkoutsync.Pull(target, loaded.Settings.Returned)
+	if err != nil {
+		return 0, err
+	}
+	for _, message := range returned.Messages() {
+		report.Say(message)
 	}
 	return result.ExitCode, nil
 }

@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/QuantumFF/ibx/internal/checkoutsync"
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/pool"
@@ -27,6 +28,10 @@ func main() {
 	case len(args) == 1 && args[0] == "dirs":
 		d := resolveDirs()
 		fmt.Printf("config %s\nstate %s\nmirrors %s\nhelpers %s\n", d.Config, d.State, d.Mirrors, d.Helpers)
+	case len(args) == 2 && args[0] == "helper" && args[1] == "scan":
+		if err := checkoutsync.ServeScan(os.Stdin, os.Stdout); err != nil {
+			report.Fail(err.Error())
+		}
 	case len(args) >= 1 && args[0] == "helper":
 		if err := helper.Main(args[1:], os.Stdin, os.Stdout); err != nil {
 			report.Fail(err.Error())

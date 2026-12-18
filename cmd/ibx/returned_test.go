@@ -1,0 +1,209 @@
+package main_test
+
+import (
+	"bufio"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/QuantumFF/ibx/internal/harness"
+)
+
+type returnedSetup struct {
+	ibx      string
+	machine  *harness.Machine
+	sender   *harness.Sender
+	checkout string
+}
+
+func newReturnedSetup(t *testing.T, files map[string]string) returnedSetup {
+	t.Helper()
+	ibx := harness.BuildIBX(t, "")
+	m := harness.StartMachines(t, 1)[0]
+	sender := harness.NewSender(t, m)
+	if out, err := sender.Command(ibx, "machine", "add", m.Name).CombinedOutput(); err != nil {
+		t.Fatalf("ibx machine add: %v\n%s", err, out)
+	}
+	return returnedSetup{ibx: ibx, machine: m, sender: sender, checkout: sender.NewCheckout(t, files)}
+}
+
+func (s returnedSetup) run(t *testing.T, command string) (int, string, string) {
+	t.Helper()
+	cmd := s.sender.Command(s.ibx, "run", command)
+	cmd.Dir = s.checkout
+	return run(t, cmd)
+}
+
+func (s returnedSetup) mustRun(t *testing.T, command string) string {
+	t.Helper()
+	exit, stdout, stderr := s.run(t, command)
+	if exit != 0 {
+		t.Fatalf("ibx run %q exited %d\nstdout %q\nstderr %q", command, exit, stdout, stderr)
+	}
+	return stderr
+}
+
+func content(t *testing.T, dir, name string) (string, bool) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(dir, name))
+	if os.IsNotExist(err) {
+		return "", false
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data), true
+}
+
+func wantContent(t *testing.T, dir, name, want string) {
+	t.Helper()
+	got, ok := content(t, dir, name)
+	if !ok {
+		t.Errorf("%s is missing from the Checkout, want %q", name, want)
+	} else if got != want {
+		t.Errorf("%s holds %q, want %q", name, got, want)
+	}
+}
+
+func wantMissing(t *testing.T, dir, name string) {
+	t.Helper()
+	if got, ok := content(t, dir, name); ok {
+		t.Errorf("%s is in the Checkout with %q, want it gone", name, got)
+	}
+}
+
+func TestFilesARunChangesComeBack(t *testing.T) {
+	s := newReturnedSetup(t, map[string]string{
+		"formatted.txt": "messy\n",
+		"obsolete.txt":  "old\n",
+	})
+	write(t, s.checkout, "untracked.txt", "untracked\n")
+
+	s.mustRun(t, "echo tidy > formatted.txt; rm obsolete.txt; mkdir -p snapshots; echo new > snapshots/new.snap; echo more >> untracked.txt")
+
+	wantContent(t, s.checkout, "formatted.txt", "tidy\n")
+	wantMissing(t, s.checkout, "obsolete.txt")
+	wantContent(t, s.checkout, "snapshots/new.snap", "new\n")
+	wantContent(t, s.checkout, "untracked.txt", "untracked\nmore\n")
+}
+
+func (s returnedSetup) runWhileAgentEdits(t *testing.T, command string, edit func()) (int, string, string) {
+	t.Helper()
+	gate := "ibx-test-gate-" + filepath.Base(s.checkout)
+	script := command + "; echo ready; until [ -e ~/" + gate + " ]; do sleep 0.05; done"
+	cmd := s.sender.Command(s.ibx, "run", script)
+	cmd.Dir = s.checkout
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	reader := bufio.NewReader(stdout)
+	line, err := reader.ReadString('\n')
+	if err != nil || line != "ready\n" {
+		_ = cmd.Process.Kill()
+		t.Fatalf("the Run printed %q before it was ready: %v\nstderr %q", line, err, stderr.String())
+	}
+	edit()
+	s.machine.Exec(t, "touch ~/"+gate)
+	rest, _ := io.ReadAll(reader)
+	exit := 0
+	var exitErr *exec.ExitError
+	if err := cmd.Wait(); errors.As(err, &exitErr) {
+		exit = exitErr.ExitCode()
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	return exit, string(rest), stderr.String()
+}
+
+func TestAnAgentsEditStaysWhenTheRunChangedTheSameFile(t *testing.T) {
+	s := newReturnedSetup(t, map[string]string{
+		"shared.txt":  "original\n",
+		"removed.txt": "original\n",
+		"other.txt":   "original\n",
+	})
+
+	exit, _, stderr := s.runWhileAgentEdits(t, "echo run > shared.txt; rm removed.txt; echo run > other.txt", func() {
+		write(t, s.checkout, "shared.txt", "agent\n")
+		write(t, s.checkout, "removed.txt", "agent\n")
+	})
+	if exit != 0 {
+		t.Fatalf("exited %d\nstderr %q", exit, stderr)
+	}
+
+	shared := filepath.Join(s.checkout, "shared.txt")
+	runCopy := shared + ".ibx-conflict"
+	wantContent(t, s.checkout, "shared.txt", "agent\n")
+	wantContent(t, s.checkout, "shared.txt.ibx-conflict", "run\n")
+	if !hasIBXPrefix(stderr) || !strings.Contains(stderr, shared) || !strings.Contains(stderr, runCopy) {
+		t.Errorf("stderr %q, want an ibx message naming %s and %s", stderr, shared, runCopy)
+	}
+	wantContent(t, s.checkout, "removed.txt", "agent\n")
+	wantContent(t, s.checkout, "other.txt", "run\n")
+
+	t.Run("and the copy never reaches the Machine", func(t *testing.T) {
+		exit, stdout, stderr := s.run(t, "ls -A; cat shared.txt removed.txt")
+		want := ".git\nother.txt\nremoved.txt\nshared.txt\nagent\nagent\n"
+		if exit != 0 || stdout != want {
+			t.Errorf("exited %d with stdout %q, want 0 and %q\nstderr %q", exit, stdout, want, stderr)
+		}
+		wantContent(t, s.checkout, "shared.txt", "agent\n")
+		wantContent(t, s.checkout, "removed.txt", "agent\n")
+	})
+}
+
+func TestIgnoredFoldersComeBackOnlyWhenTheProjectNamesThem(t *testing.T) {
+	s := newReturnedSetup(t, map[string]string{
+		".gitignore": "test-results/\ncache/\n",
+		"ibx.toml":   "returned = [\"test-results\"]\n",
+	})
+
+	s.mustRun(t, "mkdir -p test-results/trace cache; echo first > test-results/trace/report.txt; echo scratch > cache/data")
+	wantContent(t, s.checkout, "test-results/trace/report.txt", "first\n")
+	wantMissing(t, s.checkout, "cache/data")
+
+	stderr := s.mustRun(t, "echo second > test-results/trace/report.txt")
+	wantContent(t, s.checkout, "test-results/trace/report.txt", "second\n")
+	wantMissing(t, s.checkout, "test-results/trace/report.txt.ibx-conflict")
+	if stderr != "" {
+		t.Errorf("stderr %q, want nothing", stderr)
+	}
+}
+
+func TestCommitsMadeInAMirrorDontComeBack(t *testing.T) {
+	s := newReturnedSetup(t, map[string]string{"a.txt": "a\n"})
+	head := s.sender.Git(t, s.checkout, "rev-parse", "HEAD")
+
+	s.mustRun(t, "mkdir -p .git/refs/heads; echo 0000000000000000000000000000000000000000 > .git/refs/heads/main; echo run > .git/ibx-test-marker")
+
+	wantMissing(t, s.checkout, ".git/ibx-test-marker")
+	if got := s.sender.Git(t, s.checkout, "rev-parse", "HEAD"); got != head {
+		t.Errorf("HEAD is %s after the Run, want %s", got, head)
+	}
+}
+
+func TestTwoRunsFromOneCheckoutShareItsMirror(t *testing.T) {
+	s := newReturnedSetup(t, map[string]string{"formatted.txt": "messy\n"})
+
+	var second string
+	exit, _, stderr := s.runWhileAgentEdits(t, "echo tidy > formatted.txt", func() {
+		_, second, _ = s.run(t, "cat formatted.txt")
+	})
+	if exit != 0 {
+		t.Fatalf("exited %d\nstderr %q", exit, stderr)
+	}
+	if second != "tidy\n" {
+		t.Errorf("the second Run read %q, want the first Run's %q", second, "tidy\n")
+	}
+	wantContent(t, s.checkout, "formatted.txt", "tidy\n")
+	wantMissing(t, s.checkout, "formatted.txt.ibx-conflict")
+}
