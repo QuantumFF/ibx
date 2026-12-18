@@ -91,6 +91,23 @@ func TestFilesARunChangesComeBack(t *testing.T) {
 	wantContent(t, s.checkout, "untracked.txt", "untracked\nmore\n")
 }
 
+func TestAFileARunReplacesWithAFolderComesBackAsTheFolder(t *testing.T) {
+	t.Parallel()
+
+	s := newReturnedSetup(t, map[string]string{
+		"config":        "flat\n",
+		"docs/readme":   "old\n",
+		"docs/notes":    "old\n",
+		"untouched.txt": "same\n",
+	})
+
+	s.mustRun(t, "rm config && mkdir config && echo split > config/main; rm -r docs && echo single > docs")
+
+	wantContent(t, s.checkout, "config/main", "split\n")
+	wantContent(t, s.checkout, "docs", "single\n")
+	wantContent(t, s.checkout, "untouched.txt", "same\n")
+}
+
 func (s returnedSetup) runWhileAgentEdits(t *testing.T, command string, edit func()) (int, string, string) {
 	t.Helper()
 	gate := "ibx-test-gate-" + filepath.Base(s.checkout)

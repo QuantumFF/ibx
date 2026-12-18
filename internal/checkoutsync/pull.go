@@ -55,16 +55,16 @@ func Pull(t Target, returnedFolders []string) (Returned, error) {
 	if err := fetch(t, candidates, staging); err != nil {
 		return out, err
 	}
-	for _, s := range candidates {
-		if err := apply(t.Checkout.Root, staging, s, b, &out); err != nil {
-			return out, err
-		}
-	}
 	for _, p := range result.Missing {
 		if withholds(t, b, p) {
 			continue
 		}
 		if err := applyDeletion(t.Checkout.Root, p, b, &out); err != nil {
+			return out, err
+		}
+	}
+	for _, s := range candidates {
+		if err := apply(t.Checkout.Root, staging, s, b, &out); err != nil {
 			return out, err
 		}
 	}
@@ -249,6 +249,11 @@ func apply(root, staging string, s Stat, b *base, out *Returned) error {
 func place(staged, target string) error {
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return err
+	}
+	if info, err := os.Lstat(target); err == nil && info.IsDir() {
+		if err := os.Remove(target); err != nil {
+			return err
+		}
 	}
 	err := os.Rename(staged, target)
 	if !errors.Is(err, syscall.EXDEV) {
