@@ -14,6 +14,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/pool"
+	"github.com/QuantumFF/ibx/internal/project"
 	"github.com/QuantumFF/ibx/internal/remote"
 	"github.com/QuantumFF/ibx/internal/report"
 )
@@ -25,8 +26,8 @@ type Request struct {
 }
 
 func Execute(req Request, stdout, stderr io.Writer) (int, error) {
-	checkout, err := checkoutsync.Find(req.Dir)
-	if errors.Is(err, checkoutsync.ErrNotInRepository) {
+	checkout, err := project.Find(req.Dir)
+	if errors.Is(err, project.ErrNotACheckout) {
 		report.Say(req.Dir + " is not inside a git repository, so this command ran here")
 		return local(req, stdout, stderr)
 	}

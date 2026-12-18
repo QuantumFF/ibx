@@ -14,12 +14,17 @@ var ErrNotACheckout = errors.New("not inside a git repository")
 
 type Checkout struct {
 	Root      string
+	Subfolder string
 	ProjectID string
 }
 
 func Find(dir string) (Checkout, error) {
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return Checkout{}, err
+	}
 	cmd := exec.Command("git", "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir")
-	cmd.Dir = dir
+	cmd.Dir = real
 	out, err := cmd.Output()
 	if err != nil {
 		var exit *exec.ExitError
@@ -32,7 +37,11 @@ func Find(dir string) (Checkout, error) {
 	if len(lines) != 2 {
 		return Checkout{}, fmt.Errorf("%s: %w", dir, ErrNotACheckout)
 	}
-	return Checkout{Root: lines[0], ProjectID: id(filepath.Clean(lines[1]))}, nil
+	sub, err := filepath.Rel(lines[0], real)
+	if err != nil || sub == ".." || strings.HasPrefix(sub, "../") {
+		return Checkout{}, fmt.Errorf("%s: %w", dir, ErrNotACheckout)
+	}
+	return Checkout{Root: lines[0], Subfolder: filepath.ToSlash(sub), ProjectID: id(filepath.Clean(lines[1]))}, nil
 }
 
 func id(commonDir string) string {

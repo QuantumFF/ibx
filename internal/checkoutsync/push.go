@@ -8,16 +8,17 @@ import (
 	"path"
 	"strings"
 
+	"github.com/QuantumFF/ibx/internal/project"
 	"github.com/QuantumFF/ibx/internal/remote"
 )
 
 const rsyncVanished = 24
 
-func MirrorPath(mirrors string, c Checkout) string {
+func MirrorPath(mirrors string, c project.Checkout) string {
 	return path.Join(mirrors, c.Root)
 }
 
-func Push(m remote.Machine, c Checkout, mirror string) error {
+func Push(m remote.Machine, c project.Checkout, mirror string) error {
 	list := exec.Command("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
 	list.Dir = c.Root
 	files, err := list.Output()
