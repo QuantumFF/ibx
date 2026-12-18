@@ -56,6 +56,13 @@
 {"command": "git submodule update --init && pnpm build", "expected": "advice"}
 {"command": "git stage -A && pnpm test", "expected": "advice"}
 {"command": "git symbolic-ref HEAD && pnpm test", "expected": "send"}
+{"command": "git replace --list && pnpm test", "expected": "send"}
+{"command": "git replace -l 'abc*' && pnpm test", "expected": "send"}
+{"command": "git replace && pnpm test", "expected": "send"}
+{"command": "git replace --format=long && pnpm test", "expected": "send"}
+{"command": "git replace abc123 def456 && pnpm test", "expected": "advice"}
+{"command": "git replace --graft abc123 && pnpm test", "expected": "advice"}
+{"command": "git replace -d abc123", "expected": "local"}
 {"command": "git tag --list && pnpm test", "expected": "send"}
 {"command": "git update-index --assume-unchanged config.json", "expected": "local"}
 {"command": "git branch && pnpm test", "expected": "send"}

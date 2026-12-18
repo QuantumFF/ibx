@@ -8,32 +8,85 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 )
 
-func Commands(script string) ([]string, error) {
+type statement struct {
+	text string
+	bare *syntax.Word
+}
+
+func statements(script string) ([]statement, error) {
 	file, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(script), "")
 	if err != nil {
 		return nil, err
 	}
-	var commands []string
+	var found []statement
 	syntax.Walk(file, func(node syntax.Node) bool {
 		stmt, ok := node.(*syntax.Stmt)
 		if !ok {
 			return true
 		}
-		if call, ok := stmt.Cmd.(*syntax.CallExpr); ok && runsSudo(call.Args) {
-			end := stmt.End().Offset()
-			for _, r := range stmt.Redirs {
-				if r.Hdoc != nil {
-					end = max(end, r.Hdoc.End().Offset())
-				}
-			}
-			text := strings.TrimRight(script[stmt.Pos().Offset():end], "; \t")
-			if !slices.Contains(commands, text) {
-				commands = append(commands, text)
+		call, ok := stmt.Cmd.(*syntax.CallExpr)
+		if !ok || !runsSudo(call.Args) {
+			return true
+		}
+		end := stmt.End().Offset()
+		for _, r := range stmt.Redirs {
+			if r.Hdoc != nil {
+				end = max(end, r.Hdoc.End().Offset())
 			}
 		}
+		s := statement{text: strings.TrimRight(script[stmt.Pos().Offset():end], "; \t")}
+		if isBareSudo(call.Args[0]) {
+			s.bare = call.Args[0]
+		}
+		found = append(found, s)
 		return true
 	})
+	return found, nil
+}
+
+func isBareSudo(w *syntax.Word) bool {
+	if len(w.Parts) != 1 {
+		return false
+	}
+	lit, ok := w.Parts[0].(*syntax.Lit)
+	return ok && lit.Value == "sudo"
+}
+
+func Commands(script string) ([]string, error) {
+	found, err := statements(script)
+	if err != nil {
+		return nil, err
+	}
+	var commands []string
+	for _, s := range found {
+		if !slices.Contains(commands, s.text) {
+			commands = append(commands, s.text)
+		}
+	}
 	return commands, nil
+}
+
+func Rewrite(script, function string) (string, error) {
+	found, err := statements(script)
+	if err != nil {
+		return "", err
+	}
+	var bare []uint
+	for _, s := range found {
+		if s.bare != nil {
+			bare = append(bare, s.bare.Pos().Offset())
+		}
+	}
+	slices.Sort(bare)
+	var b strings.Builder
+	var at uint
+	for _, start := range bare {
+		b.WriteString(script[at:start])
+		b.WriteString(function)
+		at = start + uint(len("sudo"))
+	}
+	b.WriteString(script[at:])
+	return b.String(), nil
 }
 
 func runsSudo(args []*syntax.Word) bool {
@@ -44,7 +97,7 @@ func runsSudo(args []*syntax.Word) bool {
 	for len(words) > 0 {
 		var o options
 		switch path.Base(words[0]) {
-		case "sudo":
+		case "sudo", "doas":
 			return true
 		case "command":
 			if o = parseOptions(words[1:], ""); strings.ContainsAny(o.flags, "vV") {
@@ -60,8 +113,13 @@ func runsSudo(args []*syntax.Word) bool {
 			if split, ok := o.values['S']; ok {
 				o.rest = append(strings.Fields(split), o.rest...)
 			}
-		default:
+		case "echo", "printf":
 			return false
+		default:
+			return slices.ContainsFunc(words, func(w string) bool {
+				name := path.Base(w)
+				return name == "sudo" || name == "doas"
+			})
 		}
 		words = o.rest
 	}
@@ -112,7 +170,7 @@ func literal(w *syntax.Word) string {
 	for _, part := range w.Parts {
 		switch p := part.(type) {
 		case *syntax.Lit:
-			b.WriteString(p.Value)
+			b.WriteString(unescape(p.Value))
 		case *syntax.SglQuoted:
 			b.WriteString(p.Value)
 		case *syntax.DblQuoted:
@@ -126,6 +184,17 @@ func literal(w *syntax.Word) string {
 		default:
 			return ""
 		}
+	}
+	return b.String()
+}
+
+func unescape(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) {
+			i++
+		}
+		b.WriteByte(s[i])
 	}
 	return b.String()
 }

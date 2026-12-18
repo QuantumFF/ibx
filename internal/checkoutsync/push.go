@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/project"
@@ -89,12 +91,15 @@ func Push(t Target) (Pushed, error) {
 		if listed[p] {
 			continue
 		}
-		v, _, err := senderVersion(filepath.Join(t.Checkout.Root, p), cached)
+		file := filepath.Join(t.Checkout.Root, p)
+		v, _, err := senderVersion(file, cached)
 		if err != nil {
 			return out, err
 		}
 		if v == "" {
-			changed = append(changed, p)
+			if _, err := os.Lstat(file); !errors.Is(err, syscall.ENOTDIR) {
+				changed = append(changed, p)
+			}
 			delete(b.Files, p)
 		}
 	}
@@ -111,7 +116,7 @@ func Push(t Target) (Pushed, error) {
 			return out, err
 		}
 	}
-	if err := copyToMirror(t, changed, "--delete-missing-args"); err != nil {
+	if err := copyToMirror(t, changed, "--delete-missing-args", "--force"); err != nil {
 		return out, err
 	}
 	if err := copyToMirror(t, mirror.Missing, "--ignore-existing", "--ignore-missing-args"); err != nil {
@@ -180,7 +185,7 @@ func filesIn(root, folder string) ([]string, error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
-		if err == nil && d.IsDir() && isDependencyFolder(d.Name()) {
+		if err == nil && d.IsDir() && (isDependencyFolder(d.Name()) || IsConflictCopy(d.Name())) {
 			return filepath.SkipDir
 		}
 		if err != nil || d.IsDir() || IsConflictCopy(d.Name()) {

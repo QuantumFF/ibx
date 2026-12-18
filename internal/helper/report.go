@@ -53,7 +53,7 @@ func report(state string, setups []string) (Report, error) {
 	if r.Runs, err = listRuns(state); err != nil {
 		return r, err
 	}
-	if r.Reserved, err = reservations(state, ""); err != nil {
+	if r.Reserved, err = reservations(state, settingUp(r.Runs)...); err != nil {
 		return r, err
 	}
 	if r.Queue, err = queue(state); err != nil {

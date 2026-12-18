@@ -23,7 +23,7 @@ var gitChanges = []string{
 	"commit", "checkout", "switch", "rebase", "merge", "reset", "add", "rm", "mv", "restore",
 	"cherry-pick", "revert", "clean", "am", "apply", "init", "gc", "prune", "update-ref",
 	"filter-branch", "bisect", "pull", "push", "clone", "stage", "update-index", "read-tree",
-	"checkout-index", "replace", "pack-refs", "repack", "fast-import", "maintenance",
+	"checkout-index", "pack-refs", "repack", "fast-import", "maintenance",
 }
 
 var gitLogins = []string{"fetch", "ls-remote"}
@@ -98,6 +98,8 @@ func gitSubcommandChanges(sub string, rest []string) bool {
 		return refWrites(rest)
 	case "symbolic-ref":
 		return symbolicRefWrites(rest)
+	case "replace":
+		return replaceWrites(rest)
 	}
 	return false
 }
@@ -151,4 +153,19 @@ func symbolicRefWrites(args []string) bool {
 		}
 	}
 	return positional >= 2
+}
+
+func replaceWrites(args []string) bool {
+	positional := false
+	for _, a := range args {
+		switch {
+		case slices.Contains([]string{"-d", "--delete", "-e", "--edit", "--graft", "--convert-graft-file"}, a):
+			return true
+		case a == "-l" || a == "--list":
+			return false
+		case !strings.HasPrefix(a, "-"):
+			positional = true
+		}
+	}
+	return positional
 }

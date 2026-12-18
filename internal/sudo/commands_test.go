@@ -28,11 +28,12 @@ func TestCommandsAreTheExactTextOfEachSudoCall(t *testing.T) {
 func TestAScriptWithoutSudoHasNoCommands(t *testing.T) {
 	t.Parallel()
 	for _, script := range []string{
-		"echo sudo\nsudoku solve\n",
+		"echo before sudo\nsudoku solve\n",
+		"printf '%s\\n' sudo\n",
 		"command -v sudo\n",
 		"command -V sudo >/dev/null\n",
 		"env SUDO=1 make\n",
-		"exec make sudo\n",
+		"cat /etc/sudoers.d/ibx\n",
 	} {
 		if got := commands(t, script); len(got) != 0 {
 			t.Errorf("Commands(%q) gave %q, want none", script, got)
@@ -61,6 +62,16 @@ func TestEveryFormThatRunsSudoNeedsApproval(t *testing.T) {
 		"env -- sudo apk add nodejs",
 		"command env exec sudo apk add nodejs",
 		"A=1 sudo apk add nodejs",
+		`\sudo apk add nodejs`,
+		`su\do apk add nodejs`,
+		"nice sudo apk add nodejs",
+		"nice -n 5 /usr/bin/sudo apk add nodejs",
+		"nohup sudo apk add nodejs",
+		"timeout 60 sudo apk add nodejs",
+		"xargs -a packages sudo apk add",
+		"doas apk add nodejs",
+		"command doas apk add nodejs",
+		"stdbuf -oL sudo apk add nodejs",
 	} {
 		if got := commands(t, "echo start\n"+command+"\n"); !reflect.DeepEqual(got, []string{command}) {
 			t.Errorf("Commands gave %q for %q, want it", got, command)
@@ -73,5 +84,12 @@ func TestAScriptThatDoesntParseIsRefused(t *testing.T) {
 	got, err := sudo.Commands("if true; then\n/usr/bin/sudo apk add nodejs\n")
 	if err == nil {
 		t.Errorf("Commands gave %q and no error for a script that doesn't parse", got)
+	}
+}
+
+func TestTimeKeepsTheSudoCommandItTimes(t *testing.T) {
+	t.Parallel()
+	if got := commands(t, "time -p sudo apk add nodejs\n"); !reflect.DeepEqual(got, []string{"sudo apk add nodejs"}) {
+		t.Errorf("Commands gave %q, want the timed sudo command", got)
 	}
 }
