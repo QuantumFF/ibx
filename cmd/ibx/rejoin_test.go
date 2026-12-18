@@ -35,6 +35,8 @@ func pidLine(stdout string) string {
 }
 
 func TestTheSameCommandRejoinsARunningRunFromTheStart(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 
 	first := o.abandon(t, rejoinable)
@@ -56,6 +58,8 @@ func TestTheSameCommandRejoinsARunningRunFromTheStart(t *testing.T) {
 }
 
 func TestAChangedFileStartsAFreshRun(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 
 	first := o.abandon(t, rejoinable)
@@ -68,6 +72,8 @@ func TestAChangedFileStartsAFreshRun(t *testing.T) {
 }
 
 func TestARunThatFinishedUnattendedReturnsItsResultOnRejoin(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 	command := "echo pid=$$; sleep 2; echo from-the-run > a.txt; echo late >&2; exit 5"
 

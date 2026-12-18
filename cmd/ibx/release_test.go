@@ -20,6 +20,8 @@ func repoRoot(t *testing.T) string {
 }
 
 func TestReleaseBuildMakesStaticFilesWithTheVersionAndChecksums(t *testing.T) {
+	t.Parallel()
+
 	out := t.TempDir()
 	build := exec.Command(filepath.Join(repoRoot(t), "scripts", "build-release"), "v1.2.3", out)
 	if msg, err := build.CombinedOutput(); err != nil {
@@ -73,6 +75,8 @@ func TestReleaseBuildMakesStaticFilesWithTheVersionAndChecksums(t *testing.T) {
 }
 
 func TestReleaseBuildNeedsAVersion(t *testing.T) {
+	t.Parallel()
+
 	for _, version := range []string{"", "dev", "vdev"} {
 		build := exec.Command(filepath.Join(repoRoot(t), "scripts", "build-release"), version, t.TempDir())
 		if err := build.Run(); err == nil {

@@ -36,6 +36,7 @@ type Machine struct {
 	Name            string
 	Unreachable     string
 	Unsupported     string
+	Refused         string
 	OS              string
 	Arch            string
 	Cores           int
@@ -46,6 +47,7 @@ type Machine struct {
 	Paused          bool
 	RunLimit        int
 	Mirror          Mirror
+	SetupFailed     string
 }
 
 type Choice struct {
@@ -116,10 +118,14 @@ func excluded(needs Needs, m Machine) string {
 		return "is unreachable: " + m.Unreachable
 	case m.Unsupported != "":
 		return "can't run ibx: " + m.Unsupported
+	case m.Refused != "":
+		return "refused the Run: " + m.Refused
 	case needs.OS != "" && m.OS != needs.OS:
 		return fmt.Sprintf("runs %s, and the Project needs %s", m.OS, needs.OS)
 	case needs.Arch != "" && m.Arch != needs.Arch:
 		return fmt.Sprintf("has an %s processor, and the Project needs %s", m.Arch, needs.Arch)
+	case m.SetupFailed != "":
+		return "can't take this Project's Runs: " + m.SetupFailed
 	case m.Paused:
 		return "is Paused"
 	case m.RunLimit > 0 && m.Runs >= m.RunLimit:

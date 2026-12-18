@@ -10,7 +10,7 @@ Attaching names the Run and a byte offset into the output, and the helper sends 
 
 ## Telling a dropped connection from a quiet command
 
-A cut network often leaves both ends of an SSH connection waiting, and a test suite may print nothing for minutes. So both sides send a heartbeat every 5 seconds: the Sender a newline on the session's input, the helper an empty heartbeat frame, which is not stored in the output file. A side that hears nothing for 20 seconds gives up the session. The Sender then attaches again once a second, until it has heard nothing from the Machine for 2 minutes. The Machine then counts as lost, and [ADR 0036](0036-a-lost-repeatable-run-starts-again-on-another-machine.md) says what happens to the Run.
+A cut network often leaves both ends of an SSH connection waiting, and a test suite may print nothing for minutes. So both sides send a heartbeat every 5 seconds: the Sender a newline on the session's input, the helper an empty heartbeat frame, which is not stored in the output file. A side that hears nothing for 20 seconds gives up the session. The Sender then attaches again once a second, until it has heard nothing from the Machine for 2 minutes. The Machine then counts as lost, and [ADR 0039](0039-a-lost-repeatable-run-starts-again-on-another-machine.md) says what happens to the Run.
 
 ## The unattended limit
 

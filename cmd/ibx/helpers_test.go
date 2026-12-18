@@ -7,7 +7,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/QuantumFF/ibx/internal/harness"
 )
+
+func TestMain(m *testing.M) {
+	harness.Main(m)
+}
 
 const ibxFailure = 125
 

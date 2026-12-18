@@ -18,6 +18,9 @@ const (
 	OpList     Op = "list"
 	OpSettings Op = "settings"
 	OpReport   Op = "report"
+	OpReserve  Op = "reserve"
+	OpRelease  Op = "release"
+	OpRetry    Op = "retry"
 	OpDiscard  Op = "discard"
 )
 
@@ -35,10 +38,14 @@ type Request struct {
 	Checkout  string          `json:"checkout,omitempty"`
 	GitDir    string          `json:"git_dir,omitempty"`
 	Mirrored  []string        `json:"mirrored,omitempty"`
+	InPlace   bool            `json:"in_place,omitempty"`
 	Offset    int64           `json:"offset,omitempty"`
 	Interrupt bool            `json:"interrupt,omitempty"`
 	Helpers   string          `json:"helpers,omitempty"`
 	Settings  []SettingChange `json:"settings,omitempty"`
+	Seen      int             `json:"seen,omitempty"`
+	Setup     *SetupMark      `json:"setup,omitempty"`
+	Setups    []string        `json:"setups,omitempty"`
 }
 
 type Ending string

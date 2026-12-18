@@ -10,6 +10,8 @@ import (
 )
 
 func TestRunsToOneMachineShareOneSSHConnection(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 	write(t, o.checkout, "a.txt", "changed\n")
 	if exit, _, stderr := o.ibxRun(t, "echo b > b.txt"); exit != 0 {
@@ -28,6 +30,8 @@ func TestRunsToOneMachineShareOneSSHConnection(t *testing.T) {
 }
 
 func TestFilesThatVanishDuringASyncDontFailIt(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 	stop := make(chan struct{})
 	churned := make(chan struct{})
@@ -71,6 +75,8 @@ func TestFilesThatVanishDuringASyncDontFailIt(t *testing.T) {
 }
 
 func TestDependencyFoldersNeverTravel(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 	write(t, o.checkout, "ibx.toml", "returned = [\".\"]\n")
 	for _, name := range []string{"node_modules/left-pad/index.js", "web/node_modules/react/index.js", ".venv/lib/site.py"} {
@@ -94,6 +100,8 @@ func TestDependencyFoldersNeverTravel(t *testing.T) {
 }
 
 func TestAMirrorDeletedBetweenRunsIsFilledAgain(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 	if exit, _, stderr := o.ibxRun(t, "true"); exit != 0 {
 		t.Fatalf("the first Run exited %d\n%s", exit, stderr)
@@ -106,6 +114,8 @@ func TestAMirrorDeletedBetweenRunsIsFilledAgain(t *testing.T) {
 }
 
 func TestGitChangesOnTheSenderReachTheNextRun(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 	o.sender.Git(t, o.checkout, "branch", "aaa")
 	o.sender.Git(t, o.checkout, "branch", "bbb")
@@ -127,6 +137,8 @@ func TestGitChangesOnTheSenderReachTheNextRun(t *testing.T) {
 }
 
 func TestAGitChangeInTheSameSecondAsTheLastSyncReachesTheNextRun(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 	o.sender.Git(t, o.checkout, "branch", "aaa")
 	o.sender.Git(t, o.checkout, "branch", "bbb")
@@ -151,6 +163,8 @@ func TestAGitChangeInTheSameSecondAsTheLastSyncReachesTheNextRun(t *testing.T) {
 }
 
 func TestAFileChangeInTheSameSecondAsTheLastSyncReachesTheNextRun(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 	second := time.Now().Truncate(time.Second)
 	for i, content := range []string{"x\n", "y\n"} {

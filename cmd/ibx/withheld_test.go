@@ -18,6 +18,8 @@ func (s returnedSetup) machineHolds(t *testing.T, dir, text string) string {
 }
 
 func TestWithheldFilesStayOnTheSenderAndTheRunNamesThem(t *testing.T) {
+	t.Parallel()
+
 	s := newReturnedSetup(t, map[string]string{
 		".gitignore":      ".env*\n!.env.example\n",
 		".env.example":    "TOKEN=\n",
@@ -71,6 +73,8 @@ func (s returnedSetup) allowInTerminal(t *testing.T, dir, answer string) (int, s
 }
 
 func TestAPersonAllowsWithheldFilesForAProjectOnAMachine(t *testing.T) {
+	t.Parallel()
+
 	s := newReturnedSetup(t, map[string]string{".gitignore": ".env\n", "code.txt": "code\n"})
 	write(t, s.checkout, ".env", "TOKEN="+secretValue+"\n")
 	worktree := filepath.Join(filepath.Dir(s.checkout), "worktree-"+filepath.Base(s.checkout))
@@ -149,6 +153,8 @@ func TestAPersonAllowsWithheldFilesForAProjectOnAMachine(t *testing.T) {
 }
 
 func TestAFileTheProjectStartsWithholdingLeavesTheMachine(t *testing.T) {
+	t.Parallel()
+
 	s := newReturnedSetup(t, map[string]string{"keys/deploy.key": secretValue + "\n"})
 	s.mustRun(t, "true")
 	if s.machineHolds(t, machineMirrors, secretValue) == "" {

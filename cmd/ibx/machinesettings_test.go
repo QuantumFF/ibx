@@ -14,6 +14,8 @@ func (o *oneMachine) ibxDo(t *testing.T, args ...string) (int, string, string) {
 }
 
 func TestAPausedMachineTakesNoNewRunsUntilResumed(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 	other := harness.NewSender(t, o.machine)
 	other.AddMachine(t, o.ibx, o.machine)
@@ -48,6 +50,8 @@ func TestAPausedMachineTakesNoNewRunsUntilResumed(t *testing.T) {
 }
 
 func TestAMachineRefusesRunsBeyondItsRunLimit(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 	if exit, stdout, stderr := o.ibxDo(t, "machine", "set", o.machine.Name, "run_limit", "1"); exit != 0 {
 		t.Fatalf("ibx machine set exited %d: %s%s", exit, stdout, stderr)
@@ -76,6 +80,8 @@ func TestAMachineRefusesRunsBeyondItsRunLimit(t *testing.T) {
 }
 
 func TestAMachineSettingMustBeOneItKnows(t *testing.T) {
+	t.Parallel()
+
 	o := newOneMachine(t)
 	for _, args := range [][]string{
 		{"run_limit", "-1"},
@@ -93,7 +99,9 @@ func TestAMachineSettingMustBeOneItKnows(t *testing.T) {
 }
 
 func TestChangingAnOfflineMachinesSettingsSaysItIsOffline(t *testing.T) {
-	o := newOneMachine(t)
+	t.Parallel()
+
+	o := newOneMachine(t, func(s *harness.Sender) { s.NoticeCutsWithin(t, 3*time.Second) })
 	o.machine.Cut(t)
 	defer o.machine.Restore(t)
 

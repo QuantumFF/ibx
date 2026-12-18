@@ -127,12 +127,35 @@ func (h Helper) Runs() ([]RunInfo, error) {
 	return runs, json.Unmarshal(s.result, &runs)
 }
 
-func (h Helper) Report() (Report, error) {
-	s, err := h.session(Request{Op: OpReport, State: h.State}, false, io.Discard, io.Discard)
+func (h Helper) Report(setups ...string) (Report, error) {
+	s, err := h.session(Request{Op: OpReport, State: h.State, Setups: setups}, false, io.Discard, io.Discard)
 	if err != nil {
 		return Report{}, err
 	}
 	var r Report
+	return r, json.Unmarshal(s.result, &r)
+}
+
+func (h Helper) Reserve(run string, seen int) (Reservation, error) {
+	s, err := h.session(Request{Op: OpReserve, State: h.State, Run: run, Seen: seen}, false, io.Discard, io.Discard)
+	if err != nil {
+		return Reservation{}, err
+	}
+	var r Reservation
+	return r, json.Unmarshal(s.result, &r)
+}
+
+func (h Helper) Release(run string) error {
+	_, err := h.session(Request{Op: OpRelease, State: h.State, Run: run}, false, io.Discard, io.Discard)
+	return err
+}
+
+func (h Helper) RetrySetups(keys ...string) (RetryResult, error) {
+	s, err := h.session(Request{Op: OpRetry, State: h.State, Setups: keys}, false, io.Discard, io.Discard)
+	if err != nil {
+		return RetryResult{}, err
+	}
+	var r RetryResult
 	return r, json.Unmarshal(s.result, &r)
 }
 

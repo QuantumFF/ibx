@@ -87,6 +87,7 @@ func pauseUntilDone(t *testing.T, m *harness.Machine, done <-chan ended) (int, s
 }
 
 func TestALostRunThatIsntRepeatableSaysItMayHavePartlyFinished(t *testing.T) {
+	t.Parallel()
 	p := newLostPool(t, 1, map[string]string{"work.sh": waitingScript})
 	m := p.machines[0]
 
@@ -104,6 +105,7 @@ func TestALostRunThatIsntRepeatableSaysItMayHavePartlyFinished(t *testing.T) {
 }
 
 func TestALostRepeatableRunStartsAgainOnAnotherMachine(t *testing.T) {
+	t.Parallel()
 	p := newLostPool(t, 2, map[string]string{
 		"work.sh":  waitingScript,
 		"ibx.toml": "[commands.\"bash work.sh\"]\nrepeatable = true\n",

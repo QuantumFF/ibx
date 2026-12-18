@@ -94,6 +94,8 @@ func valueLines(out string) string {
 }
 
 func TestSettingsComeFromTheCommittedFile(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	p.write(filepath.Join(p.checkout, "ibx.toml"), `returned = ["test-results", "playwright-report"]
 os = "linux"
@@ -114,6 +116,8 @@ returned = ["test-results", "playwright-report"]  project
 }
 
 func TestPersonalSettingsOverrideTheProjectsValueForValue(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	p.write(filepath.Join(p.checkout, "ibx.toml"), `returned = ["test-results"]
 memory = "4G"
@@ -143,6 +147,8 @@ returned = ["test-results"]  project
 }
 
 func TestPersonalSettingsStayOutOfTheRepository(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	personal := p.personalFile()
 	if strings.HasPrefix(personal, p.checkout) {
@@ -154,6 +160,8 @@ func TestPersonalSettingsStayOutOfTheRepository(t *testing.T) {
 }
 
 func TestEveryCheckoutOfAProjectSeesTheSameSettings(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	p.write(filepath.Join(p.checkout, "ibx.toml"), "[commands.\"pnpm test\"]\nheavy = true\n")
 	p.git(p.checkout, "add", "ibx.toml")
@@ -176,13 +184,17 @@ func TestEveryCheckoutOfAProjectSeesTheSameSettings(t *testing.T) {
 }
 
 func TestInvalidSettingsNameTheFileAndTheProblem(t *testing.T) {
+	t.Parallel()
+
 	cases := map[string]struct{ content, problem string }{
-		"syntax":       {"returned = [\n", "line"},
-		"unknown key":  {"retruned = [\"x\"]\n", "unknown setting retruned"},
-		"wrong type":   {"[commands.\"pnpm test\"]\nheavy = \"yes\"\n", "heavy"},
-		"bad os":       {"os = \"windows\"\n", "os \"windows\""},
-		"bad memory":   {"memory = \"lots\"\n", "memory \"lots\""},
-		"outside path": {"returned = [\"../elsewhere\"]\n", "../elsewhere"},
+		"syntax":            {"returned = [\n", "line"},
+		"unknown key":       {"retruned = [\"x\"]\n", "unknown setting retruned"},
+		"wrong type":        {"[commands.\"pnpm test\"]\nheavy = \"yes\"\n", "heavy"},
+		"bad os":            {"os = \"windows\"\n", "os \"windows\""},
+		"bad memory":        {"memory = \"lots\"\n", "memory \"lots\""},
+		"outside path":      {"returned = [\"../elsewhere\"]\n", "../elsewhere"},
+		"replay_on outside": {"[setup]\nreplay_on = [\"/etc/passwd\"]\n", "/etc/passwd"},
+		"shared name":       {"[setup]\nshared = [\"../node\"]\n", "../node"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -202,6 +214,8 @@ func TestInvalidSettingsNameTheFileAndTheProblem(t *testing.T) {
 }
 
 func TestInvalidPersonalSettingsNameThePersonalFile(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	personal := p.personalFile()
 	p.write(personal, "arch = \"sparc\"\n")
@@ -216,6 +230,8 @@ func TestInvalidPersonalSettingsNameThePersonalFile(t *testing.T) {
 }
 
 func TestSettingsOutsideAGitRepositoryFail(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	_, stderr, exit := p.settings(t.TempDir())
 	if exit != ibxFailure {

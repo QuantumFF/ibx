@@ -25,6 +25,8 @@ func (p *project) mustIBX(dir string, args ...string) string {
 }
 
 func TestTurningOnSavesSettingsSuggestedByLockfiles(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	p.write(filepath.Join(p.checkout, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n")
 	p.write(filepath.Join(p.checkout, "playwright.config.ts"), "export default {}\n")
@@ -45,9 +47,11 @@ returned = ["playwright-report", "test-results"]  project
 }
 
 func TestTurningOnPrintsInstructionsForTheAgent(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	out := p.mustIBX(p.checkout, "project", "on")
-	for _, want := range []string{"Saved ~/src/shop/ibx.toml", "ibx project save", "ibx run '<command>'", "125"} {
+	for _, want := range []string{"Saved ~/src/shop/ibx.toml", "ibx project save", "ibx run '<command>'", "125", "[setup]", "ibx setup share", "sudo"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("instructions lack %q:\n%s", want, out)
 		}
@@ -55,6 +59,8 @@ func TestTurningOnPrintsInstructionsForTheAgent(t *testing.T) {
 }
 
 func TestEveryCheckoutOfAProjectSeesThatItIsTurnedOn(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	p.git(p.checkout, "commit", "-q", "--allow-empty", "-m", "start")
 	worktree := filepath.Join(p.sender.Home, "src", "shop-feature")
@@ -75,6 +81,8 @@ func TestEveryCheckoutOfAProjectSeesThatItIsTurnedOn(t *testing.T) {
 }
 
 func TestTurningOnKeepsAnExistingSettingsFile(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	p.write(filepath.Join(p.checkout, "pnpm-lock.yaml"), "")
 	committed := "os = \"linux\"\n"
@@ -94,6 +102,8 @@ func TestTurningOnKeepsAnExistingSettingsFile(t *testing.T) {
 }
 
 func TestStatusTellsWhetherIbxSavedTheSettings(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	file := filepath.Join(p.checkout, "ibx.toml")
 	saved := func() string { return strings.SplitN(p.mustIBX(p.checkout, "project", "status"), "\n", 2)[1] }
@@ -124,6 +134,8 @@ func TestStatusTellsWhetherIbxSavedTheSettings(t *testing.T) {
 }
 
 func TestSavingInvalidSettingsChangesNothing(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	p.mustIBX(p.checkout, "project", "on")
 	file := filepath.Join(p.checkout, "ibx.toml")
@@ -143,6 +155,8 @@ func TestSavingInvalidSettingsChangesNothing(t *testing.T) {
 }
 
 func TestTurningOnWithNothingToSuggestSavesAnEmptySettingsFile(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	p.mustIBX(p.checkout, "project", "on")
 	if got := valueLines(p.mustSettings(p.checkout)); got != "" {
@@ -154,6 +168,8 @@ func TestTurningOnWithNothingToSuggestSavesAnEmptySettingsFile(t *testing.T) {
 }
 
 func TestTurningOnOutsideAGitRepositoryFails(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	exit, _, stderr := p.ibxIn(t.TempDir(), "project", "on")
 	if exit != ibxFailure || !strings.Contains(stderr, "not inside a git repository") {

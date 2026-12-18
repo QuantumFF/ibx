@@ -113,6 +113,31 @@ Set up the Project:
 4. Commit ibx.toml so that everyone working on the Project shares it.
    Personal changes go in {personal}, outside the repository.
 
+Write a Setup Script when a Machine needs tools before it can run the
+Project's commands. Work out the steps once; ibx replays them on each Machine
+before its first Run there, again when a file named in replay_on changes, and
+on every Machine your person adds later. Add it to ibx.toml:
+
+  [setup]
+  script = """
+  curl -fsSL https://example.com/install.sh | sh
+  pnpm install --frozen-lockfile
+  """
+  replay_on = ["pnpm-lock.yaml"]
+  shared = ["node"]
+
+The script runs with bash in the Checkout's folder on the Machine, and stops
+at the first command that fails. Install into the home folder: ibx can't run
+sudo yet, so a script with sudo fails. Tools that several Projects use, such
+as a language runtime, go in a shared Setup Script, which runs in the home
+folder once on each Machine for every Project that lists its name under
+"shared". Save one with:
+  ibx setup share node < node-setup.sh
+A shared script runs before the Project's own. If a script fails, ibx prints
+its output and doesn't run the command; that Machine takes none of the
+Project's Runs until you save a fixed script. "ibx setup retry" runs a failed
+script again unchanged, such as after a network failure.
+
 Call ibx directly when your agent has no Routing:
 
   ibx run '<command>'

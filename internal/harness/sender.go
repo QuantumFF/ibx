@@ -7,14 +7,18 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 type Sender struct {
-	Home    string
-	Env     []string
-	bin     string
-	realSSH string
-	config  string
+	Name       string
+	Home       string
+	Env        []string
+	bin        string
+	realSSH    string
+	config     string
+	inputLimit int
+	sshOptions []string
 }
 
 func NewSender(t testing.TB, machines ...*Machine) *Sender {
@@ -46,8 +50,12 @@ func NewSender(t testing.TB, machines ...*Machine) *Sender {
 	if err != nil {
 		t.Fatalf("container tests need an ssh client on PATH: %v", err)
 	}
-	s := &Sender{Home: home, bin: bin, realSSH: realSSH, config: configPath}
-	s.LimitSSHInput(t, 0)
+	name, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Sender{Name: name, Home: home, bin: bin, realSSH: realSSH, config: configPath}
+	s.writeSSH(t)
 
 	env := []string{
 		"HOME=" + home,
@@ -69,10 +77,31 @@ func NewSender(t testing.TB, machines ...*Machine) *Sender {
 
 func (s *Sender) LimitSSHInput(t testing.TB, bytes int) {
 	t.Helper()
-	ssh := "exec " + shellQuote(s.realSSH) + " -F " + shellQuote(s.config) + " \"$@\"\n"
+	s.inputLimit = bytes
+	s.writeSSH(t)
+}
+
+func (s *Sender) NoticeCutsWithin(t testing.TB, d time.Duration) {
+	t.Helper()
+	seconds := max(1, int(d.Seconds()))
+	s.sshOptions = []string{
+		"-o", fmt.Sprintf("ConnectTimeout=%d", seconds),
+		"-o", "ServerAliveInterval=1",
+		"-o", fmt.Sprintf("ServerAliveCountMax=%d", seconds),
+	}
+	s.writeSSH(t)
+}
+
+func (s *Sender) writeSSH(t testing.TB) {
+	t.Helper()
+	ssh := "exec " + shellQuote(s.realSSH) + " -F " + shellQuote(s.config)
+	for _, option := range s.sshOptions {
+		ssh += " " + shellQuote(option)
+	}
+	ssh += " \"$@\"\n"
 	wrapper := "#!/bin/sh\n" + ssh
-	if bytes > 0 {
-		wrapper = fmt.Sprintf("#!/bin/sh\nhead -c %d | %s", bytes, ssh)
+	if s.inputLimit > 0 {
+		wrapper = fmt.Sprintf("#!/bin/sh\nhead -c %d | %s", s.inputLimit, ssh)
 	}
 	if err := os.WriteFile(filepath.Join(s.bin, "ssh"), []byte(wrapper), 0o700); err != nil {
 		t.Fatal(err)
@@ -141,6 +170,7 @@ func (s *Sender) Git(t testing.TB, dir string, args ...string) string {
 
 func (s *Sender) AddMachine(t testing.TB, ibx string, m *Machine) {
 	t.Helper()
+	s.Pause(t, ibx)
 	term := StartInTerminal(t, s.Command(ibx, "machine", "add", m.Name))
 	term.WaitFor(t, "[y/N]")
 	term.Type(t, "y\n")
@@ -153,6 +183,25 @@ func (s *Sender) AddMachine(t testing.TB, ibx string, m *Machine) {
 func (s *Sender) InstallProgram(t testing.TB, name, script string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(s.bin, name), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (s *Sender) Pause(t testing.TB, ibx string) {
+	t.Helper()
+	if out, err := s.Command(ibx, "machine", "pause", s.Name).CombinedOutput(); err != nil {
+		t.Fatalf("ibx machine pause %s: %v\n%s", s.Name, err, out)
+	}
+}
+
+func (s *Sender) Know(t testing.TB, m *Machine) {
+	t.Helper()
+	f, err := os.OpenFile(s.config, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	if _, err := f.WriteString(m.sshConfig()); err != nil {
 		t.Fatal(err)
 	}
 }

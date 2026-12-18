@@ -49,6 +49,7 @@ type Entry struct {
 type Timing struct {
 	Connect Millis `json:"connect_ms"`
 	Push    Millis `json:"push_ms"`
+	Setup   Millis `json:"setup_ms,omitempty"`
 	Command Millis `json:"command_ms"`
 	Return  Millis `json:"return_ms"`
 }

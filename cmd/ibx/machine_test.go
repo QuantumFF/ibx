@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/QuantumFF/ibx/internal/harness"
 )
@@ -15,7 +16,11 @@ func machineList(t *testing.T, ibx string, sender *harness.Sender) string {
 	if err != nil {
 		t.Fatalf("ibx machine list: %v", err)
 	}
-	return string(out)
+	added, found := strings.CutSuffix(string(out), sender.Name+"\n")
+	if !found {
+		t.Errorf("ibx machine list printed %q, which doesn't end with the Sender %s", out, sender.Name)
+	}
+	return added
 }
 
 func machineHas(t *testing.T, m *harness.Machine, path string) bool {
@@ -29,6 +34,8 @@ func addInTerminal(t *testing.T, ibx string, sender *harness.Sender, name string
 }
 
 func TestAddingAMachineChecksItAndAsksBeforeInstalling(t *testing.T) {
+	t.Parallel()
+
 	ibx := harness.BuildTestIBX(t)
 	m := harness.StartMachines(t, 1)[0]
 	sender := harness.NewSender(t, m)
@@ -67,6 +74,8 @@ func TestAddingAMachineChecksItAndAsksBeforeInstalling(t *testing.T) {
 }
 
 func TestAMachineIsNotAddedUntilThePersonAgrees(t *testing.T) {
+	t.Parallel()
+
 	ibx := harness.BuildIBX(t, "")
 	m := harness.StartMachines(t, 1)[0]
 	sender := harness.NewSender(t, m)
@@ -97,6 +106,8 @@ func TestAMachineIsNotAddedUntilThePersonAgrees(t *testing.T) {
 }
 
 func TestAnUnreachableMachineIsNotAdded(t *testing.T) {
+	t.Parallel()
+
 	ibx := harness.BuildIBX(t, "")
 	sender := harness.NewSender(t)
 
@@ -111,6 +122,8 @@ func TestAnUnreachableMachineIsNotAdded(t *testing.T) {
 }
 
 func TestMachineNameMustBeAnSSHName(t *testing.T) {
+	t.Parallel()
+
 	ibx := harness.BuildIBX(t, "")
 	sender := harness.NewSender(t)
 
@@ -123,6 +136,8 @@ func TestMachineNameMustBeAnSSHName(t *testing.T) {
 }
 
 func TestRemovingAMachineLeavesNothingBehind(t *testing.T) {
+	t.Parallel()
+
 	s := newReturnedSetup(t, map[string]string{".gitignore": ".env\n", "code.txt": "code\n"})
 	write(t, s.checkout, ".env", "TOKEN="+secretValue+"\n")
 	if exit, output := s.allowInTerminal(t, s.checkout, "y"); exit != 0 {
@@ -162,9 +177,12 @@ func TestRemovingAMachineLeavesNothingBehind(t *testing.T) {
 }
 
 func TestAnUnreachableMachineIsRemovedOnlyFromTheSender(t *testing.T) {
+	t.Parallel()
+
 	ibx := harness.BuildIBX(t, "")
 	m := harness.StartMachines(t, 1)[0]
 	sender := harness.NewSender(t, m)
+	sender.NoticeCutsWithin(t, 3*time.Second)
 	sender.AddMachine(t, ibx, m)
 	m.Cut(t)
 

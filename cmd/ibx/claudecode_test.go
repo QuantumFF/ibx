@@ -58,6 +58,8 @@ func (p *project) claudeCodeHook(message string) (raw string, reply claudeCodeRe
 }
 
 func TestClaudeCodeHookReplacesASentCommandKeepingTheOtherFields(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	input := map[string]any{
 		"command":                   "pnpm test",
@@ -92,6 +94,8 @@ func TestClaudeCodeHookReplacesASentCommandKeepingTheOtherFields(t *testing.T) {
 }
 
 func TestClaudeCodeHookLeavesALocalCommandAlone(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	for _, command := range []string{"ls -la", "IBX_LOCAL='needs the phone plugged into this computer' pnpm test"} {
 		raw, _ := p.claudeCodeHook(claudeCodeMessage(t, p.checkout, map[string]any{"command": command, "description": "x"}))
@@ -105,6 +109,8 @@ func TestClaudeCodeHookLeavesALocalCommandAlone(t *testing.T) {
 }
 
 func TestClaudeCodeHookAdvisesSplittingAMixedCommand(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	_, reply := p.claudeCodeHook(claudeCodeMessage(t, p.checkout, map[string]any{"command": "git commit -am wip && pnpm test"}))
 	out := reply.HookSpecificOutput
@@ -114,6 +120,8 @@ func TestClaudeCodeHookAdvisesSplittingAMixedCommand(t *testing.T) {
 }
 
 func TestClaudeCodeHookDeniesAMeaninglessKeepLocalReason(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	_, reply := p.claudeCodeHook(claudeCodeMessage(t, p.checkout, map[string]any{"command": "IBX_LOCAL=1 pnpm test"}))
 	out := reply.HookSpecificOutput
@@ -123,6 +131,8 @@ func TestClaudeCodeHookDeniesAMeaninglessKeepLocalReason(t *testing.T) {
 }
 
 func TestClaudeCodeHookIgnoresOtherTools(t *testing.T) {
+	t.Parallel()
+
 	p := routedProject(t)
 	message := strings.Replace(claudeCodeMessage(t, p.checkout, map[string]any{"command": "pnpm test"}), `"tool_name":"Bash"`, `"tool_name":"Read"`, 1)
 	if raw, _ := p.claudeCodeHook(message); raw != "" {
@@ -131,6 +141,8 @@ func TestClaudeCodeHookIgnoresOtherTools(t *testing.T) {
 }
 
 func TestClaudeCodeSentCommandGivesTheSameResultOnAMachine(t *testing.T) {
+	t.Parallel()
+
 	m := harness.StartMachines(t, 1)[0]
 	sender := harness.NewSender(t, m)
 	p := &project{t: t, sender: sender, ibx: harness.BuildIBX(t, "")}
@@ -215,6 +227,8 @@ func preToolUseCommands(s map[string]any) []string {
 }
 
 func TestClaudeCodeHookInstallsBesideOtherHooksAndRemovesCleanly(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	p.write(p.claudeCodeSettingsFile(), claudeCodeSettings)
 
@@ -248,6 +262,8 @@ func TestClaudeCodeHookInstallsBesideOtherHooksAndRemovesCleanly(t *testing.T) {
 }
 
 func TestClaudeCodeHookInstallsIntoAFreshHome(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	out := p.mustIBX(p.sender.Home, "hook", "install", "claude-code")
 	if got := preToolUseCommands(p.readClaudeCodeSettings()); len(got) != 1 {
@@ -263,6 +279,8 @@ func TestClaudeCodeHookInstallsIntoAFreshHome(t *testing.T) {
 }
 
 func TestClaudeCodeHookInstallLeavesBrokenSettingsAlone(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	p.write(p.claudeCodeSettingsFile(), "{ not json")
 	exit, _, stderr := p.ibxIn(p.sender.Home, "hook", "install", "claude-code")
@@ -273,6 +291,8 @@ func TestClaudeCodeHookInstallLeavesBrokenSettingsAlone(t *testing.T) {
 }
 
 func TestClaudeCodeHookInstallNamesTheApprovalsClaudeCodeNeeds(t *testing.T) {
+	t.Parallel()
+
 	p := newProject(t)
 	p.write(p.claudeCodeSettingsFile(), `{"sandbox": {"enabled": true}, "disableAllHooks": true}`)
 	out := p.mustIBX(p.sender.Home, "hook", "install", "claude-code")

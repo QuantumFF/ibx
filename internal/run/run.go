@@ -18,15 +18,16 @@ import (
 	"github.com/QuantumFF/ibx/internal/chooser"
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/helper"
+	"github.com/QuantumFF/ibx/internal/machine"
 	"github.com/QuantumFF/ibx/internal/mirrors"
 	"github.com/QuantumFF/ibx/internal/permission"
-	"github.com/QuantumFF/ibx/internal/pool"
 	"github.com/QuantumFF/ibx/internal/project"
 	"github.com/QuantumFF/ibx/internal/rejoin"
 	"github.com/QuantumFF/ibx/internal/remote"
 	"github.com/QuantumFF/ibx/internal/report"
 	"github.com/QuantumFF/ibx/internal/runlog"
 	"github.com/QuantumFF/ibx/internal/settings"
+	"github.com/QuantumFF/ibx/internal/setup"
 	"github.com/QuantumFF/ibx/internal/terminal"
 	"github.com/QuantumFF/ibx/internal/withheld"
 )
@@ -86,12 +87,16 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 		return 0, err
 	}
 	same := rejoin.Request{Checkout: checkout.Root, Dir: checkout.Subfolder, Command: req.Command}
-	pool, err := machines(req.Dirs)
+	pool, err := machine.Pool(req.Dirs)
+	if err != nil {
+		return 0, err
+	}
+	scripts, err := setup.Scripts(checkout, loaded.Settings.Setup, req.Dirs.Config)
 	if err != nil {
 		return 0, err
 	}
 	entry.Timing = &runlog.Timing{}
-	r := &remoteRun{id: entry.Run, req: req, entry: entry, checkout: checkout, same: same, returned: loaded.Settings.Returned, withheld: loaded.Settings.Withheld, stdout: stdout, stderr: stderr,
+	r := &remoteRun{scripts: scripts, id: entry.Run, req: req, entry: entry, checkout: checkout, same: same, returned: loaded.Settings.Returned, withheld: loaded.Settings.Withheld, stdout: stdout, stderr: stderr,
 		repeatable: loaded.Settings.Repeatable(req.Command),
 		needs:      chooser.Needs{OS: loaded.Settings.OS, Arch: loaded.Settings.Arch, Memory: uint64(loaded.Settings.Memory)}}
 	if code, rejoined, err := r.rejoin(pool); rejoined || err != nil {
@@ -109,6 +114,8 @@ type remoteRun struct {
 	returned   []string
 	withheld   []string
 	needs      chooser.Needs
+	scripts    []setup.Script
+	needed     []setup.Script
 	repeatable bool
 	stdout     io.Writer
 	stderr     io.Writer
@@ -123,6 +130,9 @@ func (r *remoteRun) install(m remote.Machine) (helper.Helper, error) {
 
 func (r *remoteRun) target(m remote.Machine, h helper.Helper) (checkoutsync.Target, error) {
 	d := r.req.Dirs
+	if m.Here {
+		return checkoutsync.Target{Machine: m, Checkout: r.checkout, Mirror: r.checkout.Root, State: d.State, Withheld: withheld.Rules{Patterns: r.withheld}, WithheldAllowed: true}, nil
+	}
 	allowed, err := permission.Open(d.State).Allowed(r.checkout.ProjectID, m.Name)
 	if err != nil {
 		return checkoutsync.Target{}, err
@@ -143,6 +153,9 @@ func (r *remoteRun) rejoin(pool []remote.Machine) (int, bool, error) {
 		return 0, false, nil
 	}
 	m := pool[i]
+	if m.Here && r.req.Sandboxed {
+		return 0, false, nil
+	}
 	h, err := r.install(m)
 	if err != nil {
 		return 0, false, err
@@ -184,13 +197,22 @@ func (r *remoteRun) rejoin(pool []remote.Machine) (int, bool, error) {
 }
 
 func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
-	m, h, err := r.choose(pool)
+	m, h, held, err := r.choose(pool)
 	if err != nil {
 		return 0, err
 	}
 	if r.entry.Repeats != "" {
 		report.Say(fmt.Sprintf("started the Repeatable Run again on %s as the Run %s", m.Name, r.entry.Run))
 	}
+	if m.Here {
+		return r.here(m, h, held)
+	}
+	starting := false
+	defer func() {
+		if !starting {
+			held.release()
+		}
+	}()
 	target, err := r.target(m, h)
 	if err != nil {
 		return 0, err
@@ -213,6 +235,20 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	start := helper.Request{
+		Dir:      path.Join(r.checkout.Root, r.checkout.Subfolder),
+		Command:  r.req.Command,
+		Mirrors:  r.req.Dirs.Mirrors,
+		Checkout: r.checkout.Root,
+		GitDir:   filepath.ToSlash(gitDir),
+		Mirrored: []string{r.checkout.Root, r.checkout.CommonDir},
+		Mirror:   target.Mirror,
+		Uses:     target.Uses(),
+		Helpers:  r.req.Dirs.Helpers,
+	}
+	if err := r.setUp(m, h, start); err != nil {
+		return 0, err
+	}
 	id := r.entry.Run
 	if err := rejoin.Remember(r.req.Dirs.State, r.same, rejoin.Record{Run: id, Machine: m.Name, Files: files}); err != nil {
 		return 0, err
@@ -227,21 +263,11 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 	if terminal.Is(os.Stdin) {
 		defer stopOnInterrupt(h, id)()
 	}
+	held.end()
+	starting = true
 	step = time.Now()
-	result, err := h.Start(helper.Request{
-		Run:      id,
-		Part:     0,
-		Dir:      path.Join(r.checkout.Root, r.checkout.Subfolder),
-		Command:  r.req.Command,
-		Mirrors:  r.req.Dirs.Mirrors,
-		Checkout: r.checkout.Root,
-		GitDir:   filepath.ToSlash(gitDir),
-		Mirrored: []string{r.checkout.Root, r.checkout.CommonDir},
-		Mirror:   target.Mirror,
-		Uses:     target.Uses(),
-		Gone:     gone,
-		Helpers:  r.req.Dirs.Helpers,
-	}, r.stdout, r.stderr)
+	start.Run, start.Gone = id, gone
+	result, err := h.Start(start, r.stdout, r.stderr)
 	r.entry.Timing.Command = runlog.Since(step)
 	var lostContact *helper.LostError
 	if errors.As(err, &lostContact) {
@@ -270,6 +296,9 @@ func (r *remoteRun) finish(m remote.Machine, target checkoutsync.Target, result 
 		return result.ExitCode, r.forget()
 	case helper.Unattended:
 		report.Say(fmt.Sprintf("nobody was waiting for the Run %s for %s, so the Machine %s stopped it", id, result.UnattendedLimit, m.Name))
+		return result.ExitCode, r.forget()
+	}
+	if m.Here {
 		return result.ExitCode, r.forget()
 	}
 	step := time.Now()
@@ -307,21 +336,6 @@ func sender() string {
 		return "unknown"
 	}
 	return name
-}
-
-func machines(d dirs.Dirs) ([]remote.Machine, error) {
-	p, err := pool.Load(d.Config)
-	if err != nil {
-		return nil, err
-	}
-	if len(p.Machines) == 0 {
-		return nil, errors.New("the Pool has no Machines yet; add one with `ibx machine add NAME`")
-	}
-	machines := make([]remote.Machine, len(p.Machines))
-	for i, m := range p.Machines {
-		machines[i] = remote.Machine{Name: m.Name, Sockets: d.Sockets}
-	}
-	return machines, nil
 }
 
 func handBack(req Request, reason string) error {

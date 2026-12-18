@@ -11,6 +11,8 @@ import (
 )
 
 func TestSenderReachesEachMachineOverSSH(t *testing.T) {
+	t.Parallel()
+
 	machines := harness.StartMachines(t, 2)
 	sender := harness.NewSender(t, machines...)
 
@@ -30,6 +32,8 @@ func TestSenderReachesEachMachineOverSSH(t *testing.T) {
 }
 
 func TestCutMachineIsUnreachableUntilRestored(t *testing.T) {
+	t.Parallel()
+
 	m := harness.StartMachines(t, 1)[0]
 	sender := harness.NewSender(t, m)
 
@@ -44,6 +48,8 @@ func TestCutMachineIsUnreachableUntilRestored(t *testing.T) {
 }
 
 func TestPausedMachineIsUnreachableUntilResumed(t *testing.T) {
+	t.Parallel()
+
 	m := harness.StartMachines(t, 1)[0]
 	sender := harness.NewSender(t, m)
 
@@ -58,6 +64,8 @@ func TestPausedMachineIsUnreachableUntilResumed(t *testing.T) {
 }
 
 func TestMachinesStartWhenThePortsDockerPicksNextAreTaken(t *testing.T) {
+	t.Parallel()
+
 	first := harness.StartMachines(t, 1)[0]
 	port, err := strconv.Atoi(first.Port)
 	if err != nil {

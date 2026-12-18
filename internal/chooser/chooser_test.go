@@ -50,12 +50,30 @@ func TestChoose(t *testing.T) {
 			want: "big",
 		},
 		{
+			name: "a Machine that refused the Run is left out",
+			machines: []chooser.Machine{
+				with(idle("refusing"), func(m *chooser.Machine) { m.Refused = "it said no" }),
+				with(idle("busy"), func(m *chooser.Machine) { m.Load = 7 }),
+			},
+			want:   "busy",
+			reason: []string{"refusing refused the Run: it said no"},
+		},
+		{
 			name: "current Runs count when the load hasn't caught up",
 			machines: []chooser.Machine{
 				with(idle("running"), func(m *chooser.Machine) { m.Runs = 6 }),
 				with(idle("quiet"), func(m *chooser.Machine) { m.Load = 3 }),
 			},
 			want: "quiet",
+		},
+		{
+			name: "a Machine whose Setup Script failed is skipped",
+			machines: []chooser.Machine{
+				with(idle("broken"), func(m *chooser.Machine) { m.SetupFailed = "the Project's Setup Script failed there with exit code 3" }),
+				with(idle("ready"), func(m *chooser.Machine) { m.Load = 6 }),
+			},
+			want:   "ready",
+			reason: []string{"broken can't take this Project's Runs: the Project's Setup Script failed there with exit code 3"},
 		},
 		{
 			name: "an up-to-date Mirror wins a close call",

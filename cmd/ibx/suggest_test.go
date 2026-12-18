@@ -40,6 +40,8 @@ func suggested(out string) []string {
 }
 
 func TestSuggestionsComeFromTheSSHConfigAndTailscale(t *testing.T) {
+	t.Parallel()
+
 	ibx := harness.BuildIBX(t, "")
 	m := harness.StartMachines(t, 1)[0]
 	sender := harness.NewSender(t, m)
@@ -76,6 +78,8 @@ func TestSuggestionsComeFromTheSSHConfigAndTailscale(t *testing.T) {
 }
 
 func TestWithNoSSHConfigOrTailscaleThereIsNothingToSuggest(t *testing.T) {
+	t.Parallel()
+
 	ibx := harness.BuildIBX(t, "")
 	home := t.TempDir()
 	env := []string{"HOME=" + home, "PATH=" + t.TempDir(), "XDG_CONFIG_HOME=" + filepath.Join(home, ".config"), "XDG_STATE_HOME=" + filepath.Join(home, ".state")}
@@ -95,6 +99,8 @@ func TestWithNoSSHConfigOrTailscaleThereIsNothingToSuggest(t *testing.T) {
 }
 
 func TestATailscaleThatIsNotRunningLeavesTheSSHConfigSuggestions(t *testing.T) {
+	t.Parallel()
+
 	ibx := harness.BuildIBX(t, "")
 	sender := harness.NewSender(t)
 	write(t, filepath.Join(sender.Home, ".ssh"), "config", "Host workstation\n")
