@@ -34,6 +34,7 @@ type Request struct {
 	Mirrored  []string `json:"mirrored,omitempty"`
 	Offset    int64    `json:"offset,omitempty"`
 	Interrupt bool     `json:"interrupt,omitempty"`
+	Helpers   string   `json:"helpers,omitempty"`
 }
 
 type Ending string

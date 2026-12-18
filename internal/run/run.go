@@ -112,6 +112,7 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 		Mirror:   mirror,
 		Uses:     target.Uses(),
 		Gone:     gone,
+		Helpers:  req.Dirs.Helpers,
 	}, stdout, stderr)
 	if err != nil {
 		return 0, err

@@ -15,6 +15,11 @@ func BuildIBX(t testing.TB, version string) string {
 	return build(t, version)
 }
 
+func BuildOtherIBX(t testing.TB) string {
+	t.Helper()
+	return build(t, "", "-trimpath")
+}
+
 func BuildTestIBX(t testing.TB) string {
 	t.Helper()
 	return build(t, "", "-tags", testReadingsTag)

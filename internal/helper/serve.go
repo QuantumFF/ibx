@@ -43,6 +43,13 @@ func Serve(in io.Reader, out io.Writer) error {
 	if err != nil {
 		return frames.write(frameError, []byte("the helper could not read the request: "+err.Error()))
 	}
+	if req.Op == OpAttach {
+		if d, err := findRun(req.State, req.Run, req.Part); err == nil {
+			if other := d.otherHelper(); other != "" {
+				return handOver(other, line, input, out)
+			}
+		}
+	}
 	if err := serve(req, input, frames); err != nil {
 		return frames.write(frameError, []byte(err.Error()))
 	}
@@ -59,6 +66,7 @@ func serve(req Request, input *bufio.Reader, frames frameWriter) error {
 		if err := start(d, req); err != nil {
 			return err
 		}
+		deleteUnusedHelpers(req.Helpers, req.State)
 		return attach(d, 0, input, frames)
 	case OpAttach:
 		d, err := findRun(req.State, req.Run, req.Part)
@@ -132,6 +140,9 @@ func start(d runDir, req Request) error {
 		return err
 	}
 	if err := os.WriteFile(d.request(), request, 0o600); err != nil {
+		return err
+	}
+	if err := d.recordHelper(); err != nil {
 		return err
 	}
 	self, err := os.Executable()
