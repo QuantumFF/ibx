@@ -1,6 +1,7 @@
 package sudo
 
 import (
+	"cmp"
 	"path"
 	"slices"
 	"strings"
@@ -71,19 +72,19 @@ func Rewrite(script, function string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var bare []uint
+	var bare []*syntax.Word
 	for _, s := range found {
 		if s.bare != nil {
-			bare = append(bare, s.bare.Pos().Offset())
+			bare = append(bare, s.bare)
 		}
 	}
-	slices.Sort(bare)
+	slices.SortFunc(bare, func(a, b *syntax.Word) int { return cmp.Compare(a.Pos().Offset(), b.Pos().Offset()) })
 	var b strings.Builder
 	var at uint
-	for _, start := range bare {
-		b.WriteString(script[at:start])
+	for _, word := range bare {
+		b.WriteString(script[at:word.Pos().Offset()])
 		b.WriteString(function)
-		at = start + uint(len("sudo"))
+		at = word.End().Offset()
 	}
 	b.WriteString(script[at:])
 	return b.String(), nil
