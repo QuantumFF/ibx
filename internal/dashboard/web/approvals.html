@@ -1,5 +1,5 @@
 {{define "live"}}{{with .Data}}
-{{with .Notice}}<p id="notice" class="notice" {{if .Alert}}role="alert"{{else}}role="status"{{end}}>{{.Text}}</p>
+{{with .Notice}}<p id="notice" class="notice" {{if .Problem}}role="alert"{{else}}role="status"{{end}}>{{.Text}}</p>
 {{end}}{{if not .Give}}<p>This dashboard started without an interactive terminal, so it only lists what waits. To approve here, start <code>ibx dashboard</code> in an interactive terminal, or approve with <code>ibx approve NAME</code> in one.</p>
 {{end}}{{range .Passwords}}<section class="card" data-password aria-labelledby="password-{{.Machine}}-heading">
 <h2 id="password-{{.Machine}}-heading">sudo password on {{.Machine}}</h2>

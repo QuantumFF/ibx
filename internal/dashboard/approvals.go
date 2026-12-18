@@ -13,11 +13,6 @@ import (
 
 var errListsOnly = errors.New("this dashboard started without an interactive terminal, so it only lists what waits. A person approves by starting `ibx dashboard` in an interactive terminal, or with `ibx approve NAME` in one")
 
-type notice struct {
-	Text  string
-	Alert bool
-}
-
 type desk struct {
 	Operations
 	give      bool
@@ -74,7 +69,7 @@ func loadApprovals(ops Operations) (any, error) {
 func (d *desk) say(text string, alert bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.notice = &notice{Text: text, Alert: alert}
+	d.notice = &notice{Text: text, Problem: alert}
 }
 
 func (d *desk) ask(step sudo.PasswordStep) {

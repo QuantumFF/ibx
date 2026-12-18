@@ -128,6 +128,7 @@ func (s *Server) routes() http.Handler {
 		output, err := s.ops.Output(r.URL.Query().Get("id"), 0)
 		answer(w, output, err)
 	})
+	s.projectRoutes(mux)
 	mux.HandleFunc("POST /run/stop", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PostFormValue("id")
 		if err := s.ops.Stop(id); err != nil {
@@ -153,6 +154,17 @@ func (s *Server) servePage(w http.ResponseWriter, p *page, query url.Values) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(body)
+}
+
+func (s *Server) writePage(w http.ResponseWriter, v view, status int) {
+	body, err := v.Page.execute(v, "layout.html")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
 	_, _ = w.Write(body)
 }
 

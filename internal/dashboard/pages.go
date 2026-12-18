@@ -35,6 +35,12 @@ type view struct {
 	Query    url.Values
 	Fixed    any
 	Controls any
+	Notice   *notice
+}
+
+type notice struct {
+	Text    string
+	Problem bool
 }
 
 func newPages() ([]*page, error) {
@@ -45,6 +51,7 @@ func newPages() ([]*page, error) {
 		{Path: "/run", Title: "Run", Hidden: true, file: "run.html", query: loadRun},
 		{Path: "/queue", Title: "Queue", file: "queue.html", load: loadQueue},
 		{Path: "/approvals/", Title: "Approvals", file: "approvals.html", load: loadApprovals},
+		{Path: "/projects/", Title: "Projects", file: "projects.html", load: loadProjects},
 	}
 	funcs := template.FuncMap{"when": when, "took": took, "exit": exit, "join": join}
 	for _, p := range pages {
@@ -92,8 +99,15 @@ func (p *page) renderWith(ops Operations, pages []*page, block string, query url
 			return nil, err
 		}
 	}
+	if text := query.Get("notice"); text != "" {
+		v.Notice = &notice{Text: text}
+	}
+	return p.execute(v, block)
+}
+
+func (p *page) execute(v view, block string) ([]byte, error) {
 	var b bytes.Buffer
-	err = p.tmpl.ExecuteTemplate(&b, block, v)
+	err := p.tmpl.ExecuteTemplate(&b, block, v)
 	return b.Bytes(), err
 }
 

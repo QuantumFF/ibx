@@ -304,3 +304,38 @@ select {
   color: var(--muted);
   cursor: default;
 }
+
+.project {
+  margin-bottom: 2rem;
+}
+
+.edit {
+  display: grid;
+  gap: 0.25rem;
+  margin-bottom: 1.5rem;
+  justify-items: start;
+}
+
+.edit label {
+  font-weight: 600;
+}
+
+.edit textarea,
+.edit input:not([type="hidden"]) {
+  width: 100%;
+  font: inherit;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--muted);
+  border-radius: 0.25rem;
+  padding: 0.25rem 0.5rem;
+}
+
+.edit textarea {
+  font-family: ui-monospace, monospace;
+}
+
+.edit .meta,
+.edit h3 {
+  margin: 0;
+}

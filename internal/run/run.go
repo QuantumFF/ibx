@@ -18,6 +18,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/chooser"
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/helper"
+	"github.com/QuantumFF/ibx/internal/known"
 	"github.com/QuantumFF/ibx/internal/machine"
 	"github.com/QuantumFF/ibx/internal/mirrors"
 	"github.com/QuantumFF/ibx/internal/permission"
@@ -84,6 +85,9 @@ func execute(req Request, entry *runlog.Entry, values map[string]string, stdout,
 	}
 	entry.Checkout = checkout.Root
 	entry.Project = checkout.ProjectID
+	if err := known.Remember(req.Dirs.State, checkout); err != nil {
+		report.Say("the dashboard won't list this Checkout: " + err.Error())
+	}
 	loaded, err := settings.Load(checkout, req.Dirs.Config)
 	if err != nil {
 		return 0, err
