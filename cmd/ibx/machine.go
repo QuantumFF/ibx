@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/machine"
 	"github.com/QuantumFF/ibx/internal/pool"
 	"github.com/QuantumFF/ibx/internal/report"
@@ -32,6 +33,13 @@ func machineCommand(args []string) error {
 		return nil
 	case len(args) == 1 && args[0] == "list":
 		return listMachines()
+	case len(args) == 1 && args[0] == "suggest":
+		return suggestMachines(d)
+	case len(args) == 1 && args[0] == "add":
+		if err := suggestMachines(d); err != nil {
+			return err
+		}
+		return errors.New("name the Machine to add: `ibx machine add NAME`")
 	}
 	return errors.New(usage)
 }
@@ -90,5 +98,14 @@ func listMachines() error {
 	for _, m := range p.Machines {
 		fmt.Println(m.Name)
 	}
+	return nil
+}
+
+func suggestMachines(d dirs.Dirs) error {
+	s, err := machine.Suggest(d)
+	if err != nil {
+		return err
+	}
+	fmt.Print(s.Describe())
 	return nil
 }
