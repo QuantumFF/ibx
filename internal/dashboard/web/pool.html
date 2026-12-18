@@ -130,11 +130,11 @@
 <svg class="dots" viewBox="0 0 {{len .Activity.Columns}} {{.Activity.Rows}}" role="img" aria-labelledby="activity-heading activity-summary">{{range .Activity.Columns}}{{range .Dots}}<rect class="dot-{{.Tone}}" x="{{.X}}" y="{{.Y}}" width="0.7" height="0.7" rx="0.2"></rect>{{end}}{{end}}</svg>
 <p class="x-axis" aria-hidden="true">{{range .Activity.Labels}}<span>{{.}}</span>{{end}}</p>
 </div>
-{{if .Totals.Runs}}<table class="visually-hidden">
+{{if .Totals.Runs}}<div class="visually-hidden"><table>
 <caption>Runs per {{.Activity.Every}}</caption>
 <thead><tr><th scope="col">From</th><th scope="col">Succeeded</th><th scope="col">Failed</th></tr></thead>
 <tbody>{{range .Activity.Columns}}{{if .Runs}}<tr><th scope="row">{{when .Start}}</th><td>{{.Succeeded}}</td><td>{{.Failed}}</td></tr>{{end}}{{end}}</tbody>
-</table>{{end}}
+</table></div>{{end}}
 </section>
 <section id="queue" class="card span-4" aria-labelledby="queue-heading">
 <div class="section-head"><h2 id="queue-heading">Queue</h2><a id="reorder-queue" class="section-link" href="/queue">Reorder</a></div>
