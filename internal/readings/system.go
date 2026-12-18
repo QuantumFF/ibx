@@ -109,6 +109,22 @@ func (s System) CPU() (CPU, error) {
 	return c, nil
 }
 
+func (s System) Load() (Load, error) {
+	data, err := os.ReadFile(filepath.Join(s.Proc, "loadavg"))
+	if err != nil {
+		return Load{}, err
+	}
+	fields := strings.Fields(string(data))
+	if len(fields) == 0 {
+		return Load{}, errors.New("loadavg is empty")
+	}
+	average, err := strconv.ParseFloat(fields[0], 64)
+	if err != nil {
+		return Load{}, fmt.Errorf("reading the load average: %w", err)
+	}
+	return Load{Average: average}, nil
+}
+
 func ticksToDuration(ticks uint64) time.Duration {
 	return time.Duration(ticks) * time.Second / userHZ
 }

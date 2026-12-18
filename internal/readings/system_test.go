@@ -19,6 +19,9 @@ func TestSystemReadsThisLinuxComputer(t *testing.T) {
 	if c, err := s.CPU(); err != nil || c.Cores == 0 || c.Total == 0 || c.Busy > c.Total {
 		t.Errorf("CPU: %+v, %v", c, err)
 	}
+	if l, err := s.Load(); err != nil || l.Average < 0 {
+		t.Errorf("Load: %+v, %v", l, err)
+	}
 	programs, err := s.Programs()
 	if err != nil {
 		t.Fatal(err)
@@ -75,5 +78,16 @@ func TestPower(t *testing.T) {
 				t.Errorf("Power() = %+v, %v; want %+v", got, err, c.want)
 			}
 		})
+	}
+}
+
+func TestLoadIsTheOneMinuteAverage(t *testing.T) {
+	proc := t.TempDir()
+	if err := os.WriteFile(filepath.Join(proc, "loadavg"), []byte("3.25 2.10 1.00 4/812 12345\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := readings.System{Proc: proc}.Load()
+	if err != nil || got.Average != 3.25 {
+		t.Errorf("Load() = %+v, %v; want an average of 3.25", got, err)
 	}
 }

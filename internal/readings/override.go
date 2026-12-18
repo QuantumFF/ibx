@@ -17,6 +17,7 @@ type values struct {
 	Disk     *Disk      `json:"disk"`
 	Memory   *Memory    `json:"memory"`
 	CPU      *CPU       `json:"cpu"`
+	Load     *Load      `json:"load"`
 	Power    *Power     `json:"power"`
 	Programs *[]Program `json:"programs"`
 }
@@ -62,6 +63,10 @@ func (o Override) Memory() (Memory, error) {
 
 func (o Override) CPU() (CPU, error) {
 	return pick(o, func(v values) *CPU { return v.CPU }, o.real.CPU)
+}
+
+func (o Override) Load() (Load, error) {
+	return pick(o, func(v values) *Load { return v.Load }, o.real.Load)
 }
 
 func (o Override) Power() (Power, error) {

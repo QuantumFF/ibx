@@ -17,6 +17,7 @@ const (
 	OpStop     Op = "stop"
 	OpList     Op = "list"
 	OpSettings Op = "settings"
+	OpReport   Op = "report"
 )
 
 type Request struct {

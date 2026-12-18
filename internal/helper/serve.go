@@ -89,6 +89,12 @@ func serve(req Request, input *bufio.Reader, frames frameWriter) error {
 			return err
 		}
 		return reply(frames, settings)
+	case OpReport:
+		r, err := report(req.State)
+		if err != nil {
+			return err
+		}
+		return reply(frames, r)
 	case OpList:
 		runs, err := listRuns(req.State)
 		if err != nil {
