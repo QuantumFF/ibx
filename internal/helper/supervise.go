@@ -31,6 +31,7 @@ func supervise(d runDir) error {
 	if err != nil {
 		return notReady(ready, err)
 	}
+	defer func() { _ = lock.Close() }()
 	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		return notReady(ready, fmt.Errorf("another helper already supervises %s: %w", d, err))
 	}
