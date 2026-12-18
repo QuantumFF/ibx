@@ -1,0 +1,46 @@
+package project
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+var ErrNotACheckout = errors.New("not inside a git repository")
+
+type Checkout struct {
+	Root      string
+	ProjectID string
+}
+
+func Find(dir string) (Checkout, error) {
+	cmd := exec.Command("git", "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir")
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return Checkout{}, fmt.Errorf("%s: %w", dir, ErrNotACheckout)
+		}
+		return Checkout{}, fmt.Errorf("git rev-parse: %w", err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if len(lines) != 2 {
+		return Checkout{}, fmt.Errorf("%s: %w", dir, ErrNotACheckout)
+	}
+	return Checkout{Root: lines[0], ProjectID: id(filepath.Clean(lines[1]))}, nil
+}
+
+func id(commonDir string) string {
+	name := filepath.Base(commonDir)
+	if name == ".git" {
+		name = filepath.Base(filepath.Dir(commonDir))
+	}
+	name = strings.TrimSuffix(name, ".git")
+	sum := sha256.Sum256([]byte(commonDir))
+	return name + "-" + hex.EncodeToString(sum[:])[:12]
+}

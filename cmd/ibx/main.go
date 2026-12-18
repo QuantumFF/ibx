@@ -19,8 +19,12 @@ func main() {
 			fail(err.Error())
 		}
 		fmt.Printf("config %s\nstate %s\nmirrors %s\n", d.Config, d.State, d.Mirrors)
+	case len(os.Args) == 2 && os.Args[1] == "settings":
+		if err := printSettings(); err != nil {
+			fail(err.Error())
+		}
 	default:
-		fail("only `ibx version` and `ibx dirs` work so far")
+		fail("only `ibx version`, `ibx dirs` and `ibx settings` work so far")
 	}
 }
 
