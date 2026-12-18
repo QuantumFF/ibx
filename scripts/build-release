@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 2 ]]; then
+  echo "usage: scripts/build-release VERSION OUTPUT_FOLDER" >&2
+  exit 2
+fi
+
+version=${1#v}
+out=$2
+if [[ -z $version || $version == dev ]]; then
+  echo "scripts/build-release: a release needs a version other than '$version'" >&2
+  exit 2
+fi
+
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+cd "$(dirname "$0")/.."
+
+for arch in amd64 arm64; do
+  CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath \
+    -ldflags "-s -w -X main.version=$version" \
+    -o "$out/ibx-linux-$arch" ./cmd/ibx
+done
+
+cd "$out"
+sha256sum ibx-linux-amd64 ibx-linux-arm64 >SHA256SUMS

@@ -18,6 +18,9 @@ const usage = "usage: ibx run COMMAND | ibx machine add NAME | ibx machine list 
 
 func main() {
 	args := os.Args[1:]
+	if len(args) != 1 || args[0] != "helper" {
+		noticeWSL()
+	}
 	switch {
 	case len(args) == 1 && args[0] == "version":
 		fmt.Println("ibx", version)
