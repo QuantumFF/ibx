@@ -1,15 +1,25 @@
 #!/usr/bin/env bash
-# Prepares a new worktree of this repo. T3 Code (the ibx project's setup script) runs it when it
-# makes a worktree. It sets up the checkout it lives in, and is safe to run again.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+root=$(pwd -P)
+main=$(dirname "$(cd "$(git rev-parse --git-common-dir)" && pwd -P)")
+
+if [[ $main != "$root" ]]; then
+  for path in mise.local.toml CLAUDE.local.md .claude/settings.local.json; do
+    if [[ -e $main/$path && ! -e $path ]]; then
+      mkdir -p "$(dirname "$path")"
+      cp "$main/$path" "$path"
+      echo "setup-worktree: copied $path from the main checkout"
+    fi
+  done
+fi
 
 if ! command -v mise >/dev/null; then
   echo "setup-worktree: mise is not installed; install the tools in mise.toml by hand" >&2
   exit 1
 fi
 
-mise trust --quiet
+mise trust --all --quiet
 mise install --quiet
 mise exec -- go mod download

@@ -12,4 +12,15 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
-Edit the right-hand column to match whatever vocabulary you actually use.
+## Size labels
+
+Every spec and ticket carries exactly one size label estimating implementation effort:
+
+| Label | Rough effort |
+| ----- | ------------ |
+| `XS`  | under half a day |
+| `S`   | about a day |
+| `M`   | 2–3 days |
+| `L`   | about a week |
+| `XL`  | 1–2 weeks |
+| `XXL` | more than 2 weeks; split before implementing |
