@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/QuantumFF/ibx/internal/dirs"
+	"github.com/QuantumFF/ibx/internal/known"
 	"github.com/QuantumFF/ibx/internal/project"
 	"github.com/QuantumFF/ibx/internal/settings"
 )
@@ -24,6 +25,9 @@ func projectCommand(action string) error {
 	}
 	c, err := project.Find(wd)
 	if err != nil {
+		return err
+	}
+	if err := known.Remember(d.State, c); err != nil {
 		return err
 	}
 	switch action {
@@ -45,7 +49,7 @@ func projectCommand(action string) error {
 			state = "on"
 		}
 		fmt.Printf("Project %s is %s\n", c.ProjectID, state)
-		fmt.Println(trustLine(c, d.State))
+		fmt.Println(settings.DescribeTrust(c, d.State))
 		return nil
 	case "save":
 		content, err := io.ReadAll(os.Stdin)
@@ -78,7 +82,7 @@ func turnOn(c project.Checkout, d dirs.Dirs) error {
 	case err != nil:
 		return err
 	default:
-		saved = fmt.Sprintf("Kept %s as it is.\n%s", file, trustLine(c, d.State))
+		saved = fmt.Sprintf("Kept %s as it is.\n%s", file, settings.DescribeTrust(c, d.State))
 	}
 	if err := settings.SetOn(c, d.State, true); err != nil {
 		return err
@@ -151,19 +155,3 @@ exit code. Exit code 125 with a last line that starts with "ibx: " means ibx
 itself failed, not the command. Keep commands that change git state or use
 your person's logins on this computer.
 `
-
-func trustLine(c project.Checkout, stateDir string) string {
-	file := settings.ProjectFile(c)
-	t, err := settings.CheckTrust(c, stateDir)
-	switch {
-	case err != nil:
-		return fmt.Sprintf("%s: %v", file, err)
-	case t == settings.NoProjectFile:
-		return file + " does not exist"
-	case t == settings.SavedThroughIBX:
-		return file + " was saved by ibx on this Sender"
-	case t == settings.Approved:
-		return file + " was approved on this Sender"
-	}
-	return file + " was not saved by ibx on this Sender and waits for approval; list what waits with: ibx approvals"
-}

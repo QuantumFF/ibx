@@ -86,3 +86,19 @@ func approve(c project.Checkout, stateDir, sum string) error {
 	}
 	return writeRecord(stateDir, c, r)
 }
+
+func DescribeTrust(c project.Checkout, stateDir string) string {
+	file := ProjectFile(c)
+	t, err := CheckTrust(c, stateDir)
+	switch {
+	case err != nil:
+		return fmt.Sprintf("%s: %v", file, err)
+	case t == NoProjectFile:
+		return file + " does not exist"
+	case t == SavedThroughIBX:
+		return file + " was saved by ibx on this Sender"
+	case t == Approved:
+		return file + " was approved on this Sender"
+	}
+	return file + " was not saved by ibx on this Sender and waits for approval; list what waits with: ibx approvals"
+}

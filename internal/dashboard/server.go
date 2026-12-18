@@ -96,7 +96,7 @@ func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
 	for _, p := range s.pages {
 		mux.HandleFunc("GET "+p.Path+"{$}", func(w http.ResponseWriter, r *http.Request) {
-			s.servePage(w, p)
+			s.servePage(w, r, p)
 		})
 	}
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static())))
@@ -117,16 +117,31 @@ func (s *Server) routes() http.Handler {
 		entries, err := s.ops.Log(runlog.Filter{Limit: limit})
 		answer(w, entries, err)
 	})
+	s.projectRoutes(mux)
 	return mux
 }
 
-func (s *Server) servePage(w http.ResponseWriter, p *page) {
-	body, err := p.render(s.ops, s.pages, "layout.html")
+func (s *Server) servePage(w http.ResponseWriter, r *http.Request, p *page) {
+	data, err := p.load(s.ops)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	v := view{Page: p, Pages: s.pages, Data: data}
+	if text := r.URL.Query().Get("notice"); text != "" {
+		v.Notice = &notice{Text: text}
+	}
+	s.writePage(w, v, http.StatusOK)
+}
+
+func (s *Server) writePage(w http.ResponseWriter, v view, status int) {
+	body, err := v.Page.execute(v, "layout.html")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
 	_, _ = w.Write(body)
 }
 

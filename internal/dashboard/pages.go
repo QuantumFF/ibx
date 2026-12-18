@@ -24,14 +24,21 @@ type page struct {
 }
 
 type view struct {
-	Page  *page
-	Pages []*page
-	Data  any
+	Page   *page
+	Pages  []*page
+	Data   any
+	Notice *notice
+}
+
+type notice struct {
+	Text    string
+	Problem bool
 }
 
 func newPages() ([]*page, error) {
 	pages := []*page{
 		{Path: "/", Title: "Pool", file: "pool.html", load: loadPool},
+		{Path: "/projects/", Title: "Projects", file: "projects.html", load: loadProjects},
 	}
 	funcs := template.FuncMap{"when": when, "took": took, "exit": exit}
 	for _, p := range pages {
@@ -57,8 +64,12 @@ func (p *page) render(ops Operations, pages []*page, block string) ([]byte, erro
 	if err != nil {
 		return nil, err
 	}
+	return p.execute(view{Page: p, Pages: pages, Data: data}, block)
+}
+
+func (p *page) execute(v view, block string) ([]byte, error) {
 	var b bytes.Buffer
-	err = p.tmpl.ExecuteTemplate(&b, block, view{Page: p, Pages: pages, Data: data})
+	err := p.tmpl.ExecuteTemplate(&b, block, v)
 	return b.Bytes(), err
 }
 

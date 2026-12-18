@@ -19,9 +19,11 @@
 </header>
 <main id="content" tabindex="-1">
 <h1>{{.Page.Title}}</h1>
-<div id="live" data-page="{{.Page.Path}}">
+{{with .Notice}}<p id="notice" class="notice{{if .Problem}} problem{{end}}" role="{{if .Problem}}alert{{else}}status{{end}}">{{.Text}}</p>
+{{end}}<div id="live" data-page="{{.Page.Path}}">
 {{template "live" .}}
 </div>
+{{block "still" .}}{{end}}
 </main>
 </body>
 </html>

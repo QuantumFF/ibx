@@ -10,6 +10,12 @@ type Operations interface {
 	Machines() ([]run.MachineStatus, error)
 	Queue() ([]run.Queued, error)
 	Log(runlog.Filter) ([]runlog.Entry, error)
+	Projects() ([]ProjectState, error)
+	SaveSettings(checkout string, content []byte) (string, error)
+	SetSecret(project, name, value string) (string, error)
+	DeleteSecret(project, name string) (string, error)
+	Allow(project, machine string) (string, error)
+	Withdraw(project, machine string) (string, error)
 }
 
 func On(d dirs.Dirs) Operations {

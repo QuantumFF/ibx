@@ -139,3 +139,55 @@ p {
   font-weight: 400;
   color: var(--muted);
 }
+
+.notice {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--line);
+  border-left: 0.4rem solid var(--accent);
+  background: var(--card);
+}
+
+.notice.problem {
+  border-left-color: #b91c1c;
+}
+
+.project {
+  margin-bottom: 2rem;
+}
+
+.edit {
+  display: grid;
+  gap: 0.25rem;
+  margin-bottom: 1.5rem;
+  justify-items: start;
+}
+
+.edit label {
+  font-weight: 600;
+}
+
+.edit textarea,
+.edit input:not([type="hidden"]) {
+  width: 100%;
+  font: inherit;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--muted);
+  border-radius: 0.25rem;
+  padding: 0.25rem 0.5rem;
+}
+
+.edit textarea {
+  font-family: ui-monospace, monospace;
+}
+
+.edit .meta,
+.edit h3 {
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  padding: 0.25rem 0.75rem;
+  margin: 0.25rem 0;
+}
