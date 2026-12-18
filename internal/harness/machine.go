@@ -19,6 +19,8 @@ const (
 	containerTimeout = 30 * time.Minute
 	readyTimeout     = 30 * time.Second
 	label            = "ibx.test"
+	publishAttempts  = 20
+	portTaken        = "address already in use"
 )
 
 const dockerfile = `FROM alpine:3.22
@@ -65,14 +67,22 @@ func (m *Machine) start(image string) error {
 		return err
 	}
 	authorize := fmt.Sprintf(`printf '%%s\n' "$AUTHORIZED_KEY" > /home/%[1]s/.ssh/authorized_keys && chown %[1]s: /home/%[1]s/.ssh/authorized_keys && exec timeout %[2]d /usr/sbin/sshd -D -e`, User, int(containerTimeout.Seconds()))
-	if _, err := docker("run", "-d", "--rm",
+	run := []string{"run", "-d", "--rm",
 		"--name", m.Name, "--hostname", m.Name,
-		"--label", label+"=1",
+		"--label", label + "=1",
 		"--cap-add", "NET_ADMIN",
 		"--publish", "127.0.0.1::22",
-		"--env", "AUTHORIZED_KEY="+strings.TrimSpace(string(public)),
-		image, "sh", "-c", authorize); err != nil {
-		return err
+		"--env", "AUTHORIZED_KEY=" + strings.TrimSpace(string(public)),
+		image, "sh", "-c", authorize}
+	for attempt := 1; ; attempt++ {
+		out, err := docker(run...)
+		if err == nil {
+			break
+		}
+		if !strings.Contains(out, portTaken) || attempt == publishAttempts {
+			return err
+		}
+		_, _ = docker("rm", "-f", m.Name)
 	}
 	address, err := docker("port", m.Name, "22/tcp")
 	if err != nil {

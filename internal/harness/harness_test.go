@@ -1,6 +1,9 @@
 package harness_test
 
 import (
+	"fmt"
+	"net"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -53,3 +56,28 @@ func TestPausedMachineIsUnreachableUntilResumed(t *testing.T) {
 		t.Fatalf("ssh after resume: %v\n%s", err, out)
 	}
 }
+
+func TestMachinesStartWhenThePortsDockerPicksNextAreTaken(t *testing.T) {
+	first := harness.StartMachines(t, 1)[0]
+	port, err := strconv.Atoi(first.Port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for next := port + 1; next <= port+takenPorts; next++ {
+		listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", next))
+		if err != nil {
+			continue
+		}
+		t.Cleanup(func() { _ = listener.Close() })
+	}
+
+	machines := harness.StartMachines(t, 4)
+	sender := harness.NewSender(t, machines...)
+	for _, m := range machines {
+		if out, err := sender.Command("ssh", m.Name, "true").CombinedOutput(); err != nil {
+			t.Fatalf("ssh %s: %v\n%s", m.Name, err, out)
+		}
+	}
+}
+
+const takenPorts = 4
