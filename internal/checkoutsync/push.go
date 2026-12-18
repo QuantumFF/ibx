@@ -4,13 +4,16 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/project"
+	"github.com/QuantumFF/ibx/internal/withheld"
 )
 
 const rsyncVanished = 24
@@ -28,27 +31,49 @@ func MirrorPath(mirrors string, c project.Checkout) string {
 	return path.Join(mirrors, c.Root)
 }
 
-func Push(t Target) error {
+type Pushed struct {
+	Withheld []string
+}
+
+func Push(t Target) (Pushed, error) {
+	var out Pushed
 	if err := pushGit(t); err != nil {
-		return err
+		return out, err
 	}
 	b, unlock, err := lockBase(t)
 	if err != nil {
-		return err
+		return out, err
 	}
 	defer unlock()
-	list, err := listCheckout(t.Checkout.Root)
+	list, err := listCheckout(t.Checkout.Root, t.Withheld)
 	if err != nil {
-		return err
+		return out, err
+	}
+	if !t.WithheldAllowed {
+		var sent []string
+		for p, e := range b.Files {
+			if e.Withheld || t.Withheld.Withholds(p) {
+				sent = append(sent, p)
+				delete(b.Files, p)
+			}
+		}
+		if err := removeFromMirror(t.Machine, t.Helper, t.Mirror, sent); err != nil {
+			return out, err
+		}
 	}
 	listed := make(map[string]bool, len(list))
 	var changed, unchanged []string
 	for _, p := range list {
+		withholds := t.Withheld.Withholds(p)
+		if withholds && !t.WithheldAllowed {
+			out.Withheld = append(out.Withheld, p)
+			continue
+		}
 		listed[p] = true
 		cached, known := b.Files[p]
 		v, s, err := senderVersion(filepath.Join(t.Checkout.Root, p), cached)
 		if err != nil {
-			return err
+			return out, err
 		}
 		switch {
 		case v == "":
@@ -56,11 +81,11 @@ func Push(t Target) error {
 			delete(b.Files, p)
 		case known && cached.Version == v:
 			unchanged = append(unchanged, p)
-			cached.Seen, cached.SeenVersion = s, v
+			cached.Seen, cached.SeenVersion, cached.Withheld = s, v, withholds
 			b.Files[p] = cached
 		default:
 			changed = append(changed, p)
-			b.Files[p] = entry{Version: v, Mirror: s.mirror(p), Seen: s, SeenVersion: v}
+			b.Files[p] = entry{Version: v, Mirror: s.mirror(p), Seen: s, SeenVersion: v, Withheld: withholds}
 		}
 	}
 	for p, cached := range b.Files {
@@ -69,7 +94,7 @@ func Push(t Target) error {
 		}
 		v, _, err := senderVersion(filepath.Join(t.Checkout.Root, p), cached)
 		if err != nil {
-			return err
+			return out, err
 		}
 		if v == "" {
 			changed = append(changed, p)
@@ -77,12 +102,12 @@ func Push(t Target) error {
 		}
 	}
 	if err := copyToMirror(t, changed, "--delete-missing-args"); err != nil {
-		return err
+		return out, err
 	}
 	if err := copyToMirror(t, unchanged, "--ignore-existing"); err != nil {
-		return err
+		return out, err
 	}
-	return b.save()
+	return out, b.save()
 }
 
 func pushGit(t Target) error {
@@ -92,8 +117,39 @@ func pushGit(t Target) error {
 	return rsyncDirs(t, "copying "+c.CommonDir+" to the Machine "+t.Machine.Name, args...)
 }
 
-func listCheckout(root string) ([]string, error) {
-	cmd := exec.Command("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+func listCheckout(root string, rules withheld.Rules) ([]string, error) {
+	list, err := gitList(root, "--cached", "--others", "--exclude-standard")
+	if err != nil {
+		return nil, err
+	}
+	ignored, err := gitList(root, append([]string{"--others", "--ignored", "--exclude-standard", "--directory", "--"}, rules.Pathspecs()...)...)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range ignored {
+		if !rules.Withholds(p) {
+			continue
+		}
+		if !strings.HasSuffix(p, "/") {
+			list = append(list, p)
+			continue
+		}
+		inside, err := filesIn(root, p)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, inside...)
+	}
+	return list, nil
+}
+
+func WithheldFiles(root string, rules withheld.Rules) ([]string, error) {
+	list, err := listCheckout(root, rules)
+	return slices.DeleteFunc(list, func(p string) bool { return !rules.Withholds(p) }), err
+}
+
+func gitList(root string, args ...string) ([]string, error) {
+	cmd := exec.Command("git", append([]string{"ls-files", "-z"}, args...)...)
 	cmd.Dir = root
 	out, err := cmd.Output()
 	if err != nil {
@@ -106,6 +162,25 @@ func listCheckout(root string) ([]string, error) {
 		}
 	}
 	return list, nil
+}
+
+func filesIn(root, folder string) ([]string, error) {
+	var list []string
+	err := filepath.WalkDir(filepath.Join(root, folder), func(file string, d fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil || d.IsDir() || IsConflictCopy(d.Name()) {
+			return err
+		}
+		rel, err := filepath.Rel(root, file)
+		if err != nil {
+			return err
+		}
+		list = append(list, filepath.ToSlash(rel))
+		return nil
+	})
+	return list, err
 }
 
 func copyToMirror(t Target, files []string, option string) error {

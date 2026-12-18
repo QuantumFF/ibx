@@ -16,6 +16,7 @@ import (
 
 	"github.com/QuantumFF/ibx/internal/project"
 	"github.com/QuantumFF/ibx/internal/remote"
+	"github.com/QuantumFF/ibx/internal/withheld"
 )
 
 const ConflictSuffix = ".ibx-conflict"
@@ -25,12 +26,14 @@ func (t Target) Uses() []string {
 }
 
 type Target struct {
-	Machine  remote.Machine
-	Helper   string
-	Checkout project.Checkout
-	Mirrors  string
-	Mirror   string
-	State    string
+	Machine         remote.Machine
+	Helper          string
+	Checkout        project.Checkout
+	Mirrors         string
+	Mirror          string
+	State           string
+	Withheld        withheld.Rules
+	WithheldAllowed bool
 }
 
 func IsConflictCopy(name string) bool {
@@ -49,12 +52,16 @@ type entry struct {
 	Mirror      Stat       `json:"mirror"`
 	Seen        senderStat `json:"seen"`
 	SeenVersion string     `json:"seen_version"`
+	Withheld    bool       `json:"withheld,omitempty"`
 }
 
 type base struct {
-	Since int64            `json:"since"`
-	Files map[string]entry `json:"files"`
-	path  string
+	Machine string           `json:"machine"`
+	Project string           `json:"project"`
+	Mirror  string           `json:"mirror"`
+	Since   int64            `json:"since"`
+	Files   map[string]entry `json:"files"`
+	path    string
 }
 
 func (t Target) basePath() string {
@@ -63,7 +70,15 @@ func (t Target) basePath() string {
 }
 
 func lockBase(t Target) (*base, func(), error) {
-	file := t.basePath()
+	b, unlock, err := lockBaseFile(t.basePath())
+	if err != nil {
+		return nil, nil, err
+	}
+	b.Machine, b.Project, b.Mirror = t.Machine.Name, t.Checkout.ProjectID, t.Mirror
+	return b, unlock, nil
+}
+
+func lockBaseFile(file string) (*base, func(), error) {
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		return nil, nil, err
 	}

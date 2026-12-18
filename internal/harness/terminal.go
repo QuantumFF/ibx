@@ -75,6 +75,13 @@ func (term *Terminal) PressCtrlC(t testing.TB) {
 	}
 }
 
+func (term *Terminal) Type(t testing.TB, text string) {
+	t.Helper()
+	if _, err := term.master.Write([]byte(text)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func (term *Terminal) Wait() (exit int, output string, err error) {
 	err = term.cmd.Wait()
 	var exitErr *exec.ExitError

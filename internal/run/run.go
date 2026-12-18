@@ -10,18 +10,23 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/QuantumFF/ibx/internal/checkoutsync"
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/mirrors"
+	"github.com/QuantumFF/ibx/internal/permission"
 	"github.com/QuantumFF/ibx/internal/pool"
 	"github.com/QuantumFF/ibx/internal/project"
 	"github.com/QuantumFF/ibx/internal/remote"
 	"github.com/QuantumFF/ibx/internal/report"
 	"github.com/QuantumFF/ibx/internal/runlog"
 	"github.com/QuantumFF/ibx/internal/settings"
+	"github.com/QuantumFF/ibx/internal/terminal"
+	"github.com/QuantumFF/ibx/internal/withheld"
 )
 
 type Request struct {
@@ -88,8 +93,16 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 	if err != nil {
 		return 0, err
 	}
-	target := checkoutsync.Target{Machine: m, Helper: h.Path, Checkout: checkout, Mirrors: req.Dirs.Mirrors, Mirror: mirror, State: req.Dirs.State}
-	if err := checkoutsync.Push(target); err != nil {
+	allowed, err := permission.Open(req.Dirs.State).Allowed(checkout.ProjectID, m.Name)
+	if err != nil {
+		return 0, err
+	}
+	target := checkoutsync.Target{
+		Machine: m, Helper: h.Path, Checkout: checkout, Mirrors: req.Dirs.Mirrors, Mirror: mirror, State: req.Dirs.State,
+		Withheld: withheld.Rules{Patterns: loaded.Settings.Withheld}, WithheldAllowed: allowed,
+	}
+	pushed, err := checkoutsync.Push(target)
+	if err != nil {
 		return 0, err
 	}
 	gitDir, err := filepath.Rel(checkout.Root, checkout.GitDir)
@@ -97,7 +110,7 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 		return 0, err
 	}
 	id := entry.Run
-	if isTerminal(os.Stdin) {
+	if terminal.Is(os.Stdin) {
 		defer stopOnInterrupt(h, id)()
 	}
 	result, err := h.Start(helper.Request{
@@ -115,6 +128,9 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 	}, stdout, stderr)
 	if err != nil {
 		return 0, err
+	}
+	if len(pushed.Withheld) > 0 {
+		report.Say(withheldMessage(m.Name, checkout.Root, pushed.Withheld))
 	}
 	if result.Tidying != "" {
 		report.Say("deleting old Mirrors on " + m.Name + ": " + result.Tidying)
@@ -138,6 +154,11 @@ func execute(req Request, entry *runlog.Entry, stdout, stderr io.Writer) (int, e
 		report.Say(message)
 	}
 	return result.ExitCode, nil
+}
+
+func withheldMessage(machine, root string, files []string) string {
+	return fmt.Sprintf("the Machine %s didn't get these Withheld Files: %s. If the command needs them, ask your person to run `ibx permission allow %s` in a terminal inside %s; that gives this Project's Withheld Files and Project Secrets to %s.",
+		machine, strings.Join(slices.Sorted(slices.Values(files)), ", "), machine, root, machine)
 }
 
 func install(m remote.Machine, d dirs.Dirs) (helper.Helper, error) {

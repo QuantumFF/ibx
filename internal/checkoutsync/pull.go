@@ -43,7 +43,7 @@ func Pull(t Target, returnedFolders []string) (Returned, error) {
 	if err != nil {
 		return out, err
 	}
-	candidates, err := wanted(t.Checkout.Root, b, result.Changed, returnedFolders)
+	candidates, err := wanted(t.Checkout.Root, b, withoutWithheld(t, b, result.Changed), returnedFolders)
 	if err != nil {
 		return out, err
 	}
@@ -61,6 +61,9 @@ func Pull(t Target, returnedFolders []string) (Returned, error) {
 		}
 	}
 	for _, p := range result.Missing {
+		if withholds(t, b, p) {
+			continue
+		}
 		if err := applyDeletion(t.Checkout.Root, p, b, &out); err != nil {
 			return out, err
 		}
@@ -89,6 +92,20 @@ func scanMirror(t Target, b *base) (ScanResult, error) {
 		return ScanResult{}, fmt.Errorf("the helper on %s answered the scan with %q: %w", t.Machine.Name, answer, err)
 	}
 	return result, nil
+}
+
+func withholds(t Target, b *base, p string) bool {
+	return b.Files[p].Withheld || t.Withheld.Withholds(p)
+}
+
+func withoutWithheld(t Target, b *base, changed []Stat) []Stat {
+	var out []Stat
+	for _, s := range changed {
+		if !withholds(t, b, s.Path) {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func wanted(root string, b *base, changed []Stat, returnedFolders []string) ([]Stat, error) {

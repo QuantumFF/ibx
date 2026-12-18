@@ -114,7 +114,8 @@ Set up the Project:
      withheld = [...]   Withheld Files it needs, such as ".env"
      secrets = [...]    Project Secrets it needs, by name
    "returned" lists ignored folders whose files come back after a Run, such as
-   test reports.
+   test reports. "withheld" adds file patterns that stay on this computer
+   until your person allows them on a Machine; .env files always do.
 2. Save your version through ibx, so that ibx trusts it on this computer:
      ibx project save < new-ibx.toml
    ibx checks the file and names any mistake. Settings that ibx didn't save,
