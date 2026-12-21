@@ -8,7 +8,7 @@ The stand-in dashboard copied shadcn's colours into hand-written CSS, and every 
 
 React, TypeScript, Vite and Tailwind v4, the stack T3 Code's frontend uses. Bun, pinned in `mise.toml` like Go, installs the packages and runs the build. ibx never runs JavaScript on the server, so Node isn't needed anywhere.
 
-ui-sdk's React components handle every behaviour: focus, keyboard, dismissal, popups. shadcn's tokens and Tailwind class recipes style ui-sdk's parts, so the dark OLED look of ADR 0053 carries over. Charts use shadcn's chart component and tables use shadcn's table classes, because ui-sdk has neither. There's no base-ui or Radix: two behaviour libraries in one page would each handle focus and Escape their own way, and stacked popups would disagree. ui-sdk is in beta, so its version is pinned exactly and updated on purpose.
+ui-sdk's React components handle every behaviour: focus, keyboard, dismissal, popups. shadcn's tokens and Tailwind class recipes style ui-sdk's parts, so the dark OLED look of ADR 0053 carries over. shadcn's dark theme draws a control's edge in white at 15% and its focus ring at half opacity, below the 3:1 that spec #64 asks of both, so `--input` is a solid grey that reaches 3:1 on the card, the panel and black, `--ring` is a lighter one drawn at full opacity, and a control's translucent fill moved to `--control`. Charts use shadcn's chart component and tables use shadcn's table classes, because ui-sdk has neither. There's no base-ui or Radix: two behaviour libraries in one page would each handle focus and Escape their own way, and stacked popups would disagree. ui-sdk is in beta, so its version is pinned exactly and updated on purpose.
 
 ## Building and shipping
 

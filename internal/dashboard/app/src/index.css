@@ -19,8 +19,9 @@
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --input: oklch(0.556 0 0);
+  --control: oklch(1 0 0 / 15%);
+  --ring: oklch(0.708 0 0);
   --panel: oklch(0.145 0 0);
   --ok: oklch(0.79 0.16 163);
   --warn: oklch(0.83 0.16 84);
@@ -52,6 +53,7 @@
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
+  --color-control: var(--control);
   --color-ring: var(--ring);
   --color-panel: var(--panel);
   --color-ok: var(--ok);
@@ -71,7 +73,7 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground;

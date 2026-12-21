@@ -60,7 +60,7 @@ function Following({ o }: { o: Output }) {
         <ScrollAreaViewport
           role="region"
           aria-label="Output of the Run"
-          className="max-h-[32rem] overflow-auto rounded-lg border bg-background p-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="max-h-[32rem] overflow-auto rounded-lg border bg-background p-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
         >
           <ScrollAreaContent>
             <pre

@@ -235,7 +235,7 @@ function CheckReport({
       </h3>
       <pre
         data-check
-        className="overflow-x-auto rounded-md border bg-input/30 p-3 font-mono text-sm whitespace-pre-wrap"
+        className="overflow-x-auto rounded-md border bg-control/30 p-3 font-mono text-sm whitespace-pre-wrap"
       >
         {check.report}
       </pre>

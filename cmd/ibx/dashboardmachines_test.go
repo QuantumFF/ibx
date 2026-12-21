@@ -93,6 +93,7 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 	}
 	checkAccessibility(t, ctx, 1280, 900)
 	checkAccessibility(t, ctx, 360, 740)
+	checkControlContrast(t, ctx, "add-name")
 	if added := pressUntilNotice(t, ctx, "approve-add", "Added "+m.Name+" to the Pool"); !strings.Contains(added, "printed: ibx ") {
 		t.Errorf("approving said %q, want the test command's output", added)
 	}

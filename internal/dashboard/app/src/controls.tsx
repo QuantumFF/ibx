@@ -9,9 +9,9 @@ import {
 import { Check, ChevronDown } from "lucide-react"
 
 const pressable =
-  "inline-flex w-fit items-center justify-center gap-2 rounded-md text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:opacity-50 data-pending:opacity-50"
+  "inline-flex w-fit items-center justify-center gap-2 rounded-md text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring aria-disabled:opacity-50 data-pending:opacity-50"
 
-const outlined = `${pressable} border bg-input/30 hover:bg-input/50 focus-visible:border-ring aria-disabled:hover:bg-input/30`
+const outlined = `${pressable} border border-input bg-control/30 hover:bg-control/50 focus-visible:border-ring aria-disabled:hover:bg-control/30`
 
 export const button = `${outlined} h-9 px-4`
 
@@ -19,10 +19,10 @@ export const smallButton = `${outlined} h-8 px-3`
 
 export const primary = `${pressable} h-9 bg-primary px-4 text-primary-foreground hover:bg-primary/90`
 
-export const destructive = `${pressable} h-9 border border-destructive/60 bg-destructive/15 px-4 text-destructive hover:bg-destructive/25 focus-visible:ring-destructive/50`
+export const destructive = `${pressable} h-9 border border-destructive bg-destructive/15 px-4 text-destructive hover:bg-destructive/25 focus-visible:ring-destructive`
 
 export const field =
-  "w-full min-w-0 rounded-md border border-input bg-input/30 px-3 py-1 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive md:text-sm"
+  "w-full min-w-0 rounded-md border border-input bg-control/30 px-3 py-1 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring aria-invalid:border-destructive md:text-sm"
 
 export const control = `${field} h-9`
 

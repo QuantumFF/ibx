@@ -188,6 +188,42 @@ func checkAccessibility(t *testing.T, ctx context.Context, width, height int64) 
 	}
 }
 
+const controlContrast = `(id => {
+	const rgba = c => {
+		const x = document.createElement("canvas").getContext("2d")
+		x.fillStyle = c
+		x.fillRect(0, 0, 1, 1)
+		return [...x.getImageData(0, 0, 1, 1).data]
+	}
+	const over = (fg, bg) => fg.slice(0, 3).map((v, i) => (v * fg[3] + bg[i] * (255 - fg[3])) / 255)
+	const lum = c => c.slice(0, 3).map(v => v / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0)
+	const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)
+	const control = document.getElementById(id)
+	let host = control.parentElement
+	while (rgba(getComputedStyle(host).backgroundColor)[3] < 255) host = host.parentElement
+	const background = rgba(getComputedStyle(host).backgroundColor)
+	const edge = rgba(getComputedStyle(control).borderTopColor)
+	control.focus()
+	const ring = getComputedStyle(control).boxShadow.match(/[a-z]+\([^)]*\)/g).map(rgba).find(c => c[3] > 0)
+	return {edge: ratio(over(edge, background), background), ring: ratio(over(ring, background), background)}
+})`
+
+type contrast struct {
+	Edge float64 `json:"edge"`
+	Ring float64 `json:"ring"`
+}
+
+func checkControlContrast(t *testing.T, ctx context.Context, id string) {
+	t.Helper()
+	got, err := chromedp.Run(ctx, chromedp.Evaluate[contrast](controlContrast+`("`+id+`")`))
+	if err != nil {
+		t.Fatalf("measuring %s: %v", id, err)
+	}
+	if got.Edge < 3 || got.Ring < 3 {
+		t.Errorf("%s's edge has a contrast of %.2f and its focus ring %.2f against the card, want 3 or more", id, got.Edge, got.Ring)
+	}
+}
+
 func shownTooltips(t *testing.T, ctx context.Context) []string {
 	t.Helper()
 	shown, err := chromedp.Run(ctx, chromedp.Evaluate[[]string](`[...document.querySelectorAll("[role=tooltip]")].filter(c => c.checkVisibility()).map(c => c.textContent)`))

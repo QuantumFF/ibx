@@ -72,7 +72,7 @@ function PasswordForm({ step }: { step: PasswordStep }) {
             id={`save-${step.machine}`}
             checked={save}
             onCheckedChange={(checked) => setSave(checked === true)}
-            className="grid size-4 shrink-0 place-items-center rounded-[4px] border border-input bg-input/30 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[checked]:border-primary data-[checked]:bg-primary data-[checked]:text-primary-foreground"
+            className="grid size-4 shrink-0 place-items-center rounded-[4px] border border-input bg-control/30 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring data-[checked]:border-primary data-[checked]:bg-primary data-[checked]:text-primary-foreground"
           >
             <CheckboxIndicator>
               <CheckIcon aria-hidden="true" className="size-3.5" />
@@ -104,7 +104,7 @@ function ApprovalCard({ approval, give }: { approval: Approval; give: boolean })
       <p className="font-mono text-sm text-muted-foreground">{approval.id}</p>
       <pre
         data-detail
-        className="overflow-x-auto rounded-md border bg-input/30 p-3 font-mono text-sm whitespace-pre-wrap"
+        className="overflow-x-auto rounded-md border bg-control/30 p-3 font-mono text-sm whitespace-pre-wrap"
       >
         <code>{approval.detail}</code>
       </pre>
