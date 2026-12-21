@@ -2,6 +2,7 @@ package dashboard_test
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -163,6 +164,28 @@ func (s session) post(t *testing.T, path string, form url.Values) (int, string) 
 	return resp.StatusCode, string(body)
 }
 
+func (s session) act(t *testing.T, path string, body any) (int, string) {
+	t.Helper()
+	data, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest(http.MethodPost, s.root+path, bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", s.root)
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	resp, err := s.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	answer, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(answer)
+}
+
 func (s session) redirect(t *testing.T, path string, form url.Values) (int, string) {
 	t.Helper()
 	c := *s.client
@@ -244,7 +267,7 @@ func TestTheOpeningLinkShowsThePool(t *testing.T) {
 func TestRequestsWithoutTheSecretAreRefused(t *testing.T) {
 	s := serve(t, defaults())
 	root := base(t, s.server.Link())
-	for _, path := range []string{"/", "/api/machines", "/events?page=/", "/?key=wrong"} {
+	for _, path := range []string{"/", "/api/machines", "/events?page=/approvals", "/?key=wrong"} {
 		if status, _ := get(t, browser(t), root+path, nil); status != http.StatusForbidden {
 			t.Errorf("%s without the secret answered %d, want %d", path, status, http.StatusForbidden)
 		}
@@ -310,7 +333,7 @@ func TestTheServerStopsWhenThePageCloses(t *testing.T) {
 	c := browser(t)
 	get(t, c, s.server.Link(), nil)
 	ctx, cancel := context.WithCancel(context.Background())
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base(t, s.server.Link())+"/events?page=/", nil)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base(t, s.server.Link())+"/events?page=/approvals", nil)
 	resp, err := c.Do(req)
 	if err != nil {
 		t.Fatal(err)

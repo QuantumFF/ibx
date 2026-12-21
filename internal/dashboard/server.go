@@ -123,7 +123,7 @@ func (s *Server) routes() http.Handler {
 	}
 	mux.HandleFunc("GET /events", s.serveEvents)
 	mux.HandleFunc("POST "+machinesPath, s.manageMachine)
-	mux.HandleFunc("POST /queue/move", s.moveInQueue)
+	mux.HandleFunc("POST /api/queue/move", act(s.moveInQueue))
 	s.approvalRoutes(mux)
 	mux.HandleFunc("GET /api/machines", func(w http.ResponseWriter, r *http.Request) {
 		machines, err := s.ops.Machines()
@@ -172,9 +172,6 @@ func (s *Server) show(w http.ResponseWriter, p *page, query url.Values, still an
 	if err == nil && still == nil && p.still != nil {
 		v.Still, err = p.still(s.ops, query)
 	}
-	if err == nil && p.tools != nil {
-		v.Tools, err = p.tools(s.ops, query)
-	}
 	var body []byte
 	if err == nil {
 		body, err = p.execute("layout.html", v)
@@ -213,7 +210,7 @@ func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
 	p := s.page(r.URL.Query().Get("page"))
 	query, err := url.ParseQuery(r.URL.Query().Get("query"))
 	flusher, ok := w.(http.Flusher)
-	if p == nil || !ok || err != nil {
+	if p == nil || p.App || !ok || err != nil {
 		http.NotFound(w, r)
 		return
 	}

@@ -34,7 +34,6 @@
 <h1>{{.Page.Title}}</h1>
 <p class="lede">{{.Page.Lede}}</p>
 </div>
-{{block "tools" .}}{{end}}
 </div>
 <p id="notice" class="notice{{if and .Notice .Notice.Problem}} problem{{end}}" role="{{if and .Notice .Notice.Problem}}alert{{else}}status{{end}}" tabindex="-1"{{if .Notice}} autofocus{{end}}>{{with .Notice}}{{.Text}}{{end}}</p>
 {{block "still" .}}{{end}}

@@ -32,6 +32,16 @@ The API sends durations as milliseconds in fields ending in `_ms`, and the page 
 
 One stream serves every page: `/events?api=<path>` streams the answer of a `GET` API path, so a page shows exactly what its endpoint gives and has nothing to fetch first. The server reloads it every 2 seconds and sends a `data` event only when its JSON changed. When loading fails it sends a `problem` event with the reason, and an empty one when the problem goes away; a `data` event can come with it, because some answers, such as the Queue when one Machine doesn't answer, are partial rather than missing. A path the stream doesn't know answers 404. The stream counts toward stopping the server like the page streams of ADR 0046, which keep running beside it until the last page moves.
 
+### Actions
+
+An action is a `POST` of JSON under `/api/`, named after what it changes, such as `/api/queue/move`. Its request is an `api` type, so the page and the server share it through `src/api.gen.ts` like the data. `act` in `action.go` reads the request and runs the action: a request it can't read answers 400 and an action that fails answers 409, each with the reason as plain text, and success answers `api.Done`, the status line's text, such as "Moved make test up to number 1". The server writes that text because it knows what the action did; the page would only guess. The access guard's refusal is plain text too, so the page shows every failure the same way.
+
+On the page, `useAct` posts the request and puts the answer on the status line, as a problem when it failed. A button runs it from `onClick` and returns its promise, so ui-sdk's `Button` stays busy and ignores presses until the answer arrives. The live stream then shows the change, so an action answers no data.
+
+Same-origin `fetch` sends the page's `Origin`, and the guard refuses a `POST` without it ([ADR 0046](0046-the-dashboard-answers-only-its-opening-link-and-stops-when-the-page-closes.md)), so an action needs no check of its own. A JSON body also needs a preflight from another site, which the server never answers.
+
+An action keeps the focus where the person acted. A list item's React `key` and its controls' `id`s name the thing they act on, such as `move-up-<machine>-<run>`, so a reordered item moves with its focused button instead of being drawn again. A control that can't act is `disabled` with `focusableWhenDisabled`, which leaves it focusable with `aria-disabled`, as [ADR 0050](0050-the-queue-page-moves-runs-with-buttons-and-keeps-the-focus.md) explains.
+
 ### Layout and the status line
 
 The layout draws the sidebar, one `h1` with the page's lede from the app's page list, the skip link and the status line, so a page draws only its content. The status line is a persistent `#notice` paragraph, `role="status"`, `role="alert"` for a problem: ui-sdk's Toast disappears after a time, and the browser tests and ADR 0046 rely on a line that keeps saying what the last action did. A page writes to it through `useNotice`, and it clears when the page changes.
