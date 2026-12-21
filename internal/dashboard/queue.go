@@ -11,6 +11,9 @@ import (
 
 func (s *Server) queue(url.Values) (any, error) {
 	queued, err := s.ops.Queue()
+	if len(queued) == 0 {
+		return []api.Queued(nil), err
+	}
 	return queuedJSON(queued), err
 }
 

@@ -24,7 +24,7 @@ A page has its path in two places: the app's routes, and the server's list of pa
 
 ### API types
 
-The types the API sends are exported structs with `json` tags in `internal/dashboard/api`, and tygo, pinned as a `go tool`, writes them to `src/api.gen.ts`. They aren't the types of `run` or `helper`: tygo drops unexported and embedded structs without a word, and the helper's wire protocol shouldn't become the browser's contract by accident. An endpoint that already existed keeps its JSON, as `/api/queue` does through `api.Queued`. `scripts/check` regenerates the file and fails when it differs, and `--fix` writes it.
+The types the API sends are exported structs with `json` tags in `internal/dashboard/api`, and tygo, pinned as a `go tool`, writes them to `src/api.gen.ts`. They aren't the types of `run` or `helper`: tygo drops unexported and embedded structs without a word, and the helper's wire protocol shouldn't become the browser's contract by accident. An endpoint that already existed keeps its JSON, as `/api/queue` does through `api.Queued`, down to `null` for an empty Queue, which the Queue page reads as an empty list. `scripts/check` regenerates the file and fails when it differs, and `--fix` writes it.
 
 The API sends durations as milliseconds in fields ending in `_ms`, and the page formats them and times like "5 min ago", so a relative time stays right between updates. The Pool reads two endpoints: `/api/pool` for the Machines, the Queue and the figures drawn from them, and `/api/stats?period=` for the Run log statistics, so choosing a period restarts only the statistics stream.
 

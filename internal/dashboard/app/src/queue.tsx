@@ -49,7 +49,8 @@ function MoveButton({ q, label, name, to, stuck }: MoveProps) {
 }
 
 export function Queue() {
-  const live = useLive<Queued[]>("/api/queue")
+  const live = useLive<Queued[] | null>("/api/queue")
+  const queued = live.data === null ? [] : live.data
   return (
     <div className="grid gap-5">
       <LiveState connection={live.connection} />
@@ -59,8 +60,8 @@ export function Queue() {
         terminal.
       </p>
       {live.problem && <p role="alert">Not every Machine answered: {live.problem}</p>}
-      {live.data?.length === 0 && <p>No Runs are waiting.</p>}
-      {byMachine(live.data ?? []).map(({ machine, runs }) => (
+      {queued?.length === 0 && <p>No Runs are waiting.</p>}
+      {byMachine(queued ?? []).map(({ machine, runs }) => (
         <section
           key={machine}
           aria-labelledby={`queue-${machine}`}

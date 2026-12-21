@@ -74,10 +74,12 @@ func TestTheQueueAPIGivesEachRunsPlaceAndWhyItWaits(t *testing.T) {
 	}
 }
 
-func TestAnEmptyQueueIsAnEmptyList(t *testing.T) {
-	s := open(t, &waitingPool{}, defaults())
-	if status, body := s.get(t, "/api/queue"); status != http.StatusOK || strings.TrimSpace(body) != "[]" {
-		t.Errorf("/api/queue answered %d %q, want an empty list", status, body)
+func TestAnEmptyQueueIsNullAsBefore(t *testing.T) {
+	for name, queue := range map[string][]run.Queued{"no list": nil, "an empty list": {}} {
+		s := open(t, &waitingPool{queue: queue}, defaults())
+		if status, body := s.get(t, "/api/queue"); status != http.StatusOK || strings.TrimSpace(body) != "null" {
+			t.Errorf("with %s of queued Runs /api/queue answered %d %q, want null as the JSON API answered before the React app", name, status, body)
+		}
 	}
 }
 
