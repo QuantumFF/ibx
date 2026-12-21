@@ -8,7 +8,7 @@ Stories 98 to 100 ask that a person change every Machine setting, and add, pause
 
 The form sends every field with the value the page showed beside it, which is the live stream's latest value, and the server sends only the settings whose value differs from it. So saving one field doesn't overwrite a setting that another Sender changed after the page was drawn, and it doesn't write defaults into `settings.toml` that the person never chose. The comparison stays on the server, as with the form's hidden twins before, so the request says what the person saw and the server decides what changed.
 
-A text field is uncontrolled, so it keeps what the person typed through every update, while an untouched one follows the stream. A field with a few values is ui-sdk's Select, which only follows the stream when it is controlled, so it shows the person's choice until the stream reports that value, and the stream's value otherwise. Without that, a Select drawn before a Pause would still show the old value and saving would undo the Pause.
+Every field is controlled, and the form keeps only the fields the person edited, dropping one once the stream reports its value. So an edited field keeps what the person typed or chose through every update, and an untouched one shows the stream's value. A field that kept the value from when the page was drawn would send it back on the next save, undoing what another Sender or `ibx machine set` changed meanwhile: a Select drawn before a Pause would undo the Pause, and a text field would undo a new `run_limit`.
 
 ## An offline Machine
 

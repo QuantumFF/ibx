@@ -119,7 +119,8 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 		"paused":                    "true",
 	}
 	for name, value := range typedSettings {
-		if err := chromedp.Do(ctx, chromedp.SetValue(chromedp.ID("setting-"+m.Name+"-"+name), value)); err != nil {
+		field := chromedp.ID("setting-" + m.Name + "-" + name)
+		if err := chromedp.Do(ctx, chromedp.SetValue(field, ""), chromedp.SendKeys(field, value)); err != nil {
 			t.Fatalf("setting %s: %v", name, err)
 		}
 	}
@@ -178,6 +179,23 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 	shown = settings()
 	if !strings.Contains(shown, "not_while_running blender\n") || !strings.Contains(shown, "paused false\n") {
 		t.Errorf("saving after ibx machine resume should send only not_while_running, but ibx machine settings printed\n%s", shown)
+	}
+
+	if exit, _, stderr := run(t, s.sender.Command(s.ibx, "machine", "set", m.Name, "run_limit", "5")); exit != 0 {
+		t.Fatalf("ibx machine set exited %d\nstderr %q", exit, stderr)
+	}
+	limit := chromedp.ID("setting-" + m.Name + "-run_limit")
+	waitUntil(t, "the page to show the run_limit set by ibx machine set", 10*time.Second, func() bool {
+		value, err := chromedp.Run(ctx, chromedp.Value(limit))
+		return err == nil && value == "5"
+	})
+	if err := chromedp.Do(ctx, chromedp.SetValue(typed, ""), chromedp.SendKeys(typed, "steam")); err != nil {
+		t.Fatal(err)
+	}
+	press(t, ctx, "save-"+m.Name, "Saved the settings of "+m.Name+".")
+	shown = settings()
+	if !strings.Contains(shown, "not_while_running steam\n") || !strings.Contains(shown, "run_limit 5\n") {
+		t.Errorf("saving after ibx machine set should send only not_while_running, but ibx machine settings printed\n%s", shown)
 	}
 
 	m.Cut(t)

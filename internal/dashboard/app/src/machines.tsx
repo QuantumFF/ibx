@@ -103,24 +103,24 @@ function Choice({ id, setting, chosen, choose }: ChoiceProps) {
 
 function SettingsForm({ machine }: { machine: MachineSettings }) {
   const act = useAct()
-  const [chosen, setChosen] = useState<Record<string, string>>({})
+  const [edited, setEdited] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   useEffect(() => {
-    setChosen((was) => {
+    setEdited((was) => {
       const kept = Object.entries(was).filter(([name, value]) =>
         machine.settings.some((s) => s.name === name && s.value !== value),
       )
       return kept.length === Object.keys(was).length ? was : Object.fromEntries(kept)
     })
   }, [machine.settings])
+  const edit = (name: string, value: string) => setEdited((e) => ({ ...e, [name]: value }))
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
     const request: ChangeSettings = {
       machine: machine.name,
       settings: machine.settings.map((s) => ({
         name: s.name,
-        value: String(form.get(s.name) ?? s.value),
+        value: edited[s.name] ?? s.value,
         was: s.value,
       })),
     }
@@ -141,14 +141,15 @@ function SettingsForm({ machine }: { machine: MachineSettings }) {
                 <Choice
                   id={id}
                   setting={s}
-                  chosen={chosen[s.name]}
-                  choose={(value) => setChosen((c) => ({ ...c, [s.name]: value }))}
+                  chosen={edited[s.name]}
+                  choose={(value) => edit(s.name, value)}
                 />
               ) : (
                 <Input
                   id={id}
                   name={s.name}
-                  defaultValue={s.value}
+                  value={edited[s.name] ?? s.value}
+                  onValueChange={(value) => edit(s.name, value)}
                   autoComplete="off"
                   spellCheck={false}
                   className={control}
