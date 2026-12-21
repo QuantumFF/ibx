@@ -335,6 +335,13 @@ func TestTheDashboardShowsWhatTheTerminalReportsAndStopsWhenClosed(t *testing.T)
 	}
 
 	choosePeriod(t, ctx)
+	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/?period=fortnight"))); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "an unknown period to show the 24 hours the server counted", 10*time.Second, func() bool {
+		said, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.getElementById("activity-heading")?.textContent ?? ""`))
+		return err == nil && said == "Runs per hour"
+	})
 
 	if err := chromedp.Cancel(ctx); err != nil {
 		t.Fatalf("closing the browser: %v", err)

@@ -857,10 +857,9 @@ export function Pool() {
   const pool = useLive<PoolData>("/api/pool")
   const statsLive = useLive<Stats>(`/api/stats?${new URLSearchParams(period ? { period } : {})}`)
   const now = useNow()
+  const known = statsLive.data?.periods.some((p) => p.name === period)
   const stats =
-    statsLive.data && (!period || statsLive.data.period.name === period)
-      ? statsLive.data
-      : undefined
+    statsLive.data && (!known || statsLive.data.period.name === period) ? statsLive.data : undefined
   const p = pool.data
   return (
     <div className="grid gap-5">
