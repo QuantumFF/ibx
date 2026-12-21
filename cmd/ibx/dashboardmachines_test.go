@@ -242,6 +242,18 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 	if err := chromedp.Do(ctx, chromedp.WaitNotPresent(chromedp.CSS(card))); err != nil {
 		t.Errorf("waiting for the removed Machine's card to go: %v", err)
 	}
+
+	if err := chromedp.Do(ctx,
+		chromedp.Click(chromedp.CSS(`nav a[href="/"]`)),
+		chromedp.WaitVisible(chromedp.ID("stats")),
+		chromedp.Click(chromedp.CSS(`nav a[href="/machines"]`)),
+		chromedp.WaitVisible(chromedp.ID("add-name")),
+	); err != nil {
+		t.Fatalf("leaving the Machines page and coming back: %v", err)
+	}
+	if said, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.getElementById("notice").textContent`)); err != nil || said != "" {
+		t.Errorf("back on the Machines page the status line says %q, want it cleared when the page changed: %v", said, err)
+	}
 }
 
 func TestADashboardWithoutATerminalChecksAMachineButDoesntAddIt(t *testing.T) {

@@ -20,6 +20,9 @@ export function Layout() {
   const path = useRouterState({ select: (s) => s.location.pathname })
   const page = pages.find((p) => p.path === path)
   const [notice, setNotice] = useState<{ path: string; notice: Notice }>()
+  if (notice && notice.path !== path) {
+    setNotice(undefined)
+  }
   useEffect(() => {
     document.title = page ? `${page.title} · ibx` : "ibx"
   }, [page])
@@ -69,7 +72,7 @@ export function Layout() {
           </h1>
           <p className="mt-1.5 text-[1.0625rem] text-muted-foreground">{page?.lede}</p>
         </div>
-        <StatusLine notice={notice?.path === path ? notice.notice : undefined} />
+        <StatusLine notice={notice?.notice} />
         <NoticeContext value={(n) => setNotice({ path, notice: n })}>
           <Outlet />
         </NoticeContext>
