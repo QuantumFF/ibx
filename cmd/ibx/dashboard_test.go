@@ -329,6 +329,11 @@ func TestTheDashboardShowsWhatTheTerminalReportsAndStopsWhenClosed(t *testing.T)
 		t.Errorf("after a live update the page shows the tooltips %q, want About Waiting still open", shown)
 	}
 
+	undefined, err := chromedp.Run(ctx, chromedp.Evaluate[[]string](`[...document.querySelectorAll("[data-stat]")].filter(s => !s.querySelector("[aria-label^='About ']")).map(s => s.dataset.stat)`))
+	if err != nil || len(undefined) > 0 {
+		t.Errorf("the figures %q have no definition beside them: %v", undefined, err)
+	}
+
 	choosePeriod(t, ctx)
 
 	if err := chromedp.Cancel(ctx); err != nil {

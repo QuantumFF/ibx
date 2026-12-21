@@ -187,7 +187,16 @@ function Figures({ pool, stats, now }: { pool?: PoolData; stats?: Stats; now: nu
         At a glance
       </h2>
       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat name="going" title="Running now" icon={Activity} value={pool?.going ?? "–"}>
+        <Stat
+          name="going"
+          title="Running now"
+          icon={Activity}
+          info={{
+            id: "about-going",
+            text: "Runs going on the Pool's Machines now, as the Machines that answered report them.",
+          }}
+          value={pool?.going ?? "–"}
+        >
           on {pool?.busy ?? 0} of {count(machines, "Machine", "Machines")}
         </Stat>
         <Stat
@@ -233,7 +242,16 @@ function Figures({ pool, stats, now }: { pool?: PoolData; stats?: Stats; now: nu
         >
           across the Pool
         </Stat>
-        <Stat name="runs" title="Runs" icon={Zap} value={totals?.runs ?? "–"}>
+        <Stat
+          name="runs"
+          title="Runs"
+          icon={Zap}
+          info={{
+            id: "about-runs",
+            text: "Runs that started in the period, against the same length of time just before it.",
+          }}
+          value={totals?.runs ?? "–"}
+        >
           {totals && (
             <>
               <span
@@ -256,6 +274,10 @@ function Figures({ pool, stats, now }: { pool?: PoolData; stats?: Stats; now: nu
           name="succeeded"
           title="Succeeded"
           icon={CircleCheck}
+          info={{
+            id: "about-succeeded",
+            text: "The share of the period's Runs whose command exited with 0. A failed Run's command exited with another code; an ibx error is a Run that ibx couldn't finish.",
+          }}
           value={totals?.runs ? totals.success_rate : "–"}
           of={totals?.runs ? "%" : undefined}
         >
@@ -278,6 +300,10 @@ function Figures({ pool, stats, now }: { pool?: PoolData; stats?: Stats; now: nu
           name="median"
           title="Median Run"
           icon={Timer}
+          info={{
+            id: "about-median",
+            text: "Half of the period's Runs took less than this, from start to end, time in the Queue included.",
+          }}
           value={totals?.runs ? span(totals.median_ms) : "–"}
         >
           {totals?.runs ? `the slowest took ${span(totals.slowest_ms)}` : "No Runs yet"}
