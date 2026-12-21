@@ -82,14 +82,18 @@ func TestAnEmptyQueueIsAnEmptyList(t *testing.T) {
 	}
 }
 
-func TestMovingARunMovesItInThePoolAndGoesBackToTheQueue(t *testing.T) {
+func TestMovingARunMovesItInThePoolAndSaysWhereItWent(t *testing.T) {
 	p := newWaitingPool()
 	s := open(t, p, defaults())
-	status, to := s.redirect(t, "/queue/move", url.Values{"run": {"bb"}, "position": {"1"}})
-	if status != http.StatusSeeOther || to != "/queue" {
-		t.Errorf("moving answered %d to %q, want %d to /queue", status, to, http.StatusSeeOther)
+	status, body := s.act(t, "/api/queue/move", map[string]any{"run": "bb", "position": 1})
+	if status != http.StatusOK || strings.TrimSpace(body) != `{"notice":"Moved make test up to number 1"}` {
+		t.Errorf("moving answered %d %q, want the status line's text", status, body)
 	}
-	if want := []move{{"bb", 1}}; !slices.Equal(p.moves, want) {
+	status, body = s.act(t, "/api/queue/move", map[string]any{"run": "aa", "position": 2})
+	if status != http.StatusOK || strings.TrimSpace(body) != `{"notice":"Moved make lint down to number 2"}` {
+		t.Errorf("moving down answered %d %q, want the status line's text", status, body)
+	}
+	if want := []move{{"bb", 1}, {"aa", 2}}; !slices.Equal(p.moves, want) {
 		t.Errorf("the dashboard moved %v, want %v", p.moves, want)
 	}
 }
@@ -97,11 +101,13 @@ func TestMovingARunMovesItInThePoolAndGoesBackToTheQueue(t *testing.T) {
 func TestAMoveThatFailsSaysWhy(t *testing.T) {
 	p := newWaitingPool()
 	s := open(t, p, defaults())
-	if status, _ := s.redirect(t, "/queue/move", url.Values{"run": {"gone"}, "position": {"1"}}); status != http.StatusConflict {
-		t.Errorf("moving a Run that isn't waiting answered %d, want %d", status, http.StatusConflict)
+	status, body := s.act(t, "/api/queue/move", map[string]any{"run": "gone", "position": 1})
+	if status != http.StatusConflict || strings.TrimSpace(body) != "the Run gone isn't waiting in the Queue of any Machine in the Pool" {
+		t.Errorf("moving a Run that isn't waiting answered %d %q, want %d and the reason", status, body, http.StatusConflict)
 	}
-	if status, _ := s.redirect(t, "/queue/move", url.Values{"run": {"bb"}, "position": {"first"}}); status != http.StatusBadRequest {
-		t.Errorf("moving to a position that isn't a number answered %d, want %d", status, http.StatusBadRequest)
+	status, body = s.act(t, "/api/queue/move", map[string]any{"run": "bb", "position": "first"})
+	if status != http.StatusBadRequest || !strings.Contains(body, "position") {
+		t.Errorf("moving to a position that isn't a number answered %d %q, want %d and the reason", status, body, http.StatusBadRequest)
 	}
 	if want := []move{{"gone", 1}}; !slices.Equal(p.moves, want) {
 		t.Errorf("the dashboard moved %v, want %v", p.moves, want)
@@ -111,14 +117,29 @@ func TestAMoveThatFailsSaysWhy(t *testing.T) {
 func TestAMoveFromAnotherSiteIsRefused(t *testing.T) {
 	p := newWaitingPool()
 	s := open(t, p, defaults())
-	req, _ := http.NewRequest(http.MethodPost, s.root+"/queue/move", strings.NewReader("run=bb&position=1"))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	resp, err := s.client.Do(req)
-	if err != nil {
-		t.Fatal(err)
+	for name, origin := range map[string]string{"no Origin": "", "another site's Origin": "http://example.com"} {
+		req, _ := http.NewRequest(http.MethodPost, s.root+"/api/queue/move", strings.NewReader(`{"run":"bb","position":1}`))
+		req.Header.Set("Content-Type", "application/json")
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		resp, err := s.client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusForbidden {
+			t.Errorf("a move with %s answered %d, want %d", name, resp.StatusCode, http.StatusForbidden)
+		}
 	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusForbidden || len(p.moves) != 0 {
-		t.Errorf("a move without the page's Origin answered %d and moved %v", resp.StatusCode, p.moves)
+	if len(p.moves) != 0 {
+		t.Errorf("moves from another site moved %v", p.moves)
+	}
+}
+
+func TestTheOldMoveFormIsGone(t *testing.T) {
+	s := open(t, newWaitingPool(), defaults())
+	if status, _ := s.post(t, "/queue/move", url.Values{"run": {"bb"}, "position": {"1"}}); status != http.StatusNotFound && status != http.StatusMethodNotAllowed {
+		t.Errorf("the old move form answered %d", status)
 	}
 }
