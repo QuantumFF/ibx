@@ -2,17 +2,9 @@ import { useNavigate } from "@tanstack/react-router"
 import { Button } from "@ui-sdk/react/button"
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectItemIndicator,
-  SelectTrigger,
-  SelectValue,
-} from "@ui-sdk/react/select"
-import { Check, ChevronDown } from "lucide-react"
 import { type FormEvent, useState } from "react"
 import type { Runs as Found } from "./api.gen"
+import { Choice, control, primary } from "./controls"
 import { LiveState, useLive } from "./live"
 import { LoggedRunRow, PhaseLegend } from "./logged"
 
@@ -31,10 +23,7 @@ export function runsSearch(search: Record<string, unknown>): RunsSearch {
   return kept
 }
 
-const control =
-  "h-9 w-full min-w-0 rounded-md border bg-input/30 px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm"
-
-type ChoiceProps = {
+type PickProps = {
   id: string
   label: string
   choices: string[]
@@ -42,31 +31,12 @@ type ChoiceProps = {
   onChange: (value: string) => void
 }
 
-function Choice({ id, label, choices, value, onChange }: ChoiceProps) {
+function Pick({ id, label, choices, value, onChange }: PickProps) {
   const items = [{ value: "", label: "Any" }, ...choices.map((c) => ({ value: c, label: c }))]
   return (
     <Field className="grid gap-2">
       <FieldLabel className="text-sm font-medium">{label}</FieldLabel>
-      <Select items={items} value={value} onValueChange={(v) => onChange(v ?? "")}>
-        <SelectTrigger id={id} className={`${control} flex items-center justify-between gap-2`}>
-          <SelectValue className="truncate" />
-          <ChevronDown aria-hidden="true" className="size-4 shrink-0 opacity-60" />
-        </SelectTrigger>
-        <SelectContent className="max-h-80 min-w-(--anchor-width) overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
-          {items.map((item) => (
-            <SelectItem
-              key={item.value}
-              value={item.value}
-              className="flex cursor-default items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-sm [overflow-wrap:anywhere] data-highlighted:bg-accent"
-            >
-              {item.label}
-              <SelectItemIndicator>
-                <Check aria-hidden="true" className="size-4" />
-              </SelectItemIndicator>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <Choice id={id} items={items} value={value} onChange={onChange} />
     </Field>
   )
 }
@@ -107,14 +77,14 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
         className="grid gap-4 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-3 lg:p-6"
       >
         <Text id="command" label="Command contains" value={search.command} />
-        <Choice
+        <Pick
           id="machine"
           label="Machine"
           choices={found?.machines ?? []}
           value={machine}
           onChange={setMachine}
         />
-        <Choice
+        <Pick
           id="checkout"
           label="Checkout"
           choices={found?.checkouts ?? []}
@@ -135,10 +105,7 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
           as <code>2026-12-18T14:00</code>
         </p>
         <p>
-          <Button
-            type="submit"
-            className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >
+          <Button type="submit" className={primary}>
             Search
           </Button>
         </p>

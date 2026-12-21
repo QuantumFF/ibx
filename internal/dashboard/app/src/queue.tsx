@@ -1,6 +1,7 @@
 import { Button } from "@ui-sdk/react/button"
 import { useAct } from "./act"
 import type { Move, Queued } from "./api.gen"
+import { smallButton } from "./controls"
 import { when } from "./format"
 import { LiveState, useLive } from "./live"
 
@@ -19,9 +20,6 @@ function byMachine(queued: Queued[]) {
   return machines
 }
 
-const move =
-  "inline-flex h-8 items-center rounded-md border bg-input/30 px-3 text-sm font-medium outline-none hover:bg-input/50 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:opacity-50 aria-disabled:hover:bg-input/30"
-
 type MoveProps = {
   q: Queued
   label: string
@@ -36,7 +34,7 @@ function MoveButton({ q, label, name, to, stuck }: MoveProps) {
   return (
     <Button
       id={`move-${name}-${q.machine}-${q.run}`}
-      className={move}
+      className={smallButton}
       disabled={stuck !== ""}
       focusableWhenDisabled
       onClick={() => act("/api/queue/move", request)}

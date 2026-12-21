@@ -3,6 +3,7 @@ import { ScrollArea, ScrollAreaContent, ScrollAreaViewport } from "@ui-sdk/react
 import { Square } from "lucide-react"
 import { useAct } from "./act"
 import type { Chunk, Output, Run as Shown, Stop } from "./api.gen"
+import { destructive } from "./controls"
 import { LiveState, useLive } from "./live"
 import { Chips, OutcomeDot, PhaseNumbers, Summary, Timing } from "./logged"
 
@@ -87,11 +88,7 @@ function StopButton({ id }: { id: string }) {
   const act = useAct()
   const request: Stop = { run: id }
   return (
-    <Button
-      id="stop"
-      onClick={() => act("/api/run/stop", request)}
-      className="inline-flex h-9 w-fit items-center gap-2 rounded-md border border-destructive/45 bg-destructive/10 px-4 text-sm font-medium outline-none hover:bg-destructive/20 focus-visible:ring-[3px] focus-visible:ring-ring/50"
-    >
+    <Button id="stop" onClick={() => act("/api/run/stop", request)} className={destructive}>
       <Square aria-hidden="true" className="size-4" />
       Stop this Run
     </Button>

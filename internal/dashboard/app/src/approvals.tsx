@@ -13,18 +13,10 @@ import type {
   SudoPassword,
   Approvals as Waiting,
 } from "./api.gen"
+import { button, control, primary } from "./controls"
 import { LiveState, useLive } from "./live"
 import { useNotice } from "./notice"
 import { useTerminal } from "./terminal"
-
-const button =
-  "inline-flex h-9 items-center justify-center rounded-md border bg-input/30 px-4 text-sm font-medium outline-none hover:bg-input/50 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[busy]:opacity-50"
-
-const primary =
-  "inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-[3px] focus-visible:ring-ring/50 data-[busy]:opacity-50"
-
-const input =
-  "h-9 w-full min-w-0 rounded-md border border-input bg-input/30 px-3 py-1 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 md:text-sm"
 
 function PasswordForm({ step }: { step: PasswordStep }) {
   const say = useNotice()
@@ -69,7 +61,7 @@ function PasswordForm({ step }: { step: PasswordStep }) {
             type="password"
             autoComplete="off"
             required
-            className={input}
+            className={control}
           />
           <FieldDescription className="text-sm text-muted-foreground">
             {step.intro}

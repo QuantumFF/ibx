@@ -14,20 +14,10 @@ import type {
   SaveSettings,
   SetSecret,
 } from "./api.gen"
+import { control, field, primary, section, smallButton } from "./controls"
 import { when } from "./format"
 import { LiveState, useLive } from "./live"
 import { useTerminal } from "./terminal"
-
-const button =
-  "inline-flex h-8 w-fit items-center rounded-md border bg-input/30 px-3 text-sm font-medium outline-none hover:bg-input/50 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:opacity-50"
-
-const primary =
-  "inline-flex h-9 w-fit items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:opacity-50"
-
-const field =
-  "w-full min-w-0 rounded-md border border-input bg-input/30 px-3 py-1 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive md:text-sm"
-
-const section = "grid gap-4 rounded-xl border bg-card p-4 [overflow-wrap:anywhere] lg:p-6"
 
 function NeedsTerminal({ what, command }: { what: string; command: string }) {
   return (
@@ -115,7 +105,7 @@ function SecretForm({ project, id }: { project: string; id: number }) {
           required
           pattern="[A-Za-z_][A-Za-z0-9_]*"
           spellCheck={false}
-          className={`${field} h-9`}
+          className={control}
         />
       </Field>
       <Field className="grid gap-2">
@@ -126,7 +116,7 @@ function SecretForm({ project, id }: { project: string; id: number }) {
           type="password"
           required
           autoComplete="new-password"
-          className={`${field} h-9`}
+          className={control}
         />
       </Field>
       <Button
@@ -169,7 +159,7 @@ function PermissionItem({
       {(permission.allowed || terminal) && (
         <Button
           id={`permission-${project}-${permission.machine}`}
-          className={button}
+          className={smallButton}
           onClick={() => send(`/api/projects/permissions/${way}`, request)}
         >
           {label}
@@ -200,7 +190,7 @@ function SecretItem({ project, secret }: { project: string; secret: ProjectSecre
       {secret.saved && (
         <Button
           id={`delete-secret-${project}-${secret.name}`}
-          className={button}
+          className={smallButton}
           onClick={() => send("/api/projects/secrets/delete", request)}
         >
           Delete<span className="sr-only"> {secret.name}</span>

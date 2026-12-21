@@ -10,15 +10,6 @@ import {
 import { Button } from "@ui-sdk/react/button"
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectItemIndicator,
-  SelectTrigger,
-  SelectValue,
-} from "@ui-sdk/react/select"
-import { Check, ChevronDown } from "lucide-react"
 import { type FormEvent, useEffect, useRef, useState } from "react"
 import { ask, useAct } from "./act"
 import type {
@@ -28,26 +19,12 @@ import type {
   NamedMachine,
   Pause,
   RemoveMachine,
-  Setting,
   Suggestions,
 } from "./api.gen"
+import { button, Choice, control, destructive, primary, section } from "./controls"
 import { LiveState, useLive } from "./live"
 import { useNotice } from "./notice"
 import { useTerminal } from "./terminal"
-
-const button =
-  "inline-flex h-9 w-fit items-center rounded-md border bg-input/30 px-4 text-sm font-medium outline-none hover:bg-input/50 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:opacity-50 data-pending:opacity-50"
-
-const primary =
-  "inline-flex h-9 w-fit items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:opacity-50 data-pending:opacity-50"
-
-const destructive =
-  "inline-flex h-9 w-fit items-center rounded-md border border-destructive/60 bg-destructive/15 px-4 text-sm font-medium text-destructive outline-none hover:bg-destructive/25 focus-visible:ring-[3px] focus-visible:ring-destructive/50 aria-disabled:opacity-50 data-pending:opacity-50"
-
-const section = "grid gap-4 rounded-xl border bg-card p-4 [overflow-wrap:anywhere] lg:p-6"
-
-const control =
-  "h-9 w-full min-w-0 rounded-md border border-input bg-input/30 px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
 
 function PauseButton({ machine }: { machine: MachineSettings }) {
   const act = useAct()
@@ -60,44 +37,6 @@ function PauseButton({ machine }: { machine: MachineSettings }) {
     >
       {machine.paused ? "Resume" : "Pause"} {machine.name}
     </Button>
-  )
-}
-
-type ChoiceProps = {
-  id: string
-  setting: Setting
-  chosen?: string
-  choose: (value: string) => void
-}
-
-function Choice({ id, setting, chosen, choose }: ChoiceProps) {
-  return (
-    <Select
-      name={setting.name}
-      items={setting.choices}
-      value={chosen ?? setting.value}
-      onValueChange={(value) => typeof value === "string" && choose(value)}
-    >
-      <SelectTrigger id={id} className={`${control} flex items-center justify-between gap-2`}>
-        <SelectValue />
-        <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-      </SelectTrigger>
-      <SelectContent className="min-w-(--anchor-width) rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
-        {setting.choices.map((choice) => (
-          <SelectItem
-            key={choice}
-            value={choice}
-            data-choice={choice}
-            className="flex cursor-default items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-sm outline-none data-highlighted:bg-accent"
-          >
-            {choice}
-            <SelectItemIndicator>
-              <Check aria-hidden="true" className="size-4" />
-            </SelectItemIndicator>
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   )
 }
 
@@ -140,9 +79,9 @@ function SettingsForm({ machine }: { machine: MachineSettings }) {
               {s.choices.length ? (
                 <Choice
                   id={id}
-                  setting={s}
-                  chosen={edited[s.name]}
-                  choose={(value) => edit(s.name, value)}
+                  items={s.choices.map((choice) => ({ value: choice, label: choice }))}
+                  value={edited[s.name] ?? s.value}
+                  onChange={(value) => edit(s.name, value)}
                 />
               ) : (
                 <Input
@@ -228,10 +167,7 @@ function RemoveButton({ machine, forget }: { machine: string; forget: boolean })
 
 function MachineCard({ machine }: { machine: MachineSettings }) {
   return (
-    <li
-      data-machine={machine.name}
-      className="grid gap-4 rounded-xl border bg-card p-4 [overflow-wrap:anywhere] lg:p-6"
-    >
+    <li data-machine={machine.name} className={section}>
       <h2 className="text-lg font-semibold">
         {machine.name}
         {machine.sender && (
