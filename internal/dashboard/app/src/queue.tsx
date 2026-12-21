@@ -1,4 +1,6 @@
-import type { Queued } from "./api.gen"
+import { Button } from "@ui-sdk/react/button"
+import { useAct } from "./act"
+import type { Move, Queued } from "./api.gen"
 import { when } from "./format"
 import { LiveState, useLive } from "./live"
 
@@ -15,6 +17,37 @@ function byMachine(queued: Queued[]) {
     }
   }
   return machines
+}
+
+const move =
+  "inline-flex h-8 items-center rounded-md border bg-input/30 px-3 text-sm font-medium outline-none hover:bg-input/50 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:opacity-50 aria-disabled:hover:bg-input/30"
+
+type MoveProps = {
+  q: Queued
+  label: string
+  name: string
+  to: number
+  stuck: string
+}
+
+function MoveButton({ q, label, name, to, stuck }: MoveProps) {
+  const act = useAct()
+  const request: Move = { run: q.run, position: to }
+  return (
+    <Button
+      id={`move-${name}-${q.machine}-${q.run}`}
+      className={move}
+      disabled={stuck !== ""}
+      focusableWhenDisabled
+      onClick={() => act("/api/queue/move", request)}
+    >
+      {label}
+      <span className="sr-only">
+        : {q.command}
+        {stuck || `, now number ${q.position} for ${q.machine}`}
+      </span>
+    </Button>
+  )
 }
 
 export function Queue() {
@@ -40,7 +73,7 @@ export function Queue() {
             {machine}
           </h2>
           <ol className="grid gap-3">
-            {runs.map((q) => (
+            {runs.map((q, i) => (
               <li
                 key={q.run}
                 data-queued={q.run}
@@ -57,6 +90,29 @@ export function Queue() {
                   {q.from && ` from ${q.from}`}, waiting since {when(q.since)}
                 </p>
                 <p data-reason>Why it waits: {q.reason}</p>
+                <p className="mt-2 flex flex-wrap gap-2">
+                  <MoveButton
+                    q={q}
+                    label="Move to first"
+                    name="first"
+                    to={1}
+                    stuck={i === 0 ? ` is already first for ${q.machine}` : ""}
+                  />
+                  <MoveButton
+                    q={q}
+                    label="Move up"
+                    name="up"
+                    to={q.position - 1}
+                    stuck={i === 0 ? ` is already first for ${q.machine}` : ""}
+                  />
+                  <MoveButton
+                    q={q}
+                    label="Move down"
+                    name="down"
+                    to={q.position + 1}
+                    stuck={i === runs.length - 1 ? ` is already last for ${q.machine}` : ""}
+                  />
+                </p>
               </li>
             ))}
           </ol>

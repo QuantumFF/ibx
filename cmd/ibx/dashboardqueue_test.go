@@ -53,6 +53,26 @@ func waitForOrder(t *testing.T, q *queued, ctx context.Context, want []string) {
 	})
 }
 
+func focusedID(t *testing.T, ctx context.Context) string {
+	t.Helper()
+	id, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.activeElement.id`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func waitForNotice(t *testing.T, ctx context.Context, want string) {
+	t.Helper()
+	waitUntil(t, "the status line to say "+want, 30*time.Second, func() bool {
+		said, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.getElementById("notice").textContent`))
+		return err == nil && said == want
+	})
+	if role, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.getElementById("notice").getAttribute("role")`)); err != nil || role != "status" {
+		t.Errorf("the status line has the role %q, want status so a screen reader announces it: %v", role, err)
+	}
+}
+
 func TestTheQueuePageShowsWhatIbxQueueListsAndFollowsIt(t *testing.T) {
 	t.Parallel()
 	ctx := openBrowser(t)
@@ -97,6 +117,27 @@ func TestTheQueuePageShowsWhatIbxQueueListsAndFollowsIt(t *testing.T) {
 		t.Fatalf("ibx queue move exited %d\nstderr %q", exit, stderr)
 	}
 	waitForOrder(t, q, ctx, []string{"1 echo third", "2 echo second"})
+
+	down := "move-down-" + q.machine.Name + "-" + third
+	if err := chromedp.Do(ctx, chromedp.Focus(chromedp.ID(down)), chromedp.KeyEvent("\r")); err != nil {
+		t.Fatal(err)
+	}
+	waitForOrder(t, q, ctx, []string{"1 echo second", "2 echo third"})
+	waitForNotice(t, ctx, "Moved echo third down to number 2")
+	time.Sleep(3 * time.Second)
+	if focused := focusedID(t, ctx); focused != down {
+		t.Errorf("after moving by keyboard and a live update, the focus is on %q, want %q", focused, down)
+	}
+
+	first := "move-first-" + q.machine.Name + "-" + third
+	if err := chromedp.Do(ctx, chromedp.Click(chromedp.ID(first))); err != nil {
+		t.Fatal(err)
+	}
+	waitForOrder(t, q, ctx, []string{"1 echo third", "2 echo second"})
+	waitForNotice(t, ctx, "Moved echo third up to number 1")
+	if focused := focusedID(t, ctx); focused != first {
+		t.Errorf("after moving by pointer, the focus is on %q, want %q", focused, first)
+	}
 
 	if err := chromedp.Cancel(ctx); err != nil {
 		t.Fatalf("closing the browser: %v", err)
