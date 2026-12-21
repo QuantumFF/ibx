@@ -1,5 +1,7 @@
 # The dashboard gives approvals only when a terminal started it
 
+The rule that only a dashboard started in a terminal approves will be replaced by [ADR 0057](0057-the-dashboard-is-a-background-service-that-paired-devices-reach-over-tailscale.md): a Paired Device approves, and pairing needs a terminal.
+
 Story 103 lets a person approve or refuse waiting `sudo` commands and cloned Project settings on the dashboard, so agents aren't blocked for long. The spec allows approvals only from the dashboard or an interactive terminal (story 110). The Approvals page in `internal/dashboard` uses the same list and the same grants as `ibx approve` ([ADR 0024](0024-a-person-approves-project-settings-in-a-terminal.md)).
 
 ## Only a dashboard started in a terminal approves
