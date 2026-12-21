@@ -8,24 +8,22 @@ The dashboard runs in no Checkout, so `internal/known` keeps the roots of the Ch
 
 ## Settings
 
-Each Checkout gets an editor holding its `ibx.toml`, because worktrees on different branches can hold different versions. Saving goes through `settings.SaveProjectFile`, so the file counts as saved by ibx and is checked with the same rules as `ibx project save`. Browsers send a text area's line breaks as CRLF; the page turns them back into LF before saving. A file that fails the check is not written: the page answers 422 with the reason at the top and the person's text still in the editor.
+Each Checkout gets an editor holding its `ibx.toml`, because worktrees on different branches can hold different versions. Saving posts the Checkout and the editor's text to `/api/projects/settings`, which goes through `settings.SaveProjectFile`, so the file counts as saved by ibx and is checked with the same rules as `ibx project save`. Browsers can send a text area's line breaks as CRLF; the server turns them back into LF before saving. A file that fails the check is not written: the action answers 409 with the reason, which the status line shows as a problem, and the editor keeps the person's text and is marked invalid.
 
 ## Project Secrets
 
-The page lists the Project Secrets the settings of any of the Project's Checkouts name, and whether the keyring holds each, as `ibx secret list` does. A form with a password field saves one, and a button deletes a saved one. A value goes from the form to the keyring and nowhere else: the page, the JSON under `/api/` and the messages after saving never contain it, a refused form comes back without it, and the server logs no request bodies.
+The page lists the Project Secrets the settings of any of the Project's Checkouts name, and whether the keyring holds each, as `ibx secret list` does. A form with a password field saves one through `/api/projects/secrets/set`, and a button deletes a saved one. A value goes from the form to the keyring and nowhere else: the request carries it in its JSON body, never in the address; the page, the JSON under `/api/` and the answers never contain it; the page empties the field as it sends, so a refused value has to be typed again; and the server logs no request bodies.
 
 ## Permissions
 
-The page lists each Machine of the Pool with whether the Project is allowed there, and the Withheld Files each Checkout has, which the terminal shows before it asks. Allow and Withdraw are buttons. Withdrawing deletes the copies from every Mirror of the Project on that Machine with the same function as `ibx permission withdraw`, and says what it deleted. The terminal gives a permission only in an interactive terminal, and the page gives one, or saves a Project Secret, only when a terminal started the dashboard ([ADR 0051](0051-the-dashboard-gives-approvals-only-when-a-terminal-started-it.md)).
+The page lists each Machine of the Pool with whether the Project is allowed there, and the Withheld Files each Checkout has, which the terminal shows before it asks. Allow and Withdraw are buttons that post to `/api/projects/permissions/allow` and `/withdraw`. Withdrawing deletes the copies from every Mirror of the Project on that Machine with the same function as `ibx permission withdraw`, and says what it deleted. The terminal gives a permission only in an interactive terminal, and the page gives one, or saves a Project Secret, only when a terminal started the dashboard ([ADR 0051](0051-the-dashboard-gives-approvals-only-when-a-terminal-started-it.md)).
 
-## Forms outside the live block
+## Typed text and live data
 
-The live block ([ADR 0046](0046-the-dashboard-answers-only-its-opening-link-and-stops-when-the-page-closes.md)) is replaced whenever its rendering changes. The Projects page keeps the editors and the secret form in the layout's `still` block above it, which only a page load draws, so a text area keeps its scroll and selection as well as its text, and the lists with their buttons in the live block, where a button keeps the focus through an update by its `id`.
-
-Each form posts to the server, which answers with a redirect to the page and the outcome in the `notice` parameter, shown in the status line, so a reload doesn't send the form again. A refused change answers with the page itself, the reason in the status line as an alert and the person's text still in the editor.
+The page follows `/api/projects` over the live stream ([ADR 0058](0058-the-dashboard-is-a-react-app-on-ui-sdk-with-shadcns-look-built-with-bun.md)), so a list redraws whenever a Checkout, a secret or a permission changes. The editors and the secret form are uncontrolled: the live data sets an editor's starting text, and once the person types, their text stays until they save it, even when the file changes on disk. Each Checkout's editor is keyed by its root, so it keeps its scroll and selection too. Each permission's button is keyed by its Machine and keeps the focus when Allow turns into Withdraw.
 
 ## Considered options
 
 - **Reading the Checkouts from the Run log.** Rejected because the page would read the whole log every 2 seconds, and a Project turned on that never ran a command would be missing.
-- **Saving the settings through JavaScript and JSON.** Rejected because plain forms work without JavaScript and need no second copy of the markup.
+- **Forms that post and redirect back, with the editors outside the live block.** They worked without JavaScript while the pages were server-rendered, and went with the move to the React app, where every action is JSON.
 - **One editor per Project.** Rejected because Checkouts of one Project can hold different files.

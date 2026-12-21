@@ -114,6 +114,52 @@ export interface CurrentRun {
 }
 
 //////////
+// source: projects.go
+
+export interface Project {
+  id: string;
+  checkouts: Checkout[];
+  secrets: ProjectSecret[];
+  secrets_problem?: string;
+  machines: Permission[];
+}
+export interface Checkout {
+  root: string;
+  settings: string;
+  exists: boolean;
+  trust: string;
+  problem?: string;
+  withheld: string[];
+}
+export interface ProjectSecret {
+  name: string;
+  commands: string[];
+  saved: boolean;
+}
+export interface Permission {
+  machine: string;
+  allowed: boolean;
+  given?: string;
+}
+export interface SaveSettings {
+  checkout: string;
+  settings: string;
+}
+export interface SetSecret {
+  project: string;
+  name: string;
+  value: string;
+}
+export interface DeleteSecret {
+  project: string;
+  name: string;
+}
+export interface ChangePermission {
+  project: string;
+  machine: string;
+}
+
+//////////
 // source: queue.go
 
 export interface Queued {

@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client"
 import { Approvals } from "./approvals"
 import { Layout } from "./layout"
 import { Pool, validatePoolSearch } from "./pool"
+import { Projects } from "./projects"
 import { Queue } from "./queue"
 import "./index.css"
 
@@ -24,7 +25,13 @@ const approvals = createRoute({
   component: Approvals,
 })
 
-const router = createRouter({ routeTree: root.addChildren([pool, queue, approvals]) })
+const projects = createRoute({
+  getParentRoute: () => root,
+  path: "/projects",
+  component: Projects,
+})
+
+const router = createRouter({ routeTree: root.addChildren([pool, queue, approvals, projects]) })
 
 declare module "@tanstack/react-router" {
   interface Register {

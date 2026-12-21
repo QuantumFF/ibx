@@ -68,6 +68,7 @@ func Listen(ops Operations, o Options) (*Server, error) {
 	s.apis = map[string]func(url.Values) (any, error){"/api/queue": s.queue, "/api/stats": s.stats, "/api/pool": s.pool}
 	s.apis["/api/approvals"] = s.approvals
 	s.apis["/api/dashboard"] = s.dashboard
+	s.apis["/api/projects"] = s.projects
 	s.http = &http.Server{Handler: access.Guard(s.routes()), ReadHeaderTimeout: 10 * time.Second}
 	return s, nil
 }
