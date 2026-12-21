@@ -84,6 +84,29 @@ export interface Pause {
   machine: string;
   paused: boolean;
 }
+export interface Suggestions {
+  machines: Suggestion[];
+  notes: string[];
+  problem: string;
+}
+export interface Suggestion {
+  name: string;
+  from: string[];
+  offline: boolean;
+}
+export interface NamedMachine {
+  machine: string;
+}
+export interface MachineCheck {
+  machine: string;
+  report: string;
+  problem: string;
+  approvable: boolean;
+}
+export interface RemoveMachine {
+  machine: string;
+  forget: boolean;
+}
 
 //////////
 // source: pool.go

@@ -66,6 +66,7 @@ func Listen(ops Operations, o Options) (*Server, error) {
 	d := &desk{Operations: ops, give: o.Approve}
 	s := &Server{access: access, ops: d, desk: d, options: o, pages: pages, listener: listener, presence: make(chan int), stopped: make(chan struct{}), app: a}
 	s.apis = map[string]func(url.Values) (any, error){"/api/queue": s.queue, "/api/stats": s.stats, "/api/pool": s.pool, "/api/runs": s.runs, "/api/run": s.run, "/api/machines/settings": s.machineSettings}
+	s.apis["/api/machines/suggestions"] = s.suggestions
 	s.apis["/api/approvals"] = s.approvals
 	s.apis["/api/dashboard"] = s.dashboard
 	s.apis["/api/projects"] = s.projects
@@ -125,10 +126,8 @@ func (s *Server) routes() http.Handler {
 		})
 	}
 	mux.HandleFunc("GET /events", s.serveEvents)
-	mux.HandleFunc("POST "+machinesPath, s.manageMachine)
 	mux.HandleFunc("POST /api/queue/move", act(s.moveInQueue))
-	mux.HandleFunc("POST /api/machines/settings", act(s.changeSettings))
-	mux.HandleFunc("POST /api/machines/pause", act(s.pause))
+	s.machineRoutes(mux)
 	s.approvalRoutes(mux)
 	mux.HandleFunc("GET /api/machines", func(w http.ResponseWriter, r *http.Request) {
 		machines, err := s.ops.Machines()

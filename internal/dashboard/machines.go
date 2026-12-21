@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -13,38 +14,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/machine"
 )
 
-const (
-	machinesPath = "/machines/manage"
-	formLimit    = 64 << 10
-)
-
-type addView struct {
-	Give         bool
-	Check        *machine.Report
-	Approvable   bool
-	Confirm      *removal
-	Suggestions  machine.Suggestions
-	SuggestError string
-}
-
-type removal struct {
-	Name   string
-	Forget bool
-}
-
-func loadMachines(ops Operations, _ url.Values) (any, error) {
-	return ops.MachineSettings()
-}
-
-func loadAddMachine(ops Operations, _ url.Values) (any, error) {
-	v := &addView{Give: gives(ops)}
-	suggestions, err := ops.SuggestMachines()
-	if err != nil {
-		v.SuggestError = err.Error()
-	}
-	v.Suggestions = suggestions
-	return v, nil
-}
+const formLimit = 64 << 10
 
 type pendingChecks struct {
 	mu      sync.Mutex
@@ -68,91 +38,79 @@ func (p *pendingChecks) take(name string) (machine.Report, bool) {
 	return r, ok
 }
 
-func (s *Server) manageMachine(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, formLimit)
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	still, _ := loadAddMachine(s.ops, nil)
-	v := still.(*addView)
-	name := strings.TrimSpace(r.PostForm.Get("machine"))
-	confirmed := r.PostForm.Get("confirmed") == "yes"
-	var text string
-	var err error
-	switch action := r.PostForm.Get("action"); action {
-	case "check":
-		err = s.checkMachine(v, name)
-	case "add":
-		if !s.desk.give {
-			http.Error(w, refusedWithoutTerminal("add Machines", "ibx machine add NAME"), http.StatusForbidden)
-			return
-		}
-		text, err = s.addMachine(name)
-	case "decline":
-		if report, ok := s.checks.take(name); ok {
-			s.ops.DeclineMachine(report)
-		}
-		text = "Nothing installed; " + name + " is not in the Pool."
-	case "remove", "forget":
-		forget := action == "forget"
-		if !confirmed {
-			v.Confirm = &removal{Name: name, Forget: forget}
-			break
-		}
-		if err = s.ops.RemoveMachine(name, forget); err == nil && forget {
-			text = "Took " + name + " out of the Pool; its Mirrors and helper stay on it."
-		} else if err == nil {
-			text = "Removed " + name + " with its Mirrors and helper."
-		}
-	default:
-		http.Error(w, fmt.Sprintf("the Machines page has no action %q", action), http.StatusBadRequest)
-		return
-	}
-	var n *notice
-	status := http.StatusOK
-	switch {
-	case err != nil:
-		n, status = &notice{Text: strings.TrimSpace(text + " " + err.Error()), Problem: true}, http.StatusUnprocessableEntity
-	case text != "":
-		n = said(text)
-	}
-	s.show(w, s.page(machinesPath), nil, v, n, status)
+func (s *Server) machineRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/machines/settings", act(s.changeSettings))
+	mux.HandleFunc("POST /api/machines/pause", act(s.pause))
+	mux.HandleFunc("POST /api/machines/check", ask(s.checkMachine))
+	mux.Handle("POST /api/machines/add", s.inTerminal(errors.New(refusedWithoutTerminal("add Machines", "ibx machine add NAME")), act(s.addMachine)))
+	mux.HandleFunc("POST /api/machines/decline", act(s.declineMachine))
+	mux.HandleFunc("POST /api/machines/remove", act(s.removeMachine))
 }
 
-func (s *Server) checkMachine(v *addView, name string) error {
+func (s *Server) suggestions(url.Values) (any, error) {
+	found, err := s.ops.SuggestMachines()
+	v := api.Suggestions{Machines: []api.Suggestion{}, Notes: append([]string{}, found.Notes...)}
+	if err != nil {
+		v.Problem = "ibx couldn't look for Machines to suggest: " + err.Error()
+	}
+	for _, m := range found.Machines {
+		v.Machines = append(v.Machines, api.Suggestion{Name: m.Name, From: append([]string{}, m.From...), Offline: m.Offline})
+	}
+	return v, nil
+}
+
+func (s *Server) checkMachine(r api.NamedMachine) (api.MachineCheck, error) {
+	name := strings.TrimSpace(r.Machine)
 	report, err := s.ops.CheckMachine(name)
 	if err != nil {
-		return err
+		return api.MachineCheck{}, err
 	}
-	v.Check = &report
+	v := api.MachineCheck{Machine: name, Report: report.Describe()}
 	if err := report.Ready(); err != nil {
 		s.ops.DeclineMachine(report)
-		return err
+		v.Problem = err.Error()
+		return v, nil
 	}
-	if !s.desk.give {
+	if !s.options.Approve {
 		s.ops.DeclineMachine(report)
-		return nil
+		return v, nil
 	}
 	s.checks.put(report)
 	v.Approvable = true
-	return nil
+	return v, nil
 }
 
-func (s *Server) addMachine(name string) (string, error) {
-	report, ok := s.checks.take(name)
+func (s *Server) addMachine(r api.NamedMachine) (string, error) {
+	report, ok := s.checks.take(r.Machine)
 	if !ok {
-		return "", fmt.Errorf("ibx has no check of %s waiting for approval; check it again", name)
+		return "", fmt.Errorf("ibx has no check of %s waiting for approval; check it again", r.Machine)
 	}
 	result, err := s.ops.AddMachine(report)
 	var text string
 	if result.Command != "" {
-		text = fmt.Sprintf("Test command `%s` on %s printed: %s.", result.Command, name, result.Output)
+		text = fmt.Sprintf("Test command `%s` on %s printed: %s. ", result.Command, r.Machine, result.Output)
 	}
 	if err != nil {
-		return text, err
+		return "", errors.New(text + err.Error())
 	}
-	return strings.TrimSpace(text + " Added " + name + " to the Pool."), nil
+	return text + "Added " + r.Machine + " to the Pool.", nil
+}
+
+func (s *Server) declineMachine(r api.NamedMachine) (string, error) {
+	if report, ok := s.checks.take(r.Machine); ok {
+		s.ops.DeclineMachine(report)
+	}
+	return "Nothing installed; " + r.Machine + " is not in the Pool.", nil
+}
+
+func (s *Server) removeMachine(r api.RemoveMachine) (string, error) {
+	if err := s.ops.RemoveMachine(r.Machine, r.Forget); err != nil {
+		return "", err
+	}
+	if r.Forget {
+		return "Took " + r.Machine + " out of the Pool; its Mirrors and helper stay on it.", nil
+	}
+	return "Removed " + r.Machine + " with its Mirrors and helper.", nil
 }
 
 func (s *Server) machineSettings(url.Values) (any, error) {
@@ -195,8 +153,4 @@ func (s *Server) pause(p api.Pause) (string, error) {
 		return "Paused " + p.Machine + ".", nil
 	}
 	return "Resumed " + p.Machine + ".", nil
-}
-
-func join(s []string) string {
-	return strings.Join(s, ", ")
 }
