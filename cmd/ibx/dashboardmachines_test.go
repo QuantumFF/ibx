@@ -190,13 +190,39 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 		value, err := chromedp.Run(ctx, chromedp.Value(limit))
 		return err == nil && value == "5"
 	})
+	saveAgain := func(want string) string {
+		press(t, ctx, "save-"+m.Name, "Saved the settings of "+m.Name+".")
+		var shown string
+		waitUntil(t, "ibx machine settings to print "+want, 10*time.Second, func() bool {
+			shown = settings()
+			return strings.Contains(shown, want+"\n")
+		})
+		return shown
+	}
 	if err := chromedp.Do(ctx, chromedp.SetValue(typed, ""), chromedp.SendKeys(typed, "steam")); err != nil {
 		t.Fatal(err)
 	}
-	press(t, ctx, "save-"+m.Name, "Saved the settings of "+m.Name+".")
-	shown = settings()
-	if !strings.Contains(shown, "not_while_running steam\n") || !strings.Contains(shown, "run_limit 5\n") {
+	if shown := saveAgain("not_while_running steam"); !strings.Contains(shown, "run_limit 5\n") {
 		t.Errorf("saving after ibx machine set should send only not_while_running, but ibx machine settings printed\n%s", shown)
+	}
+
+	unattended := chromedp.ID("setting-" + m.Name + "-unattended_limit")
+	if err := chromedp.Do(ctx, chromedp.SetValue(unattended, ""), chromedp.SendKeys(unattended, "10m")); err != nil {
+		t.Fatal(err)
+	}
+	saveAgain("unattended_limit 10m0s")
+	if exit, _, stderr := run(t, s.sender.Command(s.ibx, "machine", "set", m.Name, "unattended_limit", "20m")); exit != 0 {
+		t.Fatalf("ibx machine set exited %d\nstderr %q", exit, stderr)
+	}
+	waitUntil(t, "the page to show the unattended_limit set by ibx machine set", 10*time.Second, func() bool {
+		value, err := chromedp.Run(ctx, chromedp.Value(unattended))
+		return err == nil && value == "20m0s"
+	})
+	if err := chromedp.Do(ctx, chromedp.SetValue(typed, ""), chromedp.SendKeys(typed, "cs2")); err != nil {
+		t.Fatal(err)
+	}
+	if shown := saveAgain("not_while_running cs2"); !strings.Contains(shown, "unattended_limit 20m0s\n") {
+		t.Errorf("a saved edit the helper stored normalised should not be sent again, but ibx machine settings printed\n%s", shown)
 	}
 
 	m.Cut(t)

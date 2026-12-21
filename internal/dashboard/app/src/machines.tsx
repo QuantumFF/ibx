@@ -52,20 +52,30 @@ function SettingsForm({ machine }: { machine: MachineSettings }) {
       return kept.length === Object.keys(was).length ? was : Object.fromEntries(kept)
     })
   }, [machine.settings])
-  const edit = (name: string, value: string) => setEdited((e) => ({ ...e, [name]: value }))
+  const edit = (name: string, value: string, live: string) =>
+    setEdited((e) => {
+      const { [name]: _, ...others } = e
+      return value === live ? others : { ...others, [name]: value }
+    })
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    const sent = edited
     const request: ChangeSettings = {
       machine: machine.name,
       settings: machine.settings.map((s) => ({
         name: s.name,
-        value: edited[s.name] ?? s.value,
+        value: sent[s.name] ?? s.value,
         was: s.value,
       })),
     }
     setSaving(true)
-    await act("/api/machines/settings", request)
+    const notice = await act("/api/machines/settings", request)
     setSaving(false)
+    if (!notice.problem) {
+      setEdited((e) =>
+        Object.fromEntries(Object.entries(e).filter(([name, value]) => sent[name] !== value)),
+      )
+    }
   }
   return (
     <form onSubmit={save} className="grid gap-4">
@@ -81,14 +91,14 @@ function SettingsForm({ machine }: { machine: MachineSettings }) {
                   id={id}
                   items={s.choices.map((choice) => ({ value: choice, label: choice }))}
                   value={edited[s.name] ?? s.value}
-                  onChange={(value) => edit(s.name, value)}
+                  onChange={(value) => edit(s.name, value, s.value)}
                 />
               ) : (
                 <Input
                   id={id}
                   name={s.name}
                   value={edited[s.name] ?? s.value}
-                  onValueChange={(value) => edit(s.name, value)}
+                  onValueChange={(value) => edit(s.name, value, s.value)}
                   autoComplete="off"
                   spellCheck={false}
                   className={control}
