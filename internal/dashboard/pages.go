@@ -23,6 +23,7 @@ type page struct {
 	Lede   string
 	Parent string
 	Hidden bool
+	App    bool
 	file   string
 	load   func(Operations, url.Values) (any, error)
 	still  func(Operations, url.Values) (any, error)
@@ -85,7 +86,7 @@ func problem(err error) *notice {
 func newPages() ([]*page, error) {
 	pages := []*page{
 		{Path: "/", Title: "Pool", Group: "Now", Icon: "layout-dashboard", Lede: "What every Machine is doing, what waits, and how Runs went.", file: "pool.html", load: loadPool, tools: poolControls},
-		{Path: "/queue", Title: "Queue", Group: "Now", Icon: "list-ordered", Lede: "Runs waiting for a Machine with room, in the order each Machine takes them.", file: "queue.html", load: loadQueue},
+		{Path: "/queue", Title: "Queue", Group: "Now", Icon: "list-ordered", Lede: "Runs waiting for a Machine with room, in the order each Machine takes them.", App: true, file: "queue.html", load: loadQueue},
 		{Path: approvalsPath, Title: "Approvals", Group: "Now", Icon: "shield-check", Lede: "sudo commands and Project settings that wait for a person. Runs that need them wait too.", file: "approvals.html", load: loadApprovals},
 		{Path: "/runs", Title: "Runs", Group: "History", Icon: "history", Lede: "Every Run in the log on this computer, newest first.", file: "runs.html", load: searchRuns, still: runsControls},
 		{Path: "/run", Title: "Run", Group: "History", Icon: "terminal", Lede: "One Run's command, output and timing.", Parent: "/runs", Hidden: true, file: "run.html", load: loadRun},

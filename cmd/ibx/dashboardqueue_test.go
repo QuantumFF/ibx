@@ -53,16 +53,7 @@ func waitForOrder(t *testing.T, q *queued, ctx context.Context, want []string) {
 	})
 }
 
-func focusedID(t *testing.T, ctx context.Context) string {
-	t.Helper()
-	id, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.activeElement.id`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return id
-}
-
-func TestTheDashboardReordersTheQueueByKeyboardAndPointer(t *testing.T) {
+func TestTheQueuePageShowsWhatIbxQueueListsAndFollowsIt(t *testing.T) {
 	t.Parallel()
 	ctx := openBrowser(t)
 	q := newQueued(t, map[string]string{"a.txt": "a\n"})
@@ -93,28 +84,29 @@ func TestTheDashboardReordersTheQueueByKeyboardAndPointer(t *testing.T) {
 		t.Errorf("the page gives the reason %q for the second Run in the Queue", reason)
 	}
 
+	if err := chromedp.Do(ctx, chromedp.KeyEvent("\t"), chromedp.KeyEvent("\r")); err != nil {
+		t.Fatal(err)
+	}
+	if focused, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.activeElement.id`)); err != nil || focused != "content" {
+		t.Errorf("Tab then Enter put the focus on %q, want the skip link to move it to the content: %v", focused, err)
+	}
 	checkAccessibility(t, ctx, 1280, 900)
 	checkAccessibility(t, ctx, 360, 740)
 
-	up := "move-up-" + q.machine.Name + "-" + third
-	if err := chromedp.Do(ctx, chromedp.Focus(chromedp.ID(up)), chromedp.KeyEvent("\r")); err != nil {
-		t.Fatal(err)
+	if exit, _, stderr := run(t, q.sender.Command(q.ibx, "queue", "move", third, "1")); exit != 0 {
+		t.Fatalf("ibx queue move exited %d\nstderr %q", exit, stderr)
 	}
 	waitForOrder(t, q, ctx, []string{"1 echo third", "2 echo second"})
-	time.Sleep(3 * time.Second)
-	if focused := focusedID(t, ctx); focused != up {
-		t.Errorf("after moving by keyboard and a live update, the focus is on %q, want %q", focused, up)
-	}
-	if said, err := chromedp.Run(ctx, chromedp.Text(chromedp.ID("notice"))); err != nil || said != "Moved echo third up to number 1" {
-		t.Errorf("the page announced %q after the move, want it to say where the Run went: %v", said, err)
-	}
 
-	down := "move-down-" + q.machine.Name + "-" + third
-	if err := chromedp.Do(ctx, chromedp.Click(chromedp.ID(down))); err != nil {
-		t.Fatal(err)
+	if err := chromedp.Cancel(ctx); err != nil {
+		t.Fatalf("closing the browser: %v", err)
 	}
-	waitForOrder(t, q, ctx, []string{"1 echo second", "2 echo third"})
-	if focused := focusedID(t, ctx); focused != down {
-		t.Errorf("after moving by pointer, the focus is on %q, want %q", focused, down)
+	select {
+	case err := <-d.done:
+		if err != nil {
+			t.Errorf("ibx dashboard ended with %v", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Error("ibx dashboard still runs after the Queue page closed")
 	}
 }

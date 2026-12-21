@@ -1,6 +1,6 @@
 # The dashboard is a React app on ui-sdk with shadcn's look, built with Bun
 
-Not built yet. Once built, it replaces [ADR 0053](0053-the-dashboard-is-shadcn-on-black-with-ui-sdk-served-from-its-own-files.md) and the page parts of [ADR 0046](0046-the-dashboard-answers-only-its-opening-link-and-stops-when-the-page-closes.md).
+Being built: the Queue page is in the app, and the other pages are still served as ADR 0046 describes. Once every page is in it, it replaces [ADR 0053](0053-the-dashboard-is-shadcn-on-black-with-ui-sdk-served-from-its-own-files.md) and the page parts of [ADR 0046](0046-the-dashboard-answers-only-its-opening-link-and-stops-when-the-page-closes.md).
 
 The stand-in dashboard copies shadcn's colours into hand-written CSS, and every feature hits a workaround: SVG charts and ui-sdk meters because the policy blocks inline styles, a partial-update diff in `live.js`, ui-sdk's button and select left out because they broke the forms. The person wants shadcn's real look and charts, and pages that are quick to add. The dashboard is now always running and reached from a phone ([ADR 0057](0057-the-dashboard-is-a-background-service-that-paired-devices-reach-over-tailscale.md)), which makes it the main way to drive ibx, so a frontend stack is worth what it costs.
 
@@ -20,9 +20,27 @@ Each page reads JSON from `/api/`, served from `dashboard.Operations`. Live data
 
 The page now renders JSON in the browser, which ADR 0046 rejected because it needed the markup twice. With React the browser draws the markup once, and the first answer is a shell rather than a page that reads without JavaScript.
 
+Pages move into the app one at a time. Until the last one moves, a page in the app is marked in two places, `App` in `newPages` so the server answers its path with the app's shell, and `inApp` in the app's page list so the sidebar links to it inside the app; the sidebar's other links load the server-rendered page.
+
+### API types
+
+The types the API sends are exported structs with `json` tags in `internal/dashboard/api`, and tygo, pinned as a `go tool`, writes them to `src/api.gen.ts`. They aren't the types of `run` or `helper`: tygo drops unexported and embedded structs without a word, and the helper's wire protocol shouldn't become the browser's contract by accident. An endpoint that already existed keeps its JSON, as `/api/queue` does through `api.Queued`. `scripts/check` regenerates the file and fails when it differs, and `--fix` writes it.
+
+### Live data
+
+One stream serves every page: `/events?api=<path>` streams the answer of a `GET` API path, so a page shows exactly what its endpoint gives and has nothing to fetch first. The server reloads it every 2 seconds and sends a `data` event only when its JSON changed. When loading fails it sends a `problem` event with the reason, and an empty one when the problem goes away; a `data` event can come with it, because some answers, such as the Queue when one Machine doesn't answer, are partial rather than missing. A path the stream doesn't know answers 404. The stream counts toward stopping the server like the page streams of ADR 0046, which keep running beside it until the last page moves.
+
+### Layout and the status line
+
+The layout draws the sidebar, one `h1` with the page's lede from the app's page list, the skip link and the status line, so a page draws only its content. The status line is a persistent `#notice` paragraph, `role="status"`, `role="alert"` for a problem: ui-sdk's Toast disappears after a time, and the browser tests and ADR 0046 rely on a line that keeps saying what the last action did. A page writes to it through `useNotice`, and it clears when the page changes.
+
+### Toolchain details
+
+Routes are code, not files: TanStack's file routes generate a route file full of comments. Vite and `tsc` run as `bun --bun`, since their scripts start Node through their shebang otherwise. Biome runs from the app's folder, which holds its `biome.json`. The build goes to `app/dist/build`, which isn't committed; `app/dist/placeholder.html` is, and the server answers every app page with it when there's no build, so a fresh clone builds and tests. The no-comments check reads `.ts`, `.tsx` and `.css` files, skips `node_modules`, `dist` and any folder with its own `LICENSE` (a copy of another project, like ui-sdk's files in `web/static`), and exempts a file whose first line says `Code generated ... DO NOT EDIT.`.
+
 ## Content Security Policy
 
-`script-src 'self'` stays, so only the dashboard's own scripts run. Inline styles are allowed, because charts and positioned popups set `style` attributes. `frame-ancestors 'none'` is added.
+`script-src 'self'` stays, so only the dashboard's own scripts run. Inline styles are allowed, because charts and positioned popups set `style` attributes. `frame-ancestors 'none'` is added. `form-action 'self'` and `base-uri 'none'` stay, since the server-rendered pages still post forms. The guard sets one policy for every answer, the server-rendered pages included.
 
 ## Tests
 

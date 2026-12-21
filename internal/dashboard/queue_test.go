@@ -1,6 +1,7 @@
 package dashboard_test
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -21,15 +22,16 @@ type move struct {
 
 type waitingPool struct {
 	pool
-	mu    sync.Mutex
-	queue []run.Queued
-	moves []move
+	mu      sync.Mutex
+	queue   []run.Queued
+	moves   []move
+	trouble error
 }
 
 func (p *waitingPool) Queue() ([]run.Queued, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return slices.Clone(p.queue), nil
+	return slices.Clone(p.queue), p.trouble
 }
 
 func (p *waitingPool) MoveInQueue(id string, position int) error {
@@ -53,16 +55,30 @@ func newWaitingPool() *waitingPool {
 	}}
 }
 
-func TestTheQueuePageShowsEachRunsPlaceAndWhyItWaits(t *testing.T) {
+func TestTheQueueAPIGivesEachRunsPlaceAndWhyItWaits(t *testing.T) {
 	s := open(t, newWaitingPool(), defaults())
-	status, body := s.get(t, "/queue")
-	if status != http.StatusOK {
-		t.Fatalf("/queue answered %d\n%s", status, body)
+	status, body := s.get(t, "/api/queue")
+	var queue []map[string]any
+	if err := json.Unmarshal([]byte(body), &queue); status != http.StatusOK || err != nil || len(queue) != 2 {
+		t.Fatalf("/api/queue answered %d %q: %v", status, body, err)
 	}
-	for _, want := range []string{"Number 1", "make lint", "Number 2", "make test", "Why it waits: desk is full, with 1 Run going and 1 waiting ahead in its Queue", `id="move-up-desk-bb"`, `id="move-down-desk-aa"`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the Queue page doesn't say %q\n%s", want, body)
+	second := queue[1]
+	for key, want := range map[string]any{"machine": "desk", "position": 2.0, "run": "bb", "command": "make test", "from": "laptop", "reason": "desk is full, with 1 Run going and 1 waiting ahead in its Queue, and a limit of 1 Run"} {
+		if second[key] != want {
+			t.Errorf("the second Run's %s is %v, want %v", key, second[key], want)
 		}
+	}
+	for _, key := range []string{"since", "checkout", "order"} {
+		if _, ok := second[key]; !ok {
+			t.Errorf("the second Run has no %s", key)
+		}
+	}
+}
+
+func TestAnEmptyQueueIsAnEmptyList(t *testing.T) {
+	s := open(t, &waitingPool{}, defaults())
+	if status, body := s.get(t, "/api/queue"); status != http.StatusOK || strings.TrimSpace(body) != "[]" {
+		t.Errorf("/api/queue answered %d %q, want an empty list", status, body)
 	}
 }
 

@@ -5,8 +5,18 @@ import (
 	"net/url"
 	"strconv"
 
+	"github.com/QuantumFF/ibx/internal/dashboard/api"
 	"github.com/QuantumFF/ibx/internal/run"
 )
+
+func (s *Server) queue(url.Values) (any, error) {
+	queued, err := s.ops.Queue()
+	list := make([]api.Queued, 0, len(queued))
+	for _, q := range queued {
+		list = append(list, api.Queued{Machine: q.Machine, Position: q.Position, Reason: q.Reason, Run: q.Run, Command: q.Command, Checkout: q.Checkout, From: q.From, Since: q.Since, Order: q.Order})
+	}
+	return list, err
+}
 
 type queueView struct {
 	Machines []machineQueue
