@@ -68,6 +68,6 @@ export const pages: Page[] = [
     group: "Setup",
     icon: FolderGit2,
     lede: "Each Project's Checkouts, permissions, Project Secrets and settings.",
-    inApp: false,
+    inApp: true,
   },
 ]

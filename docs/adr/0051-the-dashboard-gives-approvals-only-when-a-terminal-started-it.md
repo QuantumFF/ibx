@@ -10,6 +10,8 @@ An agent can run `ibx dashboard` too: it prints the opening link, and a program 
 
 The same holds for every other action whose terminal command runs only in an interactive terminal: giving a permission (`ibx permission allow`), saving a Project Secret (`ibx secret set`) and adding a Machine (`ibx machine add`). A dashboard started without one hides those buttons and forms, says which command to run instead, and answers their requests with 403. Checking a Machine still works there, since it installs nothing. Withdrawing a permission, deleting a Project Secret and changing Machine settings need no terminal, on the page or in the terminal.
 
+The React app learns which kind of dashboard it is from `GET /api/terminal`, which answers `{"started": true}` or `false`, once per page load: it can't change while the server runs. The server refuses the action by itself, so the app hiding a button is for the person, not the guard.
+
 ## Every Project's settings
 
 `ibx approvals` shows the settings of the Checkout it runs in, but the dashboard runs in no Checkout. It asks every Checkout ibx knows on this Sender, the same list the Projects page shows ([ADR 0052](0052-the-projects-page-edits-settings-secrets-and-permissions-through-forms.md)): `internal/known` keeps the roots in `checkouts.json`, and `ibx run`, `ibx project`, `ibx settings`, `ibx approvals` and the other commands that work in a Checkout add it. A Run that waits for its settings has gone through `ibx run`, so its Checkout is known. Listing looks each root up again, so a Checkout that was deleted drops off, and asks each for its settings, so one whose settings were approved drops off too. Every worktree holding the same file shares one approval, so the list shows it once.

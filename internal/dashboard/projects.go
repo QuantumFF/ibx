@@ -4,90 +4,49 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/QuantumFF/ibx/internal/dashboard/api"
 )
 
-const (
-	projectsPath  = "/projects"
-	settingsLimit = 1 << 20
-)
+const projectsPath = "/projects"
 
-type projectsView struct {
-	Give     bool
-	Projects []ProjectState
-	Draft    string
-	Invalid  string
-}
-
-func (v projectsView) Settings(c CheckoutState) string {
-	if c.Root == v.Invalid {
-		return v.Draft
+func (s *Server) projects(url.Values) (any, error) {
+	states, err := s.ops.Projects()
+	list := make([]api.Project, 0, len(states))
+	for _, p := range states {
+		shown := api.Project{ID: p.ID, SecretsProblem: p.SecretsProblem, Checkouts: []api.Checkout{}, Secrets: []api.ProjectSecret{}, Machines: []api.Permission{}}
+		for _, c := range p.Checkouts {
+			withheld := c.Withheld
+			if withheld == nil {
+				withheld = []string{}
+			}
+			shown.Checkouts = append(shown.Checkouts, api.Checkout{Root: c.Root, Settings: c.Settings, Exists: c.Exists, Trust: c.Trust, Problem: c.Problem, Withheld: withheld})
+		}
+		for _, secret := range p.Secrets {
+			shown.Secrets = append(shown.Secrets, api.ProjectSecret{Name: secret.Name, Commands: secret.Commands, Saved: secret.Saved})
+		}
+		for _, m := range p.Machines {
+			shown.Machines = append(shown.Machines, api.Permission{Machine: m.Machine, Allowed: m.Allowed, Given: m.Given})
+		}
+		list = append(list, shown)
 	}
-	return c.Settings
+	return list, err
 }
-
-func loadProjects(ops Operations, _ url.Values) (any, error) {
-	projects, err := ops.Projects()
-	return projectsView{Give: gives(ops), Projects: projects}, err
-}
-
-type action func(Operations, url.Values) (string, error)
 
 func (s *Server) projectRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/projects", func(w http.ResponseWriter, r *http.Request) {
-		projects, err := s.ops.Projects()
-		answer(w, projects, err)
-	})
-	actions := map[string]action{
-		"settings": func(ops Operations, f url.Values) (string, error) {
-			return ops.SaveSettings(f.Get("checkout"), []byte(strings.ReplaceAll(f.Get("settings"), "\r\n", "\n")))
-		},
-		"secrets/set": func(ops Operations, f url.Values) (string, error) {
-			return ops.SetSecret(f.Get("project"), f.Get("name"), f.Get("value"))
-		},
-		"secrets/delete": func(ops Operations, f url.Values) (string, error) {
-			return ops.DeleteSecret(f.Get("project"), f.Get("name"))
-		},
-		"permissions/allow": func(ops Operations, f url.Values) (string, error) {
-			return ops.Allow(f.Get("project"), f.Get("machine"))
-		},
-		"permissions/withdraw": func(ops Operations, f url.Values) (string, error) {
-			return ops.Withdraw(f.Get("project"), f.Get("machine"))
-		},
-	}
-	byPerson := map[string]string{
-		"secrets/set":       refusedWithoutTerminal("save Project Secrets", "ibx secret set NAME"),
-		"permissions/allow": refusedWithoutTerminal("give permissions", "ibx permission allow MACHINE"),
-	}
-	for path, do := range actions {
-		mux.HandleFunc("POST "+projectsPath+"/"+path, func(w http.ResponseWriter, r *http.Request) {
-			if refusal, ok := byPerson[path]; ok && !s.desk.give {
-				http.Error(w, refusal, http.StatusForbidden)
-				return
-			}
-			s.act(w, r, do)
-		})
-	}
-}
-
-func (s *Server) act(w http.ResponseWriter, r *http.Request, do action) {
-	r.Body = http.MaxBytesReader(w, r.Body, settingsLimit)
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	message, err := do(s.ops, r.PostForm)
-	if err == nil {
-		s.done(w, r, projectsPath, nil, message)
-		return
-	}
-	projects, loadErr := s.ops.Projects()
-	if loadErr != nil {
-		http.Error(w, loadErr.Error(), http.StatusInternalServerError)
-		return
-	}
-	still := projectsView{Give: s.desk.give, Projects: projects}
-	if r.PostForm.Has("settings") {
-		still.Invalid, still.Draft = r.PostForm.Get("checkout"), strings.ReplaceAll(r.PostForm.Get("settings"), "\r\n", "\n")
-	}
-	s.show(w, s.page(projectsPath), nil, still, problem(err), http.StatusUnprocessableEntity)
+	mux.HandleFunc("POST /api/projects/settings", act(func(r api.SaveSettings) (string, error) {
+		return s.ops.SaveSettings(r.Checkout, []byte(strings.ReplaceAll(r.Settings, "\r\n", "\n")))
+	}))
+	mux.HandleFunc("POST /api/projects/secrets/set", s.byPerson(refusedWithoutTerminal("save Project Secrets", "ibx secret set NAME"), act(func(r api.SetSecret) (string, error) {
+		return s.ops.SetSecret(r.Project, r.Name, r.Value)
+	})))
+	mux.HandleFunc("POST /api/projects/secrets/delete", act(func(r api.DeleteSecret) (string, error) {
+		return s.ops.DeleteSecret(r.Project, r.Name)
+	}))
+	mux.HandleFunc("POST /api/projects/permissions/allow", s.byPerson(refusedWithoutTerminal("give permissions", "ibx permission allow MACHINE"), act(func(r api.ChangePermission) (string, error) {
+		return s.ops.Allow(r.Project, r.Machine)
+	})))
+	mux.HandleFunc("POST /api/projects/permissions/withdraw", act(func(r api.ChangePermission) (string, error) {
+		return s.ops.Withdraw(r.Project, r.Machine)
+	}))
 }

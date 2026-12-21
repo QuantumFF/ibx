@@ -23,5 +23,9 @@ export async function act(path: string, request: unknown): Promise<Notice> {
 
 export function useAct() {
   const say = useNotice()
-  return async (path: string, request: unknown) => say(await act(path, request))
+  return async (path: string, request: unknown) => {
+    const notice = await act(path, request)
+    say(notice)
+    return notice
+  }
 }
