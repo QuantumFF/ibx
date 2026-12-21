@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -344,6 +345,10 @@ func TestTheDashboardShowsWhatTheTerminalReportsAndStopsWhenClosed(t *testing.T)
 		said, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.getElementById("activity-heading")?.textContent ?? ""`))
 		return err == nil && said == "Runs per hour"
 	})
+	marked, err := chromedp.Run(ctx, chromedp.Evaluate[[]string](`[...document.querySelectorAll('nav[aria-label="Period"] a')].filter(a => getComputedStyle(a).backgroundColor !== "rgba(0, 0, 0, 0)").map(a => a.textContent)`))
+	if err != nil || !slices.Equal(marked, []string{"24 hours"}) {
+		t.Errorf("with an unknown period the chips %q look chosen, want the 24 hours the server counted: %v", marked, err)
+	}
 
 	if err := chromedp.Cancel(ctx); err != nil {
 		t.Fatalf("closing the browser: %v", err)

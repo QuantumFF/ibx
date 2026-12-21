@@ -843,7 +843,7 @@ function Periods({ stats, chosen }: { stats?: Stats; chosen: string }) {
           search={i === 0 ? {} : { period: p.name }}
           activeOptions={{ exact: true, includeSearch: true }}
           data-chosen={p.name === chosen}
-          className="rounded-md px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground"
+          className="rounded-md px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground data-[chosen=true]:bg-accent data-[chosen=true]:font-medium data-[chosen=true]:text-foreground"
         >
           {p.label}
         </Link>
