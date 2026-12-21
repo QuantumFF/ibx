@@ -14,8 +14,6 @@ import (
 	"github.com/QuantumFF/ibx/internal/machine"
 )
 
-const formLimit = 64 << 10
-
 type pendingChecks struct {
 	mu      sync.Mutex
 	reports map[string]machine.Report

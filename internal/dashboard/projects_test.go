@@ -133,6 +133,16 @@ func TestSettingsEditedOnThePageAreSaved(t *testing.T) {
 	}
 }
 
+func TestLongSettingsAreSaved(t *testing.T) {
+	t.Parallel()
+	ops := newProjects()
+	s := open(t, ops, defaults())
+	long := "returned = [\"" + strings.Repeat("a", 512<<10) + "\"]\n"
+	if status, body := s.act(t, "/api/projects/settings", map[string]string{"checkout": "/home/me/app", "settings": long}); status != http.StatusOK || ops.saved["/home/me/app"] != long {
+		t.Errorf("saving 512 KiB of settings answered %d %q", status, body)
+	}
+}
+
 func TestInvalidSettingsAreRefusedWithTheReason(t *testing.T) {
 	t.Parallel()
 	ops := newProjects()
