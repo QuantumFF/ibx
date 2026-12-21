@@ -56,6 +56,36 @@ export interface Dashboard {
 }
 
 //////////
+// source: machines.go
+
+export interface MachineSettings {
+  name: string;
+  sender: boolean;
+  unchangeable: string;
+  paused: boolean;
+  settings: Setting[];
+}
+export interface Setting {
+  name: string;
+  value: string;
+  choices: string[];
+  hint: string;
+}
+export interface ChangeSettings {
+  machine: string;
+  settings: SettingField[];
+}
+export interface SettingField {
+  name: string;
+  value: string;
+  was: string;
+}
+export interface Pause {
+  machine: string;
+  paused: boolean;
+}
+
+//////////
 // source: pool.go
 
 export interface Pool {

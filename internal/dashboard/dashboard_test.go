@@ -324,7 +324,7 @@ func TestTheServerStopsWhenThePageCloses(t *testing.T) {
 	c := browser(t)
 	get(t, c, s.server.Link(), nil)
 	ctx, cancel := context.WithCancel(context.Background())
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base(t, s.server.Link())+"/events?page=/machines", nil)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base(t, s.server.Link())+"/events?api=/api/queue", nil)
 	resp, err := c.Do(req)
 	if err != nil {
 		t.Fatal(err)

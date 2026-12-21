@@ -10,6 +10,7 @@ import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { Approvals } from "./approvals"
 import { Layout } from "./layout"
+import { Machines } from "./machines"
 import { Pool, validatePoolSearch } from "./pool"
 import { Projects } from "./projects"
 import { Queue } from "./queue"
@@ -27,6 +28,8 @@ const pool = createRoute({
 })
 
 const queue = createRoute({ getParentRoute: () => root, path: "/queue", component: Queue })
+
+const machines = createRoute({ getParentRoute: () => root, path: "/machines", component: Machines })
 
 const approvals = createRoute({
   getParentRoute: () => root,
@@ -59,7 +62,7 @@ const run = createRoute({
 })
 
 const router = createRouter({
-  routeTree: root.addChildren([pool, queue, approvals, runs, run, projects]),
+  routeTree: root.addChildren([pool, queue, machines, approvals, runs, run, projects]),
   parseSearch: parseSearchWith((value) => value),
   stringifySearch: stringifySearchWith(String),
 })

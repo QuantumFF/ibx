@@ -71,7 +71,7 @@ export const pages: Page[] = [
     group: "Setup",
     icon: Server,
     lede: "Add, Pause and remove Machines, and change their settings.",
-    inApp: false,
+    inApp: true,
   },
   {
     path: "/projects",
