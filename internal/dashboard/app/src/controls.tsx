@@ -34,14 +34,16 @@ type ChoiceProps = {
   id: string
   items: Item[]
   value: string
+  readOnly?: boolean
   onChange: (value: string) => void
 }
 
-export function Choice({ id, items, value, onChange }: ChoiceProps) {
+export function Choice({ id, items, value, readOnly, onChange }: ChoiceProps) {
   return (
     <Select
       items={items}
       value={value}
+      readOnly={readOnly}
       onValueChange={(chosen) => typeof chosen === "string" && onChange(chosen)}
     >
       <SelectTrigger id={id} className={`${control} flex items-center justify-between gap-2`}>

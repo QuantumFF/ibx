@@ -19,6 +19,7 @@ import type {
   NamedMachine,
   Pause,
   RemoveMachine,
+  Setting,
   Suggestions,
 } from "./api.gen"
 import { button, Choice, control, destructive, primary, section } from "./controls"
@@ -40,48 +41,61 @@ function PauseButton({ machine }: { machine: MachineSettings }) {
   )
 }
 
+type Sent = { value: string; was: string }
+
+type Form = { edited: Record<string, string>; saved: Record<string, Sent> }
+
+function keep<T>(record: Record<string, T>, wanted: (name: string, value: T) => boolean) {
+  return Object.fromEntries(Object.entries(record).filter(([name, value]) => wanted(name, value)))
+}
+
 function SettingsForm({ machine }: { machine: MachineSettings }) {
   const act = useAct()
-  const [edited, setEdited] = useState<Record<string, string>>({})
-  const [saved, setSaved] = useState<{ values: Record<string, string>; done: boolean }>()
+  const [form, setForm] = useState<Form>({ edited: {}, saved: {} })
   const [saving, setSaving] = useState(false)
   useEffect(() => {
-    setEdited((was) => {
-      const kept = Object.entries(was).filter(([name, value]) =>
-        machine.settings.some((s) => s.name === name && s.value !== value),
-      )
-      return kept.length === Object.keys(was).length ? was : Object.fromEntries(kept)
+    const live = new Map(machine.settings.map((s) => [s.name, s.value]))
+    setForm(({ edited, saved }) => {
+      const kept = keep(saved, (name, sent) => live.get(name) === sent.was)
+      return {
+        saved: kept,
+        edited: keep(
+          edited,
+          (name, value) => live.has(name) && (name in kept || live.get(name) !== value),
+        ),
+      }
     })
-    setSaved((was) => (was?.done ? undefined : was))
   }, [machine.settings])
-  const shown = (name: string, live: string) => edited[name] ?? saved?.values[name] ?? live
-  const edit = (name: string, value: string, live: string) =>
-    setEdited((e) => {
-      const { [name]: _, ...others } = e
-      return value === (saved?.values[name] ?? live) ? others : { ...others, [name]: value }
-    })
+  const acknowledged = (s: Setting) => form.saved[s.name]?.value ?? s.value
+  const shown = (s: Setting) => form.edited[s.name] ?? acknowledged(s)
+  const edit = (s: Setting, value: string) =>
+    setForm(({ edited: { [s.name]: _, ...others }, saved }) => ({
+      saved,
+      edited: value === (saved[s.name]?.value ?? s.value) ? others : { ...others, [s.name]: value },
+    }))
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const sent = edited
+    const sent = form.edited
     const request: ChangeSettings = {
       machine: machine.name,
       settings: machine.settings.map((s) => ({
         name: s.name,
-        value: sent[s.name] ?? s.value,
-        was: s.value,
+        value: shown(s),
+        was: acknowledged(s),
       })),
     }
-    setSaved({ values: sent, done: false })
+    const sending = request.settings.filter((s) => s.name in sent)
+    setForm(({ edited, saved }) => ({
+      edited,
+      saved: { ...saved, ...Object.fromEntries(sending.map(({ name, ...s }) => [name, s])) },
+    }))
     setSaving(true)
     const notice = await act("/api/machines/settings", request)
     setSaving(false)
-    if (notice.problem) {
-      setSaved(undefined)
-      return
-    }
-    setSaved({ values: sent, done: true })
-    setEdited((e) =>
-      Object.fromEntries(Object.entries(e).filter(([name, value]) => sent[name] !== value)),
+    setForm(({ edited, saved }) =>
+      notice.problem
+        ? { edited, saved: keep(saved, (name) => !(name in sent)) }
+        : { edited: keep(edited, (name, value) => sent[name] !== value), saved },
     )
   }
   return (
@@ -97,15 +111,17 @@ function SettingsForm({ machine }: { machine: MachineSettings }) {
                 <Choice
                   id={id}
                   items={s.choices.map((choice) => ({ value: choice, label: choice }))}
-                  value={shown(s.name, s.value)}
-                  onChange={(value) => edit(s.name, value, s.value)}
+                  value={shown(s)}
+                  readOnly={saving}
+                  onChange={(value) => edit(s, value)}
                 />
               ) : (
                 <Input
                   id={id}
                   name={s.name}
-                  value={shown(s.name, s.value)}
-                  onValueChange={(value) => edit(s.name, value, s.value)}
+                  value={shown(s)}
+                  readOnly={saving}
+                  onValueChange={(value) => edit(s, value)}
                   autoComplete="off"
                   spellCheck={false}
                   className={control}
