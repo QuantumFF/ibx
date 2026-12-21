@@ -10,6 +10,9 @@ export interface Move {
   run: string;
   position: number /* int */;
 }
+export interface Stop {
+  run: string;
+}
 
 //////////
 // source: queue.go
@@ -24,4 +27,60 @@ export interface Queued {
   from: string;
   since: string;
   order: number /* int64 */;
+}
+
+//////////
+// source: runs.go
+
+export interface Phase {
+  name: string;
+  tone: string;
+  millis: number /* float64 */;
+}
+export interface LoggedRun {
+  run: string;
+  kind: string;
+  command: string;
+  machine: string;
+  checkout: string;
+  project: string;
+  agent: string;
+  sender: string;
+  reason: string;
+  error: string;
+  start: string;
+  millis: number /* float64 */;
+  exit?: number /* int */;
+  outcome: string;
+  memory: number /* uint64 */;
+  rejoined: boolean;
+  lost: boolean;
+  moved: boolean;
+  repeats: string;
+  phases: Phase[];
+}
+export interface Runs {
+  found: LoggedRun[];
+  problem: string;
+  machines: string[];
+  checkouts: string[];
+}
+export interface Chunk {
+  stderr: boolean;
+  text: string;
+}
+export interface Output {
+  machine: string;
+  command: string;
+  finished: boolean;
+  exit?: number /* int */;
+  ending: string;
+  skipped: number /* int64 */;
+  chunks: Chunk[];
+}
+export interface Run {
+  id: string;
+  output?: Output;
+  unread: string;
+  logged?: LoggedRun;
 }
