@@ -345,9 +345,9 @@ func TestTheDashboardShowsWhatTheTerminalReportsAndStopsWhenClosed(t *testing.T)
 		said, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.getElementById("activity-heading")?.textContent ?? ""`))
 		return err == nil && said == "Runs per hour"
 	})
-	marked, err := chromedp.Run(ctx, chromedp.Evaluate[[]string](`[...document.querySelectorAll('nav[aria-label="Period"] a')].filter(a => getComputedStyle(a).backgroundColor !== "rgba(0, 0, 0, 0)").map(a => a.textContent)`))
-	if err != nil || !slices.Equal(marked, []string{"24 hours"}) {
-		t.Errorf("with an unknown period the chips %q look chosen, want the 24 hours the server counted: %v", marked, err)
+	marked, err := chromedp.Run(ctx, chromedp.Evaluate[[]string](`[...document.querySelectorAll('nav[aria-label="Period"] a')].map(a => a.textContent + " " + a.getAttribute("aria-current"))`))
+	if want := []string{"24 hours page", "7 days null", "30 days null"}; err != nil || !slices.Equal(marked, want) {
+		t.Errorf("with an unknown period the chips and their aria-current are %q, want %q for the 24 hours the server counted: %v", marked, want, err)
 	}
 
 	if err := chromedp.Cancel(ctx); err != nil {

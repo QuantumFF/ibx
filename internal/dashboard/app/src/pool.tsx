@@ -1,4 +1,4 @@
-import { getRouteApi, Link } from "@tanstack/react-router"
+import { getRouteApi, Link, useLinkProps } from "@tanstack/react-router"
 import {
   Activity,
   BatteryCharging,
@@ -23,7 +23,7 @@ import {
 } from "lucide-react"
 import type { ReactNode } from "react"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
-import type { Machine, Pool as PoolData, Share, Stats } from "./api.gen"
+import type { Machine, Period, Pool as PoolData, Share, Stats } from "./api.gen"
 import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "./chart"
 import { cn } from "./cn"
 import { ago, clock, count, exit, signed, size, span, when } from "./format"
@@ -833,20 +833,33 @@ function Phases({ stats }: { stats: Stats }) {
   )
 }
 
+function PeriodChip({
+  period,
+  first,
+  chosen,
+}: {
+  period: Period
+  first: boolean
+  chosen: boolean
+}) {
+  const link = useLinkProps({ to: "/", search: first ? {} : { period: period.name } })
+  return (
+    <a
+      {...link}
+      aria-current={chosen ? "page" : undefined}
+      data-chosen={chosen}
+      className="rounded-md px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground data-[chosen=true]:bg-accent data-[chosen=true]:font-medium data-[chosen=true]:text-foreground"
+    >
+      {period.label}
+    </a>
+  )
+}
+
 function Periods({ stats, chosen }: { stats?: Stats; chosen: string }) {
   return (
     <nav aria-label="Period" className="flex w-fit gap-1 rounded-lg border bg-card p-1">
       {stats?.periods.map((p, i) => (
-        <Link
-          key={p.name}
-          to="/"
-          search={i === 0 ? {} : { period: p.name }}
-          activeOptions={{ exact: true, includeSearch: true }}
-          data-chosen={p.name === chosen}
-          className="rounded-md px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground data-[chosen=true]:bg-accent data-[chosen=true]:font-medium data-[chosen=true]:text-foreground"
-        >
-          {p.label}
-        </Link>
+        <PeriodChip key={p.name} period={p} first={i === 0} chosen={p.name === chosen} />
       ))}
     </nav>
   )

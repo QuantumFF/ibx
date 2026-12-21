@@ -54,7 +54,7 @@ The layout draws the sidebar, one `h1` with the page's lede from the app's page 
 
 ### The period in the address
 
-The Pool's period is the `period` search parameter, and the first period, 24 hours, has none: a route default would rewrite `/` to `/?period=24h`, so the page treats a missing period as the first one instead.
+The Pool's period is the `period` search parameter, and the first period, 24 hours, has none: a route default would rewrite `/` to `/?period=24h`, so the page treats a missing period as the first one instead. The chip of the period the server counted carries `aria-current`, set by the page rather than by the router's match of the address, because `/?period=fortnight` shows the first period while its address matches no chip.
 
 ### Toolchain details
 
