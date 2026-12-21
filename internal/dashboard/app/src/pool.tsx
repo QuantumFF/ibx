@@ -302,7 +302,7 @@ function Figures({ pool, stats, now }: { pool?: PoolData; stats?: Stats; now: nu
           icon={Timer}
           info={{
             id: "about-median",
-            text: "Half of the period's Runs took less than this, from start to end, time in the Queue included.",
+            text: "The middle of the period's Run durations, from start to end, time in the Queue included.",
           }}
           value={totals?.runs ? span(totals.median_ms) : "–"}
         >
