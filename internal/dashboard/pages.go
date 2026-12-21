@@ -27,7 +27,6 @@ type page struct {
 	file   string
 	load   func(Operations, url.Values) (any, error)
 	still  func(Operations, url.Values) (any, error)
-	tools  func(Operations, url.Values) (any, error)
 	tmpl   *template.Template
 }
 
@@ -37,7 +36,6 @@ type view struct {
 	Query  url.Values
 	Data   any
 	Still  any
-	Tools  any
 	Notice *notice
 }
 
@@ -85,7 +83,7 @@ func problem(err error) *notice {
 
 func newPages() ([]*page, error) {
 	pages := []*page{
-		{Path: "/", Title: "Pool", Group: "Now", Icon: "layout-dashboard", Lede: "What every Machine is doing, what waits, and how Runs went.", file: "pool.html", load: loadPool, tools: poolControls},
+		{Path: "/", Title: "Pool", Group: "Now", Icon: "layout-dashboard", Lede: "What every Machine is doing, what waits, and how Runs went.", App: true},
 		{Path: "/queue", Title: "Queue", Group: "Now", Icon: "list-ordered", Lede: "Runs waiting for a Machine with room, in the order each Machine takes them.", App: true},
 		{Path: approvalsPath, Title: "Approvals", Group: "Now", Icon: "shield-check", Lede: "sudo commands and Project settings that wait for a person. Runs that need them wait too.", file: "approvals.html", load: loadApprovals},
 		{Path: "/runs", Title: "Runs", Group: "History", Icon: "history", Lede: "Every Run in the log on this computer, newest first.", file: "runs.html", load: searchRuns, still: runsControls},
@@ -96,7 +94,7 @@ func newPages() ([]*page, error) {
 	}
 	funcs := template.FuncMap{
 		"when": when, "took": took, "exit": exit, "join": join,
-		"ago": ago, "span": span, "size": size, "clock": clock, "signed": signed, "hint": newHint, "phases": phaseNames,
+		"span": span, "size": size, "phases": phaseNames,
 	}
 	for _, p := range pages {
 		if p.App {
@@ -135,22 +133,8 @@ func (p *page) execute(block string, v view) ([]byte, error) {
 
 const recentRuns = 10
 
-type hint struct {
-	ID   string
-	Name string
-	Text string
-}
-
-func newHint(id, name, text string) hint {
-	return hint{ID: id, Name: name, Text: text}
-}
-
 func when(t time.Time) string {
 	return t.Local().Format("2006-01-02 15:04:05")
-}
-
-func clock(t time.Time) string {
-	return t.Local().Format("15:04")
 }
 
 func took(e runlog.Entry) string {
@@ -162,22 +146,6 @@ func exit(e runlog.Entry) string {
 		return "no exit code"
 	}
 	return "exit code " + strconv.Itoa(*e.ExitCode)
-}
-
-func ago(t time.Time) string {
-	if t.IsZero() {
-		return ""
-	}
-	since := time.Since(t)
-	switch {
-	case since < time.Minute:
-		return "under a minute ago"
-	case since < time.Hour:
-		return strconv.Itoa(int(since/time.Minute)) + " min ago"
-	case since < 48*time.Hour:
-		return strconv.Itoa(int(since/time.Hour)) + " h ago"
-	}
-	return strconv.Itoa(int(since/(24*time.Hour))) + " days ago"
 }
 
 func span(d time.Duration) string {
@@ -203,14 +171,4 @@ func size(bytes uint64) string {
 		return strconv.FormatUint(bytes>>20, 10) + " MiB"
 	}
 	return strconv.FormatFloat(float64(bytes)/(1<<30), 'f', 1, 64) + " GiB"
-}
-
-func signed(n int) string {
-	switch {
-	case n > 0:
-		return "+" + strconv.Itoa(n)
-	case n < 0:
-		return "−" + strconv.Itoa(-n)
-	}
-	return "±0"
 }

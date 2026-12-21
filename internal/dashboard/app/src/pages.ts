@@ -28,7 +28,7 @@ export const pages: Page[] = [
     group: "Now",
     icon: LayoutDashboard,
     lede: "What every Machine is doing, what waits, and how Runs went.",
-    inApp: false,
+    inApp: true,
   },
   {
     path: "/queue",
