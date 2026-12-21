@@ -219,10 +219,6 @@ func ignoredDir(path, name string) bool {
 	if name == "testdata" || name == "vendor" || name == "node_modules" || name == "dist" || (strings.HasPrefix(name, ".") && name != ".github") || strings.HasPrefix(name, "_") {
 		return true
 	}
-	for _, own := range []string{"go.mod", "LICENSE"} {
-		if _, err := os.Stat(filepath.Join(path, own)); err == nil {
-			return true
-		}
-	}
-	return false
+	_, err := os.Stat(filepath.Join(path, "go.mod"))
+	return err == nil
 }

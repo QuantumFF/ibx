@@ -138,8 +138,7 @@ func TestRepositorySkipsWhatGoIgnores(t *testing.T) {
 	} {
 		write(t, filepath.Join(root, path), comment)
 	}
-	write(t, filepath.Join(root, "static/copied/LICENSE"), []byte("MIT\n"))
-	for _, path := range []string{"app/node_modules/x/x.ts", "app/dist/build/assets/x.css", "static/copied/x.css"} {
+	for _, path := range []string{"app/node_modules/x/x.ts", "app/dist/build/assets/x.css"} {
 		write(t, filepath.Join(root, path), []byte("/* a comment */\n"))
 	}
 	write(t, filepath.Join(root, "nested/go.mod"), []byte("module nested\n"))
@@ -149,6 +148,19 @@ func TestRepositorySkipsWhatGoIgnores(t *testing.T) {
 	}
 	if len(found) != 1 || found[0].Pos.Filename != "p.go" {
 		t.Errorf("found %v, want one comment in p.go", found)
+	}
+}
+
+func TestRepositoryChecksAFolderWithItsOwnLicence(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "static/copied/LICENSE"), []byte("MIT\n"))
+	write(t, filepath.Join(root, "static/copied/x.css"), []byte("/* a comment */\n"))
+	found, err := Repository(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 1 || found[0].Pos.Filename != filepath.Join("static", "copied", "x.css") {
+		t.Errorf("found %v, want one comment in static/copied/x.css", found)
 	}
 }
 
