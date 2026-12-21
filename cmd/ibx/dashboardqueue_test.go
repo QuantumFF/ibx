@@ -128,6 +128,10 @@ func TestTheQueuePageShowsWhatIbxQueueListsAndFollowsIt(t *testing.T) {
 	if focused := focusedID(t, ctx); focused != down {
 		t.Errorf("after moving by keyboard and a live update, the focus is on %q, want %q", focused, down)
 	}
+	if disabled, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.getElementById("`+down+`").getAttribute("aria-disabled")`)); err != nil || disabled != "true" {
+		t.Errorf("the last Run's Move down button has aria-disabled %q, want true: %v", disabled, err)
+	}
+	checkControlContrast(t, ctx, down)
 
 	first := "move-first-" + q.machine.Name + "-" + third
 	if err := chromedp.Do(ctx, chromedp.Click(chromedp.ID(first))); err != nil {

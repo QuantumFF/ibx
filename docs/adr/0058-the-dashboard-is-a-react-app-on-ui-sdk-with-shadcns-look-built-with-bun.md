@@ -40,7 +40,7 @@ On the page, `useAct` posts the request, puts the answer on the status line, as 
 
 Same-origin `fetch` sends the page's `Origin`, and the guard refuses a `POST` without it ([ADR 0046](0046-the-dashboard-answers-only-its-opening-link-and-stops-when-the-page-closes.md)), so an action needs no check of its own. A JSON body also needs a preflight from another site, which the server never answers.
 
-An action keeps the focus where the person acted. A list item's React `key` and its controls' `id`s name the thing they act on, such as `move-up-<machine>-<run>`, so a reordered item moves with its focused button instead of being drawn again. A control that can't act is `disabled` with `focusableWhenDisabled`, which leaves it focusable with `aria-disabled`, as [ADR 0050](0050-the-queue-page-moves-runs-with-buttons-and-keeps-the-focus.md) explains.
+An action keeps the focus where the person acted. A list item's React `key` and its controls' `id`s name the thing they act on, such as `move-up-<machine>-<run>`, so a reordered item moves with its focused button instead of being drawn again. A control that can't act is `disabled` with `focusableWhenDisabled`, which leaves it focusable with `aria-disabled`, as [ADR 0050](0050-the-queue-page-moves-runs-with-buttons-and-keeps-the-focus.md) explains. It dims its text or fill rather than the whole button, because the focus can stay on it, as on Move to first after the move, and a button drawn at half opacity draws its focus ring below 3:1.
 
 ### The terminal rule
 

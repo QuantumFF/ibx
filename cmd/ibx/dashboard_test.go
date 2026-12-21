@@ -202,9 +202,11 @@ const controlContrast = `(id => {
 	let host = control.parentElement
 	while (rgba(getComputedStyle(host).backgroundColor)[3] < 255) host = host.parentElement
 	const background = rgba(getComputedStyle(host).backgroundColor)
-	const edge = rgba(getComputedStyle(control).borderTopColor)
+	const opacity = e => e === host ? 1 : getComputedStyle(e).opacity * opacity(e.parentElement)
+	const dim = c => [...c.slice(0, 3), c[3] * opacity(control)]
+	const edge = dim(rgba(getComputedStyle(control).borderTopColor))
 	control.focus()
-	const ring = getComputedStyle(control).boxShadow.match(/[a-z]+\([^)]*\)/g).map(rgba).find(c => c[3] > 0)
+	const ring = dim(getComputedStyle(control).boxShadow.match(/[a-z]+\([^)]*\)/g).map(rgba).find(c => c[3] > 0))
 	return {edge: ratio(over(edge, background), background), ring: ratio(over(ring, background), background)}
 })`
 
