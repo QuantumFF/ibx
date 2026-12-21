@@ -4,18 +4,18 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 
+	"github.com/QuantumFF/ibx/internal/dashboard/api"
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/machine"
 )
 
 const (
-	machinesPath = "/machines"
+	machinesPath = "/machines/manage"
 	formLimit    = 64 << 10
-	settingField = "setting."
-	wasField     = "was."
 )
 
 type addView struct {
@@ -81,19 +81,6 @@ func (s *Server) manageMachine(w http.ResponseWriter, r *http.Request) {
 	var text string
 	var err error
 	switch action := r.PostForm.Get("action"); action {
-	case "settings":
-		changes := changedSettings(r.PostForm)
-		if len(changes) == 0 {
-			text = "Nothing changed for " + name + "."
-			break
-		}
-		if _, err = s.ops.ChangeMachine(name, changes...); err == nil {
-			text = "Saved the settings of " + name + "."
-		}
-	case "pause", "resume":
-		if _, err = s.ops.ChangeMachine(name, helper.SettingChange{Name: "paused", Value: fmt.Sprint(action == "pause")}); err == nil {
-			text = map[string]string{"pause": "Paused ", "resume": "Resumed "}[action] + name + "."
-		}
 	case "check":
 		err = s.checkMachine(v, name)
 	case "add":
@@ -168,20 +155,46 @@ func (s *Server) addMachine(name string) (string, error) {
 	return strings.TrimSpace(text + " Added " + name + " to the Pool."), nil
 }
 
-func changedSettings(form map[string][]string) []helper.SettingChange {
-	var changes []helper.SettingChange
-	for _, name := range helper.SettingNames() {
-		values, sent := form[settingField+name]
-		if !sent || len(values) == 0 {
-			continue
+func (s *Server) machineSettings(url.Values) (any, error) {
+	configured, err := s.ops.MachineSettings()
+	list := make([]api.MachineSettings, 0, len(configured))
+	for _, c := range configured {
+		m := api.MachineSettings{Name: c.Name, Sender: c.Sender, Unchangeable: c.Unchangeable, Settings: []api.Setting{}}
+		if c.Unchangeable == "" {
+			m.Paused = c.Settings.Paused
+			for _, v := range c.Settings.Values() {
+				m.Settings = append(m.Settings, api.Setting{Name: v.Name, Value: v.Value, Choices: append([]string{}, v.Choices...), Hint: v.Hint})
+			}
 		}
-		was := form[wasField+name]
-		if len(was) > 0 && was[0] == values[0] {
-			continue
-		}
-		changes = append(changes, helper.SettingChange{Name: name, Value: values[0]})
+		list = append(list, m)
 	}
-	return changes
+	return list, err
+}
+
+func (s *Server) changeSettings(c api.ChangeSettings) (string, error) {
+	var changes []helper.SettingChange
+	for _, f := range c.Settings {
+		if f.Value != f.Was {
+			changes = append(changes, helper.SettingChange{Name: f.Name, Value: f.Value})
+		}
+	}
+	if len(changes) == 0 {
+		return "Nothing changed for " + c.Machine + ".", nil
+	}
+	if _, err := s.ops.ChangeMachine(c.Machine, changes...); err != nil {
+		return "", err
+	}
+	return "Saved the settings of " + c.Machine + ".", nil
+}
+
+func (s *Server) pause(p api.Pause) (string, error) {
+	if _, err := s.ops.ChangeMachine(p.Machine, helper.SettingChange{Name: "paused", Value: strconv.FormatBool(p.Paused)}); err != nil {
+		return "", err
+	}
+	if p.Paused {
+		return "Paused " + p.Machine + ".", nil
+	}
+	return "Resumed " + p.Machine + ".", nil
 }
 
 func join(s []string) string {

@@ -65,7 +65,7 @@ func Listen(ops Operations, o Options) (*Server, error) {
 	}
 	d := &desk{Operations: ops, give: o.Approve}
 	s := &Server{access: access, ops: d, desk: d, options: o, pages: pages, listener: listener, presence: make(chan int), stopped: make(chan struct{}), app: a}
-	s.apis = map[string]func(url.Values) (any, error){"/api/queue": s.queue}
+	s.apis = map[string]func(url.Values) (any, error){"/api/queue": s.queue, "/api/machines/settings": s.machineSettings}
 	s.http = &http.Server{Handler: access.Guard(s.routes()), ReadHeaderTimeout: 10 * time.Second}
 	return s, nil
 }
@@ -124,6 +124,8 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /events", s.serveEvents)
 	mux.HandleFunc("POST "+machinesPath, s.manageMachine)
 	mux.HandleFunc("POST /api/queue/move", act(s.moveInQueue))
+	mux.HandleFunc("POST /api/machines/settings", act(s.changeSettings))
+	mux.HandleFunc("POST /api/machines/pause", act(s.pause))
 	s.approvalRoutes(mux)
 	mux.HandleFunc("GET /api/machines", func(w http.ResponseWriter, r *http.Request) {
 		machines, err := s.ops.Machines()

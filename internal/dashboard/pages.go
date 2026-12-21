@@ -90,7 +90,8 @@ func newPages() ([]*page, error) {
 		{Path: approvalsPath, Title: "Approvals", Group: "Now", Icon: "shield-check", Lede: "sudo commands and Project settings that wait for a person. Runs that need them wait too.", file: "approvals.html", load: loadApprovals},
 		{Path: "/runs", Title: "Runs", Group: "History", Icon: "history", Lede: "Every Run in the log on this computer, newest first.", file: "runs.html", load: searchRuns, still: runsControls},
 		{Path: "/run", Title: "Run", Group: "History", Icon: "terminal", Lede: "One Run's command, output and timing.", Parent: "/runs", Hidden: true, file: "run.html", load: loadRun},
-		{Path: machinesPath, Title: "Machines", Group: "Setup", Icon: "server", Lede: "Add, Pause and remove Machines, and change their settings.", file: "machines.html", load: loadMachines, still: loadAddMachine},
+		{Path: "/machines", Title: "Machines", Group: "Setup", Icon: "server", Lede: "Add, Pause and remove Machines, and change their settings.", App: true},
+		{Path: machinesPath, Title: "Add and remove Machines", Group: "Setup", Icon: "server", Lede: "Add a Machine to the Pool, or remove one.", Parent: "/machines", Hidden: true, file: "machines.html", load: loadMachines, still: loadAddMachine},
 		{Path: projectsPath, Title: "Projects", Group: "Setup", Icon: "folder-git-2", Lede: "Each Project's Checkouts, permissions, Project Secrets and settings.", file: "projects.html", load: loadProjects, still: loadProjects},
 	}
 	funcs := template.FuncMap{
