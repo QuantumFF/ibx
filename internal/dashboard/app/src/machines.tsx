@@ -43,6 +43,7 @@ function PauseButton({ machine }: { machine: MachineSettings }) {
 function SettingsForm({ machine }: { machine: MachineSettings }) {
   const act = useAct()
   const [edited, setEdited] = useState<Record<string, string>>({})
+  const [saved, setSaved] = useState<{ values: Record<string, string>; done: boolean }>()
   const [saving, setSaving] = useState(false)
   useEffect(() => {
     setEdited((was) => {
@@ -51,11 +52,13 @@ function SettingsForm({ machine }: { machine: MachineSettings }) {
       )
       return kept.length === Object.keys(was).length ? was : Object.fromEntries(kept)
     })
+    setSaved((was) => (was?.done ? undefined : was))
   }, [machine.settings])
+  const shown = (name: string, live: string) => edited[name] ?? saved?.values[name] ?? live
   const edit = (name: string, value: string, live: string) =>
     setEdited((e) => {
       const { [name]: _, ...others } = e
-      return value === live ? others : { ...others, [name]: value }
+      return value === (saved?.values[name] ?? live) ? others : { ...others, [name]: value }
     })
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -68,14 +71,18 @@ function SettingsForm({ machine }: { machine: MachineSettings }) {
         was: s.value,
       })),
     }
+    setSaved({ values: sent, done: false })
     setSaving(true)
     const notice = await act("/api/machines/settings", request)
     setSaving(false)
-    if (!notice.problem) {
-      setEdited((e) =>
-        Object.fromEntries(Object.entries(e).filter(([name, value]) => sent[name] !== value)),
-      )
+    if (notice.problem) {
+      setSaved(undefined)
+      return
     }
+    setSaved({ values: sent, done: true })
+    setEdited((e) =>
+      Object.fromEntries(Object.entries(e).filter(([name, value]) => sent[name] !== value)),
+    )
   }
   return (
     <form onSubmit={save} className="grid gap-4">
@@ -90,14 +97,14 @@ function SettingsForm({ machine }: { machine: MachineSettings }) {
                 <Choice
                   id={id}
                   items={s.choices.map((choice) => ({ value: choice, label: choice }))}
-                  value={edited[s.name] ?? s.value}
+                  value={shown(s.name, s.value)}
                   onChange={(value) => edit(s.name, value, s.value)}
                 />
               ) : (
                 <Input
                   id={id}
                   name={s.name}
-                  value={edited[s.name] ?? s.value}
+                  value={shown(s.name, s.value)}
                   onValueChange={(value) => edit(s.name, value, s.value)}
                   autoComplete="off"
                   spellCheck={false}

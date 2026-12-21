@@ -70,6 +70,19 @@ func press(t *testing.T, ctx context.Context, id, want string) {
 	waitForNotice(t, ctx, want)
 }
 
+const holdSaving = `(() => {
+	const send = window.fetch
+	const held = new Promise((release) => { window.releaseSaving = release })
+	window.fetch = async (path, init) => {
+		if (path === "/api/machines/settings" && init?.method === "POST") {
+			window.fetch = send
+			await held
+		}
+		return send(path, init)
+	}
+	return true
+})()`
+
 func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 	t.Parallel()
 	ctx := openBrowser(t)
@@ -129,6 +142,11 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 		choose(t, ctx, "setting-"+m.Name+"-"+name, value)
 	}
 	press(t, ctx, "save-"+m.Name, "Saved the settings of "+m.Name+".")
+	for name, value := range typedSettings {
+		if shown, err := chromedp.Run(ctx, chromedp.Value(chromedp.ID("setting-"+m.Name+"-"+name))); err != nil || shown != value {
+			t.Errorf("right after saving %s as %q the field shows %q, want the saved value before the next live update: %v", name, value, shown, err)
+		}
+	}
 	settings := func() string {
 		exit, out, stderr := run(t, s.sender.Command(s.ibx, "machine", "settings", m.Name))
 		if exit != 0 {
@@ -205,6 +223,42 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 	if shown := saveAgain("not_while_running steam"); !strings.Contains(shown, "run_limit 5\n") {
 		t.Errorf("saving after ibx machine set should send only not_while_running, but ibx machine settings printed\n%s", shown)
 	}
+
+	if err := chromedp.Do(ctx, chromedp.SetValue(limit, ""), chromedp.SendKeys(limit, "6")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](holdSaving)); err != nil {
+		t.Fatal(err)
+	}
+	if err := chromedp.Do(ctx, chromedp.Click(chromedp.ID("save-"+m.Name)), chromedp.WaitVisible(chromedp.CSS(`#save-`+m.Name+`[aria-disabled="true"]`))); err != nil {
+		t.Fatalf("starting a save: %v", err)
+	}
+	if err := chromedp.Do(ctx, chromedp.SetValue(limit, ""), chromedp.SendKeys(limit, "5")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(window.releaseSaving(), true)`)); err != nil {
+		t.Fatal(err)
+	}
+	waitForNotice(t, ctx, "Saved the settings of "+m.Name+".")
+	waitUntil(t, "ibx machine settings to print run_limit 6", 10*time.Second, func() bool {
+		return strings.Contains(settings(), "run_limit 6\n")
+	})
+	if exit, _, stderr := run(t, s.sender.Command(s.ibx, "machine", "pause", m.Name)); exit != 0 {
+		t.Fatalf("ibx machine pause exited %d\nstderr %q", exit, stderr)
+	}
+	if err := chromedp.Do(ctx, chromedp.WaitVisible(chromedp.ID("resume-"+m.Name))); err != nil {
+		t.Fatalf("waiting for the page to show the Machine Paused: %v", err)
+	}
+	if kept, err := chromedp.Run(ctx, chromedp.Value(limit)); err != nil || kept != "5" {
+		t.Errorf("after typing the old run_limit back while a save was going, the field holds %q, want what the person typed: %v", kept, err)
+	}
+	if exit, _, stderr := run(t, s.sender.Command(s.ibx, "machine", "resume", m.Name)); exit != 0 {
+		t.Fatalf("ibx machine resume exited %d\nstderr %q", exit, stderr)
+	}
+	if err := chromedp.Do(ctx, chromedp.WaitVisible(chromedp.ID("pause-"+m.Name))); err != nil {
+		t.Fatalf("waiting for the page to show the Machine resumed: %v", err)
+	}
+	saveAgain("run_limit 5")
 
 	unattended := chromedp.ID("setting-" + m.Name + "-unattended_limit")
 	if err := chromedp.Do(ctx, chromedp.SetValue(unattended, ""), chromedp.SendKeys(unattended, "10m")); err != nil {
