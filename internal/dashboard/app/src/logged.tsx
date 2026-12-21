@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router"
 import { Bot, FolderGit2, MemoryStick, Monitor } from "lucide-react"
 import type { ReactNode } from "react"
 import type { LoggedRun, Segment } from "./api.gen"
@@ -46,7 +47,7 @@ export function PhaseLegend() {
   )
 }
 
-function Timing({ segments }: { segments: Segment[] }) {
+export function Timing({ segments, wide = false }: { segments: Segment[]; wide?: boolean }) {
   if (segments.length === 0) {
     return null
   }
@@ -56,7 +57,7 @@ function Timing({ segments }: { segments: Segment[] }) {
       preserveAspectRatio="none"
       role="img"
       aria-label={`Where the time went: ${segments.map((s) => `${s.name} ${span(s.took_ms)}`).join(", ")}`}
-      className="h-2 w-full overflow-hidden rounded-full sm:w-40"
+      className={`h-2 w-full overflow-hidden rounded-full ${wide ? "" : "sm:w-40"}`}
     >
       {segments.map((s) => (
         <rect key={s.tone} className={phaseFill[s.tone]} x={s.at} width={s.width} height={1} />
@@ -111,6 +112,41 @@ export function Chips({ run }: { run: LoggedRun }) {
   )
 }
 
+export function OutcomeDot({ outcome }: { outcome: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`size-2 shrink-0 rounded-full ${outcomeDot[outcome] ?? "bg-muted-foreground"}`}
+    />
+  )
+}
+
+export function PhaseNumbers({ segments }: { segments: Segment[] }) {
+  return (
+    <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3">
+      {segments.map((s) => (
+        <div key={s.tone} className="flex items-center gap-2">
+          <span
+            aria-hidden="true"
+            className={`size-2.5 shrink-0 rounded-[2px] ${phaseFill[s.tone]}`}
+          />
+          <dt className="text-muted-foreground">{s.name}</dt>
+          <dd className="ml-auto font-mono tabular-nums">{span(s.took_ms)}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+export function Summary({ run }: { run: LoggedRun }) {
+  return (
+    <p className="text-sm text-muted-foreground">
+      {when(run.start)} {run.kind === "local" ? "here" : `on ${run.machine}`}, took{" "}
+      {span(run.took_ms)}, <span className={outcomeText[run.outcome]}>{exit(run.exit_code)}</span>
+    </p>
+  )
+}
+
 export function loggedID(run: LoggedRun) {
   return `logged-${run.run}-${Date.parse(run.start)}`
 }
@@ -126,25 +162,20 @@ export function LoggedRunRow({ run }: { run: LoggedRun }) {
       data-logged={run.run}
       className="grid gap-3 border-b py-3 last:border-0 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
     >
-      <span
-        aria-hidden="true"
-        className={`mt-1.5 hidden size-2 rounded-full sm:block ${outcomeDot[run.outcome]}`}
-      />
+      <span className="mt-1.5 hidden sm:block">
+        <OutcomeDot outcome={run.outcome} />
+      </span>
       <div className="grid min-w-0 gap-1.5">
         <p>
           {run.run ? (
-            <a id={loggedID(run)} href={`/run?id=${run.run}`} className="hover:underline">
+            <Link id={loggedID(run)} to="/run" search={{ id: run.run }} className="hover:underline">
               {command}
-            </a>
+            </Link>
           ) : (
             command
           )}
         </p>
-        <p className="text-sm text-muted-foreground">
-          {when(run.start)} {run.kind === "local" ? "here" : `on ${run.machine}`}, took{" "}
-          {span(run.took_ms)},{" "}
-          <span className={outcomeText[run.outcome]}>{exit(run.exit_code)}</span>
-        </p>
+        <Summary run={run} />
         <Chips run={run} />
         {run.checkout && (
           <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">

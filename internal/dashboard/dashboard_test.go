@@ -186,15 +186,6 @@ func (s session) act(t *testing.T, path string, body any) (int, string) {
 	return resp.StatusCode, string(answer)
 }
 
-func (s session) redirect(t *testing.T, path string, form url.Values) (int, string) {
-	t.Helper()
-	c := *s.client
-	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	resp := s.send(t, &c, path, form)
-	_ = resp.Body.Close()
-	return resp.StatusCode, resp.Header.Get("Location")
-}
-
 func defaults() dashboard.Options {
 	return dashboard.Options{Refresh: 50 * time.Millisecond, Linger: time.Minute, FirstVisit: time.Minute}
 }

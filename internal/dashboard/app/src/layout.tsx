@@ -59,7 +59,7 @@ export function Layout() {
                 className="flex flex-wrap gap-1 lg:grid lg:gap-0.5"
               >
                 {pages
-                  .filter((p) => p.group === group)
+                  .filter((p) => p.group === group && !p.hidden)
                   .map((p) => (
                     <li key={p.path}>
                       <NavItem page={p} />

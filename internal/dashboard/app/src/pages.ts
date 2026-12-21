@@ -6,6 +6,7 @@ import {
   type LucideIcon,
   Server,
   ShieldCheck,
+  SquareTerminal,
 } from "lucide-react"
 
 export type Group = "Now" | "History" | "Setup"
@@ -17,6 +18,7 @@ export type Page = {
   icon: LucideIcon
   lede: string
   inApp: boolean
+  hidden?: boolean
 }
 
 export const groups: Group[] = ["Now", "History", "Setup"]
@@ -52,7 +54,16 @@ export const pages: Page[] = [
     group: "History",
     icon: History,
     lede: "Every Run in the log on this computer, newest first.",
-    inApp: false,
+    inApp: true,
+  },
+  {
+    path: "/run",
+    title: "Run",
+    group: "History",
+    icon: SquareTerminal,
+    lede: "One Run's command, output and timing.",
+    inApp: true,
+    hidden: true,
   },
   {
     path: "/machines",

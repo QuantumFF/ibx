@@ -65,7 +65,7 @@ func Listen(ops Operations, o Options) (*Server, error) {
 	}
 	d := &desk{Operations: ops, give: o.Approve}
 	s := &Server{access: access, ops: d, desk: d, options: o, pages: pages, listener: listener, presence: make(chan int), stopped: make(chan struct{}), app: a}
-	s.apis = map[string]func(url.Values) (any, error){"/api/queue": s.queue, "/api/stats": s.stats, "/api/pool": s.pool}
+	s.apis = map[string]func(url.Values) (any, error){"/api/queue": s.queue, "/api/stats": s.stats, "/api/pool": s.pool, "/api/runs": s.runs, "/api/run": s.run}
 	s.apis["/api/approvals"] = s.approvals
 	s.apis["/api/dashboard"] = s.dashboard
 	s.apis["/api/projects"] = s.projects
@@ -146,7 +146,7 @@ func (s *Server) routes() http.Handler {
 		answer(w, output, err)
 	})
 	s.projectRoutes(mux)
-	mux.HandleFunc("POST /run/stop", s.stopRun)
+	mux.HandleFunc("POST /api/run/stop", act(s.stopRun))
 	return mux
 }
 
@@ -186,14 +186,6 @@ func (s *Server) show(w http.ResponseWriter, p *page, query url.Values, still an
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_, _ = w.Write(body)
-}
-
-func (s *Server) done(w http.ResponseWriter, r *http.Request, path string, query url.Values, text string) {
-	if query == nil {
-		query = url.Values{}
-	}
-	query.Set(noticeParameter, text)
-	http.Redirect(w, r, path+"?"+query.Encode(), http.StatusSeeOther)
 }
 
 func (s *Server) page(path string) *page {

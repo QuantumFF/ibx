@@ -8,3 +8,7 @@ type Move struct {
 	Run      string `json:"run"`
 	Position int    `json:"position"`
 }
+
+type Stop struct {
+	Run string `json:"run"`
+}
