@@ -11,11 +11,15 @@ import (
 
 func (s *Server) queue(url.Values) (any, error) {
 	queued, err := s.ops.Queue()
+	return queuedJSON(queued), err
+}
+
+func queuedJSON(queued []run.Queued) []api.Queued {
 	list := make([]api.Queued, 0, len(queued))
 	for _, q := range queued {
 		list = append(list, api.Queued{Machine: q.Machine, Position: q.Position, Reason: q.Reason, Run: q.Run, Command: q.Command, Checkout: q.Checkout, From: q.From, Since: q.Since, Order: q.Order})
 	}
-	return list, err
+	return list
 }
 
 type queueView struct {

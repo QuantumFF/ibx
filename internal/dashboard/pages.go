@@ -85,7 +85,7 @@ func problem(err error) *notice {
 
 func newPages() ([]*page, error) {
 	pages := []*page{
-		{Path: "/", Title: "Pool", Group: "Now", Icon: "layout-dashboard", Lede: "What every Machine is doing, what waits, and how Runs went.", file: "pool.html", load: loadPool, tools: poolControls},
+		{Path: "/", Title: "Pool", Group: "Now", Icon: "layout-dashboard", Lede: "What every Machine is doing, what waits, and how Runs went.", App: true, file: "pool.html", load: loadPool, tools: poolControls},
 		{Path: "/queue", Title: "Queue", Group: "Now", Icon: "list-ordered", Lede: "Runs waiting for a Machine with room, in the order each Machine takes them.", App: true, file: "queue.html", load: loadQueue},
 		{Path: approvalsPath, Title: "Approvals", Group: "Now", Icon: "shield-check", Lede: "sudo commands and Project settings that wait for a person. Runs that need them wait too.", file: "approvals.html", load: loadApprovals},
 		{Path: "/runs", Title: "Runs", Group: "History", Icon: "history", Lede: "Every Run in the log on this computer, newest first.", file: "runs.html", load: searchRuns, still: runsControls},

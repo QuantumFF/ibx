@@ -1,0 +1,127 @@
+package dashboard
+
+import (
+	"net/url"
+	"time"
+
+	"github.com/QuantumFF/ibx/internal/dashboard/api"
+	"github.com/QuantumFF/ibx/internal/runlog"
+)
+
+func (s *Server) stats(q url.Values) (any, error) {
+	entries, err := s.ops.Log(runlog.Filter{})
+	if err != nil {
+		return nil, err
+	}
+	p := periodNamed(q.Get("period"))
+	return statsJSON(p, gather(entries, p, time.Now())), nil
+}
+
+func ms(d time.Duration) float64 {
+	return float64(d) / float64(time.Millisecond)
+}
+
+func periodJSON(p period) api.Period {
+	return api.Period{Name: p.Name, Label: p.Label, Every: p.Every}
+}
+
+func statsJSON(p period, st stats) api.Stats {
+	t := st.Totals
+	v := api.Stats{
+		Period: periodJSON(p),
+		Totals: api.Totals{
+			Runs: t.Runs, Change: t.Change(), Succeeded: t.Succeeded(), SuccessRate: t.SuccessRate(), Failed: t.Failed, Broke: t.Broke, Lost: t.Lost, KeptHere: t.KeptHere,
+			MedianMs: ms(t.Median), SlowestMs: ms(t.Slowest), Timed: t.Timed, OverheadShare: t.OverheadShare(), OverheadEachMs: ms(t.OverheadEach()), WaitedMs: ms(t.Waited),
+		},
+		Activity:  api.Activity{Every: st.Activity.Every, Since: st.Activity.Since, Busiest: st.Activity.Busiest, Columns: make([]api.Column, len(st.Activity.Columns))},
+		ByMachine: sharesJSON(st.ByMachine),
+		ByProject: sharesJSON(st.ByProject),
+		ByAgent:   sharesJSON(st.ByAgent),
+		Commands:  sharesJSON(st.Commands),
+		Phases:    make([]api.Phase, len(st.Phases)),
+		Recent:    loggedJSON(st.Recent),
+		Failures:  loggedJSON(st.Failures),
+	}
+	for _, each := range periods {
+		v.Periods = append(v.Periods, periodJSON(each))
+	}
+	for i, c := range st.Activity.Columns {
+		v.Activity.Columns[i] = api.Column{Start: c.Start, Succeeded: c.Succeeded, Failed: c.Failed}
+	}
+	for i, ph := range st.Phases {
+		v.Phases[i] = api.Phase{Name: ph.Name, Tone: ph.Tone, TookMs: ms(ph.Took), Percent: ph.Percent}
+	}
+	return v
+}
+
+func sharesJSON(shares []share) []api.Share {
+	all := make([]api.Share, len(shares))
+	for i, s := range shares {
+		all[i] = api.Share{Name: s.Name, Runs: s.Runs, Failed: s.Failed, FailedPercent: s.FailedPercent(), Percent: s.Percent, MedianMs: ms(s.Median), Last: s.Last}
+	}
+	return all
+}
+
+func loggedJSON(runs []loggedRun) []api.LoggedRun {
+	all := make([]api.LoggedRun, len(runs))
+	for i, r := range runs {
+		e := r.Entry
+		all[i] = api.LoggedRun{
+			Run: e.Run, Kind: string(e.Kind), Start: e.Start, TookMs: ms(e.Duration()), Command: e.Command, Checkout: e.Checkout, Project: e.Project,
+			Agent: e.Agent, Sender: e.Sender, Machine: e.Machine, Reason: e.Reason, Error: e.Error, ExitCode: e.ExitCode, Outcome: string(r.Outcome),
+			PeakMemory: e.Memory, Rejoined: e.Rejoined, Lost: e.Lost, Moved: e.Moved, Repeats: e.Repeats, Segments: make([]api.Segment, len(r.Segments)),
+		}
+		for j, seg := range r.Segments {
+			all[i].Segments[j] = api.Segment{Name: seg.Name, Tone: seg.Tone, TookMs: ms(seg.Took), At: seg.at, Width: seg.width}
+		}
+	}
+	return all
+}
+
+func (s *Server) pool(url.Values) (any, error) {
+	machines, err := s.ops.Machines()
+	if err != nil {
+		return nil, err
+	}
+	v := api.Pool{Machines: make([]api.Machine, len(machines))}
+	queued, err := s.ops.Queue()
+	v.Queue = queuedJSON(queued)
+	if err != nil {
+		v.QueueError = err.Error()
+	}
+	if waiting, err := s.ops.Approvals(); err != nil {
+		v.ApprovalsError = err.Error()
+	} else {
+		v.Approvals = len(waiting)
+	}
+	view := poolView{Queue: queued}
+	for i, m := range machines {
+		card := machineCard{MachineStatus: m}
+		view.Machines = append(view.Machines, card)
+		v.Machines[i] = machineJSON(card)
+	}
+	v.Going, v.Busy, v.Reached, v.Taking, v.Paused = view.Going(), view.Busy(), view.Reached(), view.Taking(), view.Paused()
+	v.FreeCores, v.AllCores, v.Waiting = view.FreeCores(), view.AllCores(), view.Waiting()
+	if oldest := view.Oldest(); !oldest.IsZero() {
+		v.Oldest = &oldest
+	}
+	return v, nil
+}
+
+func machineJSON(m machineCard) api.Machine {
+	b := m.Badge()
+	v := api.Machine{Name: m.Name, Sender: m.Sender, Reached: m.Reached, State: m.State, Load: m.Load(), Badge: api.Badge{Label: b.Label, Tone: b.Tone}, Current: []api.CurrentRun{}}
+	for _, r := range m.Current() {
+		v.Current = append(v.Current, api.CurrentRun{Run: r.Run, Command: r.Command, From: r.From, Reason: r.Reason, SetupFor: r.SetupFor})
+	}
+	if r := m.Report; r != nil {
+		v.Report = &api.Readings{
+			OS: r.OS, Arch: r.Arch, Cores: r.Cores, Load: r.Load, LoadPercent: m.LoadPercent(),
+			MemoryUsed: m.MemoryUsed(), MemoryTotal: r.Memory.Total, MemoryPercent: m.MemoryPercent(),
+			Going: m.Going(), Slots: m.Slots(), RunLimit: r.Settings.RunLimit, SlotsPercent: m.SlotsPercent(),
+			Battery: r.Power.Battery, Plugged: r.Power.Plugged, InUse: r.InUse, Paused: r.Settings.Paused,
+			Rules: append([]string{}, m.Rules()...), Running: append([]string{}, r.Running...),
+		}
+	}
+	return v
+}
