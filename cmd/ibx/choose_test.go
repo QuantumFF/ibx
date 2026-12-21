@@ -116,6 +116,28 @@ func TestAnUnreachableMachineIsSkipped(t *testing.T) {
 	}
 }
 
+func TestAnAgentToldNoMachineCanTakeTheRunMayKeepThatCommandLocal(t *testing.T) {
+	t.Parallel()
+
+	p := newTwoMachines(t)
+	p.sender.NoticeCutsWithin(t, 3*time.Second)
+	for _, m := range p.machines {
+		m.Cut(t)
+	}
+
+	cmd := p.sender.Command(p.ibx, "run", "--agent", "claude-code", "cat a.txt")
+	cmd.Dir = p.checkout
+	exit, stdout, stderr := run(t, cmd)
+	for _, want := range []string{"no Machine can take the Run now", "IBX_LOCAL=", "only", "asks the Pool again"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr %q lacks %q", stderr, want)
+		}
+	}
+	if exit != ibxFailure || stdout != "" {
+		t.Errorf("exited %d with stdout %q, want %d and nothing run", exit, stdout, ibxFailure)
+	}
+}
+
 func (p *twoMachines) runAtOnce(t *testing.T, commands ...string) []logEntry {
 	t.Helper()
 	var wg sync.WaitGroup

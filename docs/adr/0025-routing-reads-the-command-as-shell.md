@@ -38,6 +38,8 @@ An agent keeps a command local by setting `IBX_LOCAL=<reason>` at its start, as 
 
 The Bash version took `IBX_LOCAL=1` anywhere in the text. Agents learnt to add it whenever something went wrong, and about one heavy command in five stayed local with no way to tell why. Asking for a reason and logging it turns that into something a person can read and fix.
 
+When the variable keeps a command local that would have been sent, the hook says so to the agent: the variable held for that command only, and if a Machine was unreachable, busy or failing, the next command should leave it out, because ibx asks the Pool again each time. When `ibx run` from an agent gives up because no Machine can take the Run, its failure says the same, beside how to keep this one command here. Without either message, agents kept writing the variable on every later command in a session, long after the Machine came back. In the log of one Sender, more than half of the 270 commands kept local gave an unreachable Machine as the reason. A command that is local anyway gets no message, since nothing went differently for it.
+
 ## What is logged
 
 A command kept local with the agent's reason, or kept local with advice, gets an entry of kind `local` with the reason in `reason` ([ADR 0017](0017-the-sender-logs-each-run-as-a-json-line.md)). Ordinary local commands such as `ls` are not logged, because they would bury the entries that show what drives agents away from ibx. A sent command is logged by the Run it becomes.

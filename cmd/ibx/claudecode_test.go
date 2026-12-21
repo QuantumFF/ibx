@@ -97,7 +97,7 @@ func TestClaudeCodeHookLeavesALocalCommandAlone(t *testing.T) {
 	t.Parallel()
 
 	p := routedProject(t)
-	for _, command := range []string{"ls -la", "IBX_LOCAL='needs the phone plugged into this computer' pnpm test"} {
+	for _, command := range []string{"ls -la", "IBX_LOCAL='needs the phone plugged into this computer' ls"} {
 		raw, _ := p.claudeCodeHook(claudeCodeMessage(t, p.checkout, map[string]any{"command": command, "description": "x"}))
 		if raw != "" {
 			t.Errorf("%s: got reply %s, want none", command, raw)
@@ -105,6 +105,17 @@ func TestClaudeCodeHookLeavesALocalCommandAlone(t *testing.T) {
 	}
 	if entries := p.logEntries(); len(entries) != 1 || entries[0].Agent != "claude-code" {
 		t.Errorf("got log %+v", entries)
+	}
+}
+
+func TestClaudeCodeHookSaysKeepingLocalHoldsForOneCommand(t *testing.T) {
+	t.Parallel()
+
+	p := routedProject(t)
+	_, reply := p.claudeCodeHook(claudeCodeMessage(t, p.checkout, map[string]any{"command": "IBX_LOCAL='the Machine is unreachable' pnpm test"}))
+	out := reply.HookSpecificOutput
+	if out.UpdatedInput != nil || out.PermissionDecision != "" || !strings.Contains(out.AdditionalContext, "Leave IBX_LOCAL out") {
+		t.Errorf("got %+v, want the command unchanged with context that says IBX_LOCAL held for it only", out)
 	}
 }
 

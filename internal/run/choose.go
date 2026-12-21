@@ -11,6 +11,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/mirrors"
 	"github.com/QuantumFF/ibx/internal/remote"
+	"github.com/QuantumFF/ibx/internal/routing"
 	"github.com/QuantumFF/ibx/internal/runlog"
 	"github.com/QuantumFF/ibx/internal/setup"
 )
@@ -48,11 +49,19 @@ func (r *remoteRun) choose(pool []remote.Machine) (remote.Machine, helper.Helper
 			return m, h, held, err
 		}
 		if choice.GiveUp {
-			return remote.Machine{}, helper.Helper{}, nil, errors.New(choice.Reason)
+			return remote.Machine{}, helper.Helper{}, nil, r.gaveUp(choice.Reason)
 		}
 		q.wait(pool, helpers, choice)
 		time.Sleep(helper.RenewWaitEvery)
 	}
+}
+
+func (r *remoteRun) gaveUp(reason string) error {
+	if r.req.Agent == "" {
+		return errors.New(reason)
+	}
+	return fmt.Errorf("%s. To run this command on this computer, run it again with %s='<why it has to run here>' in front. %s holds only for that command: leave it out of the next one, because ibx asks the Pool again for each command and a Machine may be back by then",
+		reason, routing.KeepLocalVariable, routing.KeepLocalVariable)
 }
 
 func (r *remoteRun) askAll(pool []remote.Machine) ([]chooser.Machine, []helper.Helper, [][]setup.Script) {

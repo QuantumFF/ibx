@@ -46,6 +46,8 @@ func Decide(command string, s settings.Settings) Decision {
 	if value, given := keepLocalValue(file); given {
 		reason, ok := meaningful(value)
 		switch {
+		case ok && sc.heavy != "":
+			return Decision{Action: KeepLocal, Reason: reason, Message: keptLocal(reason)}
 		case ok:
 			return Decision{Action: KeepLocal, Reason: reason}
 		case sc.heavy != "":
@@ -226,6 +228,11 @@ func meaningful(value string) (string, bool) {
 		}
 	}
 	return reason, words >= 2
+}
+
+func keptLocal(reason string) string {
+	return fmt.Sprintf("ibx let this command run on this computer, not on a Machine, because of %s=%s. %s holds only for the command it is on. Leave %s out of later commands unless their own reason holds then. If a Machine was unreachable, busy or failing, ibx asks the Pool again for each command, and says so when no Machine can take it.",
+		KeepLocalVariable, syntaxQuote(reason), KeepLocalVariable, KeepLocalVariable)
 }
 
 func refusal(value string) string {
