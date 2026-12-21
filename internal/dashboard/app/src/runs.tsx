@@ -114,9 +114,11 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
   )
 }
 
+const shownRuns = "100"
+
 export function Runs({ search }: { search: RunsSearch }) {
   const query = new URLSearchParams(search).toString()
-  const live = useLive<Found>(query ? `/api/runs?${query}` : "/api/runs")
+  const live = useLive<Found>(`/api/runs?${new URLSearchParams({ ...search, n: shownRuns })}`)
   const found = live.data
   return (
     <div className="grid gap-5">

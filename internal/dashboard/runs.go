@@ -15,12 +15,11 @@ import (
 
 const (
 	recentRuns = 10
-	foundRuns  = 100
 	outputTail = 256 << 10
 )
 
-func logFilter(q url.Values, limit int, now time.Time) (runlog.Filter, error) {
-	f := runlog.Filter{Search: q.Get("command"), Machine: q.Get("machine"), Limit: limit}
+func logFilter(q url.Values, now time.Time) (runlog.Filter, error) {
+	f := runlog.Filter{Search: q.Get("command"), Machine: q.Get("machine"), Limit: recentRuns}
 	if n, err := strconv.Atoi(q.Get("n")); err == nil && n >= 0 {
 		f.Limit = n
 	}
@@ -54,7 +53,7 @@ func (s *Server) runs(q url.Values) (any, error) {
 	slices.Sort(v.Machines)
 	slices.Sort(v.Checkouts)
 	v.Machines, v.Checkouts = slices.Compact(v.Machines), slices.Compact(v.Checkouts)
-	f, err := logFilter(q, foundRuns, time.Now())
+	f, err := logFilter(q, time.Now())
 	if err != nil {
 		v.Problem = err.Error()
 		return v, nil

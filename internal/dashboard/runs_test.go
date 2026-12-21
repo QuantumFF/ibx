@@ -92,7 +92,11 @@ func TestTheRunsAPISearchesTheLogWithTheLogAPIsFilters(t *testing.T) {
 	s := open(t, h, defaults())
 	filters := "command=go+test&machine=desk&checkout=/src/app/&exit=failed&since=2026-12-18&until=2026-12-19T08:00"
 
-	status, body := s.get(t, "/api/runs?"+filters)
+	s.get(t, "/api/runs?"+filters)
+	if f := h.lastSearch(); f.Limit != 10 {
+		t.Errorf("/api/runs without n searched for %d Runs, want the 10 that /api/log searches for", f.Limit)
+	}
+	status, body := s.get(t, "/api/runs?n=100&"+filters)
 	var runs foundRuns
 	if err := json.Unmarshal([]byte(body), &runs); status != http.StatusOK || err != nil {
 		t.Fatalf("/api/runs answered %d %q: %v", status, body, err)

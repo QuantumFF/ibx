@@ -127,7 +127,7 @@ func (s *Server) routes() http.Handler {
 		answer(w, machines, err)
 	})
 	mux.HandleFunc("GET /api/log", func(w http.ResponseWriter, r *http.Request) {
-		filter, err := logFilter(r.URL.Query(), recentRuns, time.Now())
+		filter, err := logFilter(r.URL.Query(), time.Now())
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
