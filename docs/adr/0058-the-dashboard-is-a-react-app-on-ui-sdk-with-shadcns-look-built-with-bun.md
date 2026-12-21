@@ -1,6 +1,6 @@
 # The dashboard is a React app on ui-sdk with shadcn's look, built with Bun
 
-Being built: the Queue page is in the app, and the other pages are still served as ADR 0046 describes. Once every page is in it, it replaces [ADR 0053](0053-the-dashboard-is-shadcn-on-black-with-ui-sdk-served-from-its-own-files.md) and the page parts of [ADR 0046](0046-the-dashboard-answers-only-its-opening-link-and-stops-when-the-page-closes.md).
+Being built: the Queue and Approvals pages are in the app, and the other pages are still served as ADR 0046 describes. Once every page is in it, it replaces [ADR 0053](0053-the-dashboard-is-shadcn-on-black-with-ui-sdk-served-from-its-own-files.md) and the page parts of [ADR 0046](0046-the-dashboard-answers-only-its-opening-link-and-stops-when-the-page-closes.md).
 
 The stand-in dashboard copies shadcn's colours into hand-written CSS, and every feature hits a workaround: SVG charts and ui-sdk meters because the policy blocks inline styles, a partial-update diff in `live.js`, ui-sdk's button and select left out because they broke the forms. The person wants shadcn's real look and charts, and pages that are quick to add. The dashboard is now always running and reached from a phone ([ADR 0057](0057-the-dashboard-is-a-background-service-that-paired-devices-reach-over-tailscale.md)), which makes it the main way to drive ibx, so a frontend stack is worth what it costs.
 
@@ -39,6 +39,12 @@ On the page, `useAct` posts the request and puts the answer on the status line, 
 Same-origin `fetch` sends the page's `Origin`, and the guard refuses a `POST` without it ([ADR 0046](0046-the-dashboard-answers-only-its-opening-link-and-stops-when-the-page-closes.md)), so an action needs no check of its own. A JSON body also needs a preflight from another site, which the server never answers.
 
 An action keeps the focus where the person acted. A list item's React `key` and its controls' `id`s name the thing they act on, such as `move-up-<machine>-<run>`, so a reordered item moves with its focused button instead of being drawn again. A control that can't act is `disabled` with `focusableWhenDisabled`, which leaves it focusable with `aria-disabled`, as [ADR 0050](0050-the-queue-page-moves-runs-with-buttons-and-keeps-the-focus.md) explains.
+
+### The terminal rule
+
+[ADR 0051](0051-the-dashboard-gives-approvals-only-when-a-terminal-started-it.md) lets only a dashboard started in a terminal approve, give a permission, save a Project Secret or add a Machine. `GET /api/dashboard` answers `api.Dashboard`, whose `terminal` says whether a terminal started it, and `useTerminal` reads it. It can't change while the server runs, so a page reads it once instead of over the stream, and draws no such control until it knows. Without a terminal the page hides those controls and names the command to run. On the server, `inTerminal` wraps the action's handler and answers 403 with the refusal before `act` reads the request, so the page shows it like any other failure.
+
+A `sudo` password travels only in the body of its action. It never goes in a URL, where history and the address bar would keep it, nor in the live JSON: the server keeps the question in memory, never the password. The server writes no request log. The field is uncontrolled, so a live update doesn't wipe what was typed, and a wrong password clears it for the next try.
 
 ### Layout and the status line
 

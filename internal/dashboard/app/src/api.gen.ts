@@ -12,6 +12,47 @@ export interface Move {
 }
 
 //////////
+// source: approvals.go
+
+export interface Approvals {
+  passwords: PasswordStep[];
+  requests: Approval[];
+}
+export interface PasswordStep {
+  machine: string;
+  intro: string;
+}
+export interface Approval {
+  id: string;
+  summary: string;
+  detail: string;
+  choices: Choice[];
+}
+export interface Choice {
+  answer: string;
+  label: string;
+}
+export interface Approve {
+  id: string;
+  answer: string;
+}
+export interface SudoPassword {
+  machine: string;
+  password: string;
+  save: boolean;
+}
+export interface NoSudoPassword {
+  machine: string;
+}
+
+//////////
+// source: dashboard.go
+
+export interface Dashboard {
+  terminal: boolean;
+}
+
+//////////
 // source: queue.go
 
 export interface Queued {

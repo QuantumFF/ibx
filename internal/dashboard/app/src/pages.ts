@@ -44,7 +44,7 @@ export const pages: Page[] = [
     group: "Now",
     icon: ShieldCheck,
     lede: "sudo commands and Project settings that wait for a person. Runs that need them wait too.",
-    inApp: false,
+    inApp: true,
   },
   {
     path: "/runs",
