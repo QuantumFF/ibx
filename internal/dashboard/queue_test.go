@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -134,12 +133,5 @@ func TestAMoveFromAnotherSiteIsRefused(t *testing.T) {
 	}
 	if len(p.moves) != 0 {
 		t.Errorf("moves from another site moved %v", p.moves)
-	}
-}
-
-func TestTheOldMoveFormIsGone(t *testing.T) {
-	s := open(t, newWaitingPool(), defaults())
-	if status, _ := s.post(t, "/queue/move", url.Values{"run": {"bb"}, "position": {"1"}}); status != http.StatusNotFound && status != http.StatusMethodNotAllowed {
-		t.Errorf("the old move form answered %d", status)
 	}
 }

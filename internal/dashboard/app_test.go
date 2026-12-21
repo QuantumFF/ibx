@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -111,10 +112,31 @@ func TestEveryPagePathOpensTheAppsShell(t *testing.T) {
 }
 
 func TestTheServerRenderedDashboardIsGone(t *testing.T) {
-	s := open(t, newWaitingPool(), defaults())
-	for _, path := range []string{"/static/style.css", "/static/live.js", "/static/icons.svg", "/static/ui-sdk/web.css", "/events?page=/queue"} {
-		if status, _ := s.get(t, path); status != http.StatusNotFound {
-			t.Errorf("%s answered %d, want %d", path, status, http.StatusNotFound)
+	s := open(t, newWaitingPool(), fromTerminal())
+	for _, gone := range []struct{ method, path string }{
+		{http.MethodGet, "/static/style.css"},
+		{http.MethodGet, "/static/live.js"},
+		{http.MethodGet, "/static/icons.svg"},
+		{http.MethodGet, "/static/ui-sdk/web.css"},
+		{http.MethodGet, "/events?page=/queue"},
+		{http.MethodGet, "/machines/manage"},
+		{http.MethodPost, "/queue/move"},
+		{http.MethodPost, "/projects/settings"},
+		{http.MethodPost, "/projects/secrets/set"},
+		{http.MethodPost, "/projects/secrets/delete"},
+		{http.MethodPost, "/projects/permissions/allow"},
+		{http.MethodPost, "/projects/permissions/withdraw"},
+		{http.MethodPost, "/approvals/sudo-0123456789ab"},
+		{http.MethodPost, "/approvals/password/desk"},
+	} {
+		var status int
+		if gone.method == http.MethodGet {
+			status, _ = s.get(t, gone.path)
+		} else {
+			status, _ = s.post(t, gone.path, url.Values{})
+		}
+		if status != http.StatusNotFound && (gone.method == http.MethodGet || status != http.StatusMethodNotAllowed) {
+			t.Errorf("%s %s answered %d, want it gone", gone.method, gone.path, status)
 		}
 	}
 }

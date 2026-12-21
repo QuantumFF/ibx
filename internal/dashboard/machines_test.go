@@ -237,13 +237,6 @@ func check(t *testing.T, s session, name string) checked {
 	return c
 }
 
-func TestAddingAndRemovingLeftTheServerRenderedPage(t *testing.T) {
-	s := open(t, newManaged(), defaults())
-	if status, _ := s.get(t, "/machines/manage"); status != http.StatusNotFound {
-		t.Errorf("/machines/manage answered %d, want %d", status, http.StatusNotFound)
-	}
-}
-
 func TestTheSuggestionsAPIGivesMachinesToAdd(t *testing.T) {
 	s := open(t, newManaged(), defaults())
 	status, body := s.get(t, "/api/machines/suggestions")

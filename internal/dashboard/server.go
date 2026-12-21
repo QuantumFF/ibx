@@ -58,11 +58,18 @@ func Listen(ops Operations, o Options) (*Server, error) {
 	}
 	d := &desk{Operations: ops, give: o.Approve}
 	s := &Server{access: access, ops: d, desk: d, options: o, listener: listener, presence: make(chan int), stopped: make(chan struct{}), app: a}
-	s.apis = map[string]func(url.Values) (any, error){"/api/queue": s.queue, "/api/stats": s.stats, "/api/pool": s.pool, "/api/runs": s.runs, "/api/run": s.run, "/api/machines/settings": s.machineSettings}
-	s.apis["/api/machines/suggestions"] = s.suggestions
-	s.apis["/api/approvals"] = s.approvals
-	s.apis["/api/dashboard"] = s.dashboard
-	s.apis["/api/projects"] = s.projects
+	s.apis = map[string]func(url.Values) (any, error){
+		"/api/queue":                s.queue,
+		"/api/stats":                s.stats,
+		"/api/pool":                 s.pool,
+		"/api/runs":                 s.runs,
+		"/api/run":                  s.run,
+		"/api/machines/settings":    s.machineSettings,
+		"/api/machines/suggestions": s.suggestions,
+		"/api/approvals":            s.approvals,
+		"/api/dashboard":            s.dashboard,
+		"/api/projects":             s.projects,
+	}
 	s.http = &http.Server{Handler: access.Guard(s.routes()), ReadHeaderTimeout: 10 * time.Second}
 	return s, nil
 }

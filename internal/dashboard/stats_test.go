@@ -116,7 +116,7 @@ func TestARunsTimingBecomesSegments(t *testing.T) {
 	e := entry(time.Now(), 10*time.Second, "desk", "make", 0)
 	e.Timing = &runlog.Timing{Connect: 1000, Push: 1000, Command: 8000}
 	got := logged(e).Segments
-	if len(got) != 3 || got[0].X != "0.00" || got[1].X != "10.00" || got[2].Width != "80.00" || got[2].Tone != "command" {
+	if len(got) != 3 || got[0].at != 0 || got[1].at != 10 || got[2].width != 80 || got[2].Tone != "command" {
 		t.Errorf("segments %+v", got)
 	}
 }

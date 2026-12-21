@@ -3,7 +3,6 @@ package dashboard_test
 import (
 	"encoding/json"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -234,14 +233,5 @@ func TestADashboardWithoutATerminalOnlyListsApprovals(t *testing.T) {
 	}
 	if len(w.granted) != 0 || len(w.kept) != 0 {
 		t.Errorf("granted %v and kept %v", w.granted, w.kept)
-	}
-}
-
-func TestTheOldApprovalFormsAreGone(t *testing.T) {
-	s := open(t, &waiting{}, fromTerminal())
-	for _, path := range []string{"/approvals/sudo-0123456789ab", "/approvals/password/desk"} {
-		if status, _ := s.post(t, path, url.Values{"answer": {"y"}}); status != http.StatusNotFound && status != http.StatusMethodNotAllowed {
-			t.Errorf("the old form %s answered %d", path, status)
-		}
 	}
 }

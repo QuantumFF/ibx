@@ -3,7 +3,6 @@ package dashboard
 import (
 	"cmp"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/QuantumFF/ibx/internal/runlog"
@@ -121,8 +120,6 @@ type segment struct {
 	Name  string
 	Tone  string
 	Took  time.Duration
-	X     string
-	Width string
 	at    float64
 	width float64
 }
@@ -349,14 +346,10 @@ func logged(e runlog.Entry) loggedRun {
 			continue
 		}
 		width := float64(d) / float64(whole) * 100
-		r.Segments = append(r.Segments, segment{Name: k.name, Tone: k.tone, Took: d, X: decimal(at), Width: decimal(width), at: at, width: width})
+		r.Segments = append(r.Segments, segment{Name: k.name, Tone: k.tone, Took: d, at: at, width: width})
 		at += width
 	}
 	return r
-}
-
-func decimal(f float64) string {
-	return strconv.FormatFloat(f, 'f', 2, 64)
 }
 
 func chart(runs []runlog.Entry, p period, now time.Time) activity {

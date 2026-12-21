@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -216,15 +215,5 @@ func TestADashboardWithoutATerminalGivesNoPermissionAndSavesNoProjectSecret(t *t
 	}
 	if _, still := ops.secrets["DB_URL"]; still {
 		t.Error("the Project Secret is still saved after deleting it without a terminal")
-	}
-}
-
-func TestTheOldProjectFormsAreGone(t *testing.T) {
-	t.Parallel()
-	s := open(t, newProjects(), fromTerminal())
-	for _, path := range []string{"/projects/settings", "/projects/secrets/set", "/projects/secrets/delete", "/projects/permissions/allow", "/projects/permissions/withdraw"} {
-		if status, _ := s.post(t, path, url.Values{"project": {"app-0123456789ab"}}); status != http.StatusNotFound && status != http.StatusMethodNotAllowed {
-			t.Errorf("the old form %s answered %d", path, status)
-		}
 	}
 }
