@@ -188,6 +188,39 @@ func checkAccessibility(t *testing.T, ctx context.Context, width, height int64) 
 	}
 }
 
+func shownTooltips(t *testing.T, ctx context.Context) []string {
+	t.Helper()
+	shown, err := chromedp.Run(ctx, chromedp.Evaluate[[]string](`[...document.querySelectorAll("[role=tooltip]")].filter(c => c.checkVisibility()).map(c => c.textContent)`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return shown
+}
+
+func choosePeriod(t *testing.T, ctx context.Context) {
+	t.Helper()
+	week := chromedp.CSS(`a[href="/?period=7d"]`)
+	heading := chromedp.Text(chromedp.ID("activity-heading"))
+	if err := chromedp.Do(ctx, chromedp.Click(week), chromedp.WaitVisible(chromedp.CSS(`a[href="/?period=7d"][aria-current]`))); err != nil {
+		t.Fatalf("choosing 7 days: %v", err)
+	}
+	address, err := chromedp.Run(ctx, chromedp.Evaluate[string](`location.pathname + location.search`))
+	if err != nil || address != "/?period=7d" {
+		t.Errorf("after choosing 7 days the address is %q, want /?period=7d: %v", address, err)
+	}
+	waitUntil(t, "the chart to count every 4 hours", 10*time.Second, func() bool {
+		said, err := chromedp.Run(ctx, heading)
+		return err == nil && said == "Runs per 4 hours"
+	})
+	if err := chromedp.Do(ctx, chromedp.Reload(), chromedp.WaitVisible(chromedp.CSS(`a[href="/?period=7d"][aria-current]`))); err != nil {
+		t.Fatalf("reloading: %v", err)
+	}
+	waitUntil(t, "the reloaded chart to count every 4 hours", 10*time.Second, func() bool {
+		said, err := chromedp.Run(ctx, heading)
+		return err == nil && said == "Runs per 4 hours"
+	})
+}
+
 func TestTheDashboardShowsWhatTheTerminalReportsAndStopsWhenClosed(t *testing.T) {
 	t.Parallel()
 	ctx := openBrowser(t)
@@ -234,6 +267,13 @@ func TestTheDashboardShowsWhatTheTerminalReportsAndStopsWhenClosed(t *testing.T)
 	checkAccessibility(t, ctx, 1280, 900)
 	checkAccessibility(t, ctx, 360, 740)
 
+	if err := chromedp.Do(ctx, chromedp.EmulateViewport(1280, 900), chromedp.Click(chromedp.ID("about-waiting"))); err != nil {
+		t.Fatal(err)
+	}
+	if shown := shownTooltips(t, ctx); len(shown) != 1 || !strings.HasPrefix(shown[0], "Runs in the Queue of a Machine that is full") {
+		t.Errorf("pressing About Waiting shows the tooltips %q", shown)
+	}
+
 	id := want.Runs[0].Run
 	if exit, _, stderr := run(t, s.sender.Command(s.ibx, "stop", id)); exit != 0 {
 		t.Fatalf("ibx stop exited %d\nstderr %q", exit, stderr)
@@ -249,6 +289,11 @@ func TestTheDashboardShowsWhatTheTerminalReportsAndStopsWhenClosed(t *testing.T)
 	if !strings.HasPrefix(logged, "Why there: "+s.sender.Name+" ") {
 		t.Errorf("the page gives the reason %q for the stopped Run", logged)
 	}
+	if shown := shownTooltips(t, ctx); len(shown) != 1 || !strings.HasPrefix(shown[0], "Runs in the Queue of a Machine that is full") {
+		t.Errorf("after a live update the page shows the tooltips %q, want About Waiting still open", shown)
+	}
+
+	choosePeriod(t, ctx)
 
 	if err := chromedp.Cancel(ctx); err != nil {
 		t.Fatalf("closing the browser: %v", err)

@@ -65,7 +65,7 @@ func Listen(ops Operations, o Options) (*Server, error) {
 	}
 	d := &desk{Operations: ops, give: o.Approve}
 	s := &Server{access: access, ops: d, desk: d, options: o, pages: pages, listener: listener, presence: make(chan int), stopped: make(chan struct{}), app: a}
-	s.apis = map[string]func(url.Values) (any, error){"/api/queue": s.queue}
+	s.apis = map[string]func(url.Values) (any, error){"/api/queue": s.queue, "/api/stats": s.stats, "/api/pool": s.pool}
 	s.http = &http.Server{Handler: access.Guard(s.routes()), ReadHeaderTimeout: 10 * time.Second}
 	return s, nil
 }
@@ -171,9 +171,6 @@ func (s *Server) show(w http.ResponseWriter, p *page, query url.Values, still an
 	v.Data, err = p.load(s.ops, query)
 	if err == nil && still == nil && p.still != nil {
 		v.Still, err = p.still(s.ops, query)
-	}
-	if err == nil && p.tools != nil {
-		v.Tools, err = p.tools(s.ops, query)
 	}
 	var body []byte
 	if err == nil {

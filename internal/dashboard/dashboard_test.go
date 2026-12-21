@@ -254,21 +254,20 @@ func TestTheLinkListensOnLoopbackOnly(t *testing.T) {
 
 func TestTheOpeningLinkShowsThePool(t *testing.T) {
 	s := serve(t, defaults())
-	status, body := get(t, browser(t), s.server.Link(), nil)
-	if status != http.StatusOK {
-		t.Fatalf("the opening link answered %d\n%s", status, body)
+	resp, err := browser(t).Get(s.server.Link())
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, want := range []string{"desk can take Runs", "load 1.0 on 8 cores, 14.0 GiB of 16.0 GiB memory free", "make test", "desk had the most free room"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the page doesn't say %q\n%s", want, body)
-		}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || resp.Request.URL.Path != "/" || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
+		t.Errorf("the opening link led to %s, answering %d with %q, want the app's shell at /", resp.Request.URL, resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
 }
 
 func TestRequestsWithoutTheSecretAreRefused(t *testing.T) {
 	s := serve(t, defaults())
 	root := base(t, s.server.Link())
-	for _, path := range []string{"/", "/api/machines", "/events?page=/", "/?key=wrong"} {
+	for _, path := range []string{"/", "/api/machines", "/events?page=/approvals", "/?key=wrong"} {
 		if status, _ := get(t, browser(t), root+path, nil); status != http.StatusForbidden {
 			t.Errorf("%s without the secret answered %d, want %d", path, status, http.StatusForbidden)
 		}
@@ -334,7 +333,7 @@ func TestTheServerStopsWhenThePageCloses(t *testing.T) {
 	c := browser(t)
 	get(t, c, s.server.Link(), nil)
 	ctx, cancel := context.WithCancel(context.Background())
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base(t, s.server.Link())+"/events?page=/", nil)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base(t, s.server.Link())+"/events?page=/approvals", nil)
 	resp, err := c.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -390,27 +389,4 @@ func (busyPool) Log(runlog.Filter) ([]runlog.Entry, error) {
 			Timing: &runlog.Timing{Connect: 100, Push: 300, Command: 3500, Return: 100}},
 		{Kind: runlog.KindRun, Run: "a2", Start: start.Add(time.Minute), End: start.Add(time.Minute + 2*time.Second), Command: "make lint", Machine: "desk", ExitCode: &bad},
 	}, nil
-}
-
-func TestThePoolPageSummarisesThePoolAndTheLog(t *testing.T) {
-	s := open(t, busyPool{}, defaults())
-	body := s.page(t, "/")
-	for _, want := range []string{
-		"1 approval waits for you.",
-		`<ui-meter value="13"`,
-		`data-stat="succeeded"`, `<p class="stat-value">50<span class="stat-of">%</span></p>`,
-		"1 failed",
-		`<a href="/?period=24h" aria-current="true">24 hours</a>`,
-		"make lint", "exit code 2",
-		"Where the time went: Connecting 0.1 s, Sending files 0.3 s, The command 3.5 s, Bringing files back 0.1 s",
-		"claude",
-		`<span class="badge" data-tone="ok">Taking Runs</span>`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the Pool page doesn't hold %q\n%s", want, body)
-		}
-	}
-	if week := s.page(t, "/?period=7d"); !strings.Contains(week, `<a href="/?period=7d" aria-current="true">7 days</a>`) || !strings.Contains(week, "Runs per 4 hours") {
-		t.Errorf("the 7 day period isn't chosen\n%s", week)
-	}
 }
