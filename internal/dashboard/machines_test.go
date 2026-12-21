@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -70,6 +69,9 @@ func (m *managed) SuggestMachines() (machine.Suggestions, error) {
 }
 
 func (m *managed) CheckMachine(name string) (machine.Report, error) {
+	if name == "unreachable" {
+		return machine.Report{}, errors.New("ssh: Could not resolve hostname unreachable")
+	}
 	return machine.Report{Name: name, System: "Linux x86_64", Tools: []machine.Tool{{Name: "bash", Found: true}}, Problems: m.problems}, nil
 }
 
@@ -218,100 +220,124 @@ func TestChangingAnOfflineMachineSaysWhy(t *testing.T) {
 	}
 }
 
-func TestTheMachinesPageIsInTheAppAndAddingAndRemovingStayReachable(t *testing.T) {
+type checked struct {
+	Machine    string `json:"machine"`
+	Report     string `json:"report"`
+	Problem    string `json:"problem"`
+	Approvable bool   `json:"approvable"`
+}
+
+func check(t *testing.T, s session, name string) checked {
+	t.Helper()
+	status, body := s.act(t, "/api/machines/check", map[string]string{"machine": name})
+	var c checked
+	if err := json.Unmarshal([]byte(body), &c); status != http.StatusOK || err != nil {
+		t.Fatalf("checking %s answered %d %q: %v", name, status, body, err)
+	}
+	return c
+}
+
+func TestAddingAndRemovingLeftTheServerRenderedPage(t *testing.T) {
 	s := open(t, newManaged(), defaults())
-	if body := s.page(t, "/machines"); strings.Contains(body, `name="setting.`) {
-		t.Errorf("/machines is still the server-rendered page\n%s", body)
+	if status, _ := s.get(t, "/machines/manage"); status != http.StatusNotFound {
+		t.Errorf("/machines/manage answered %d, want %d", status, http.StatusNotFound)
 	}
-	body := s.page(t, "/machines/manage")
-	for _, want := range []string{`id="add-name"`, `id="remove-desk"`, `id="forget-laptop"`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("/machines/manage has no %s\n%s", want, body)
-		}
-	}
-	if strings.Contains(body, `name="setting.`) {
-		t.Errorf("/machines/manage still changes settings\n%s", body)
+}
+
+func TestTheSuggestionsAPIGivesMachinesToAdd(t *testing.T) {
+	s := open(t, newManaged(), defaults())
+	status, body := s.get(t, "/api/machines/suggestions")
+	want := `{"machines":[{"name":"attic","from":["SSH config"],"offline":false}],"notes":[],"problem":""}`
+	if status != http.StatusOK || strings.TrimSpace(body) != want {
+		t.Errorf("/api/machines/suggestions answered %d %s, want %s", status, body, want)
 	}
 }
 
 func TestAddingAMachineWaitsForApproval(t *testing.T) {
 	ops := newManaged()
 	s := open(t, ops, fromTerminal())
-	if !strings.Contains(s.page(t, "/machines/manage"), "attic") {
-		t.Error("the page doesn't suggest attic")
-	}
-	status, body := s.post(t, "/machines/manage", url.Values{"action": {"check"}, "machine": {"attic"}})
-	if status != http.StatusOK || !strings.Contains(body, "Connected to attic over SSH: Linux x86_64") || !strings.Contains(body, "ibx will install") {
-		t.Fatalf("checking attic answered %d\n%s", status, body)
+	c := check(t, s, "attic")
+	if c.Machine != "attic" || !strings.Contains(c.Report, "Connected to attic over SSH: Linux x86_64") || !strings.Contains(c.Report, "ibx will install") || !c.Approvable || c.Problem != "" {
+		t.Fatalf("checking attic answered %+v", c)
 	}
 	if len(ops.added) != 0 {
 		t.Fatalf("the dashboard added %v before the person approved", ops.added)
 	}
-	status, body = s.post(t, "/machines/manage", url.Values{"action": {"add"}, "machine": {"attic"}})
-	if status != http.StatusOK || !strings.Contains(body, "Added attic to the Pool") || !strings.Contains(body, "ibx 1.2.3") {
-		t.Errorf("approving attic answered %d\n%s", status, body)
+	status, body := s.act(t, "/api/machines/add", map[string]string{"machine": "attic"})
+	if want := `{"notice":"Test command ` + "`ibx version`" + ` on attic printed: ibx 1.2.3. Added attic to the Pool."}`; status != http.StatusOK || strings.TrimSpace(body) != want {
+		t.Errorf("approving attic answered %d %s, want %s", status, body, want)
 	}
 	if !slices.Equal(ops.added, []string{"attic"}) {
 		t.Errorf("the dashboard added %v, want attic", ops.added)
 	}
-	if status, _ := s.post(t, "/machines/manage", url.Values{"action": {"add"}, "machine": {"attic"}}); status != http.StatusUnprocessableEntity {
-		t.Errorf("approving attic a second time answered %d", status)
+	if status, body := s.act(t, "/api/machines/add", map[string]string{"machine": "attic"}); status != http.StatusConflict || !strings.Contains(body, "check it again") {
+		t.Errorf("approving attic a second time answered %d %q", status, body)
 	}
 }
 
 func TestDecliningAMachineInstallsNothing(t *testing.T) {
 	ops := newManaged()
-	s := open(t, ops, defaults())
-	s.post(t, "/machines/manage", url.Values{"action": {"check"}, "machine": {"attic"}})
-	status, body := s.post(t, "/machines/manage", url.Values{"action": {"decline"}, "machine": {"attic"}})
-	if status != http.StatusOK || !strings.Contains(body, "Nothing installed") {
-		t.Errorf("declining answered %d\n%s", status, body)
+	s := open(t, ops, fromTerminal())
+	check(t, s, "attic")
+	status, body := s.act(t, "/api/machines/decline", map[string]string{"machine": "attic"})
+	if status != http.StatusOK || strings.TrimSpace(body) != `{"notice":"Nothing installed; attic is not in the Pool."}` {
+		t.Errorf("declining answered %d %q", status, body)
 	}
 	if len(ops.added) != 0 || !slices.Equal(ops.declined, []string{"attic"}) {
 		t.Errorf("added %v and declined %v, want only attic declined", ops.added, ops.declined)
+	}
+	if status, _ := s.act(t, "/api/machines/add", map[string]string{"machine": "attic"}); status != http.StatusConflict {
+		t.Errorf("approving a declined Machine answered %d", status)
 	}
 }
 
 func TestAMachineWithProblemsCantBeApproved(t *testing.T) {
 	ops := newManaged()
 	ops.problems = []string{"rsync is missing on attic"}
-	s := open(t, ops, defaults())
-	status, body := s.post(t, "/machines/manage", url.Values{"action": {"check"}, "machine": {"attic"}})
-	if status != http.StatusUnprocessableEntity || !strings.Contains(body, "rsync is missing on attic") || strings.Contains(body, `value="add"`) {
-		t.Errorf("checking attic answered %d\n%s", status, body)
+	s := open(t, ops, fromTerminal())
+	c := check(t, s, "attic")
+	if c.Approvable || c.Problem != "ibx can't add attic: rsync is missing on attic" || !strings.Contains(c.Report, "Problem: rsync is missing on attic") {
+		t.Errorf("checking attic answered %+v", c)
 	}
 	if !slices.Equal(ops.declined, []string{"attic"}) {
 		t.Errorf("declined %v, want attic", ops.declined)
 	}
 }
 
-func TestRemovingAMachineAsksFirst(t *testing.T) {
+func TestAMachineThatCantBeCheckedSaysWhy(t *testing.T) {
+	s := open(t, newManaged(), fromTerminal())
+	status, body := s.act(t, "/api/machines/check", map[string]string{"machine": "unreachable"})
+	if status != http.StatusConflict || strings.TrimSpace(body) != "ssh: Could not resolve hostname unreachable" {
+		t.Errorf("checking an unreachable Machine answered %d %q", status, body)
+	}
+}
+
+func TestRemovingAndForgettingAMachine(t *testing.T) {
 	ops := newManaged()
 	s := open(t, ops, defaults())
-	status, body := s.post(t, "/machines/manage", url.Values{"action": {"remove"}, "machine": {"desk"}})
-	if status != http.StatusOK || !strings.Contains(body, "Remove desk") || len(ops.removed) != 0 {
-		t.Fatalf("asking to remove desk answered %d and removed %v\n%s", status, ops.removed, body)
+	status, body := s.act(t, "/api/machines/remove", map[string]any{"machine": "desk", "forget": false})
+	if status != http.StatusOK || strings.TrimSpace(body) != `{"notice":"Removed desk with its Mirrors and helper."}` {
+		t.Errorf("removing desk answered %d %q", status, body)
 	}
-	status, body = s.post(t, "/machines/manage", url.Values{"action": {"remove"}, "machine": {"desk"}, "confirmed": {"yes"}})
-	if status != http.StatusOK || !strings.Contains(body, "Removed desk") {
-		t.Errorf("removing desk answered %d\n%s", status, body)
+	status, body = s.act(t, "/api/machines/remove", map[string]any{"machine": "laptop", "forget": true})
+	if status != http.StatusOK || strings.TrimSpace(body) != `{"notice":"Took laptop out of the Pool; its Mirrors and helper stay on it."}` {
+		t.Errorf("forgetting laptop answered %d %q", status, body)
 	}
-	s.post(t, "/machines/manage", url.Values{"action": {"forget"}, "machine": {"laptop"}, "confirmed": {"yes"}})
 	if want := []string{"remove desk", "forget laptop"}; !slices.Equal(ops.removed, want) {
 		t.Errorf("removed %v, want %v", ops.removed, want)
 	}
 }
 
-func TestADashboardWithoutATerminalAddsNoMachine(t *testing.T) {
+func TestADashboardWithoutATerminalChecksButAddsNoMachine(t *testing.T) {
 	t.Parallel()
 	ops := newManaged()
 	s := open(t, ops, defaults())
-	status, body := s.post(t, "/machines/manage", url.Values{"action": {"check"}, "machine": {"attic"}})
-	if status != http.StatusOK || !strings.Contains(body, "ibx machine add attic") || strings.Contains(body, `value="add"`) {
-		t.Errorf("checking attic answered %d\n%s", status, body)
+	if c := check(t, s, "attic"); c.Approvable || !strings.Contains(c.Report, "ibx will install") {
+		t.Errorf("checking attic answered %+v", c)
 	}
-	if status, _ := s.post(t, "/machines/manage", url.Values{"action": {"add"}, "machine": {"attic"}}); status != http.StatusForbidden {
-		t.Errorf("adding attic answered %d, want %d", status, http.StatusForbidden)
+	status, body := s.act(t, "/api/machines/add", map[string]string{"machine": "attic"})
+	if status != http.StatusForbidden || !strings.Contains(body, "started without an interactive terminal") || !strings.Contains(body, "ibx machine add NAME") {
+		t.Errorf("adding attic answered %d %q, want %d naming the command", status, body, http.StatusForbidden)
 	}
 	if len(ops.added) != 0 || !slices.Equal(ops.declined, []string{"attic"}) {
 		t.Errorf("added %v and declined %v, want only attic declined", ops.added, ops.declined)

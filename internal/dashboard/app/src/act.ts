@@ -4,7 +4,9 @@ import { type Notice, useNotice } from "./notice"
 const unanswered =
   "ibx didn't answer. It stops when its last page closes; run ibx dashboard for a new link."
 
-export async function act(path: string, request: unknown): Promise<Notice> {
+export type Answer<T> = { answer: T; problem?: undefined } | { answer?: undefined; problem: Notice }
+
+export async function ask<T>(path: string, request: unknown): Promise<Answer<T>> {
   try {
     const response = await fetch(path, {
       method: "POST",
@@ -12,13 +14,17 @@ export async function act(path: string, request: unknown): Promise<Notice> {
       body: JSON.stringify(request),
     })
     if (!response.ok) {
-      return { text: (await response.text()).trim(), problem: true }
+      return { problem: { text: (await response.text()).trim(), problem: true } }
     }
-    const done = (await response.json()) as Done
-    return { text: done.notice, problem: false }
+    return { answer: (await response.json()) as T }
   } catch {
-    return { text: unanswered, problem: true }
+    return { problem: { text: unanswered, problem: true } }
   }
+}
+
+export async function act(path: string, request: unknown): Promise<Notice> {
+  const done = await ask<Done>(path, request)
+  return done.problem ?? { text: done.answer.notice, problem: false }
 }
 
 export function useAct() {

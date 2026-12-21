@@ -8,6 +8,13 @@ import (
 )
 
 func act[T any](do func(T) (string, error)) http.HandlerFunc {
+	return ask(func(request T) (api.Done, error) {
+		notice, err := do(request)
+		return api.Done{Notice: notice}, err
+	})
+}
+
+func ask[T, R any](do func(T) (R, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var request T
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, formLimit))
@@ -16,11 +23,11 @@ func act[T any](do func(T) (string, error)) http.HandlerFunc {
 			http.Error(w, "ibx couldn't read the request: "+err.Error(), http.StatusBadRequest)
 			return
 		}
-		notice, err := do(request)
+		answered, err := do(request)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}
-		answer(w, api.Done{Notice: notice}, nil)
+		answer(w, answered, nil)
 	}
 }

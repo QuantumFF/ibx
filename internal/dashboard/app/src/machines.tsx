@@ -1,3 +1,12 @@
+import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@ui-sdk/react/alert-dialog"
 import { Button } from "@ui-sdk/react/button"
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
@@ -10,13 +19,32 @@ import {
   SelectValue,
 } from "@ui-sdk/react/select"
 import { Check, ChevronDown } from "lucide-react"
-import { type FormEvent, useEffect, useState } from "react"
-import { useAct } from "./act"
-import type { ChangeSettings, MachineSettings, Pause, Setting } from "./api.gen"
+import { type FormEvent, useEffect, useRef, useState } from "react"
+import { ask, useAct } from "./act"
+import type {
+  ChangeSettings,
+  MachineCheck,
+  MachineSettings,
+  NamedMachine,
+  Pause,
+  RemoveMachine,
+  Setting,
+  Suggestions,
+} from "./api.gen"
 import { LiveState, useLive } from "./live"
+import { useNotice } from "./notice"
+import { useTerminal } from "./terminal"
 
 const button =
   "inline-flex h-9 w-fit items-center rounded-md border bg-input/30 px-4 text-sm font-medium outline-none hover:bg-input/50 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:opacity-50 data-pending:opacity-50"
+
+const primary =
+  "inline-flex h-9 w-fit items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-disabled:opacity-50 data-pending:opacity-50"
+
+const destructive =
+  "inline-flex h-9 w-fit items-center rounded-md border border-destructive/60 bg-destructive/15 px-4 text-sm font-medium text-destructive outline-none hover:bg-destructive/25 focus-visible:ring-[3px] focus-visible:ring-destructive/50 aria-disabled:opacity-50 data-pending:opacity-50"
+
+const section = "grid gap-4 rounded-xl border bg-card p-4 [overflow-wrap:anywhere] lg:p-6"
 
 const control =
   "h-9 w-full min-w-0 rounded-md border border-input bg-input/30 px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
@@ -148,6 +176,55 @@ function SettingsForm({ machine }: { machine: MachineSettings }) {
   )
 }
 
+function RemoveButton({ machine, forget }: { machine: string; forget: boolean }) {
+  const run = useAct()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const removed = useRef(false)
+  const remove = async () => {
+    const request: RemoveMachine = { machine, forget }
+    removed.current = !(await run("/api/machines/remove", request)).problem
+  }
+  const question = forget ? `Take ${machine} out of the Pool?` : `Remove ${machine}?`
+  const answer = forget ? `Take ${machine} out of the Pool` : `Remove ${machine}`
+  return (
+    <AlertDialog pendingAnnouncement={`Removing ${machine}`}>
+      <AlertDialogTrigger
+        ref={trigger}
+        id={`${forget ? "forget" : "remove"}-${machine}`}
+        className={button}
+        onClick={() => {
+          removed.current = false
+        }}
+      >
+        {answer}
+      </AlertDialogTrigger>
+      <AlertDialogBackdrop className="fixed inset-0 bg-black/70" />
+      <AlertDialogContent
+        finalFocus={() => (removed.current ? document.getElementById("notice") : trigger.current)}
+        className="fixed inset-0 m-auto grid h-fit w-[calc(100%-2rem)] max-w-md gap-4 rounded-xl border bg-card p-6 text-card-foreground shadow-lg [overflow-wrap:anywhere]"
+      >
+        <AlertDialogTitle className="text-lg font-semibold">{question}</AlertDialogTitle>
+        <AlertDialogDescription className="text-muted-foreground">
+          {forget
+            ? `ibx forgets ${machine} on this computer and leaves its Mirrors and helper on it.`
+            : `ibx deletes its Mirrors and helper on ${machine} and forgets it on this computer.`}
+        </AlertDialogDescription>
+        <p className="flex flex-wrap gap-2">
+          <AlertDialogClose className={button}>Keep {machine}</AlertDialogClose>
+          <AlertDialogClose
+            id="confirm-remove"
+            value="confirm"
+            action={remove}
+            className={destructive}
+          >
+            {answer}
+          </AlertDialogClose>
+        </p>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
 function MachineCard({ machine }: { machine: MachineSettings }) {
   return (
     <li
@@ -173,7 +250,200 @@ function MachineCard({ machine }: { machine: MachineSettings }) {
           <SettingsForm machine={machine} />
         </>
       )}
+      {!machine.sender && (
+        <p className="flex flex-wrap gap-2">
+          {machine.unchangeable && <RemoveButton machine={machine.name} forget />}
+          <RemoveButton machine={machine.name} forget={false} />
+        </p>
+      )}
     </li>
+  )
+}
+
+function useSuggestions() {
+  const [suggestions, setSuggestions] = useState<Suggestions>()
+  useEffect(() => {
+    let current = true
+    fetch("/api/machines/suggestions")
+      .then((response) => (response.ok ? (response.json() as Promise<Suggestions>) : undefined))
+      .then((found) => current && found && setSuggestions(found))
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [])
+  return suggestions
+}
+
+function CheckReport({
+  check,
+  terminal,
+  done,
+}: {
+  check: MachineCheck
+  terminal?: boolean
+  done: () => void
+}) {
+  const run = useAct()
+  const request: NamedMachine = { machine: check.machine }
+  const answer = async (path: string) => {
+    if (!(await run(path, request)).problem) {
+      done()
+    }
+  }
+  return (
+    <section aria-labelledby="check-heading" className="grid gap-3">
+      <h3 id="check-heading" className="font-semibold">
+        Check of {check.machine}
+      </h3>
+      <pre
+        data-check
+        className="overflow-x-auto rounded-md border bg-input/30 p-3 font-mono text-sm whitespace-pre-wrap"
+      >
+        {check.report}
+      </pre>
+      {check.approvable && terminal && (
+        <p className="flex flex-wrap gap-2">
+          <Button id="approve-add" className={primary} onClick={() => answer("/api/machines/add")}>
+            Install and add {check.machine}
+          </Button>
+          <Button
+            id="decline-add"
+            className={button}
+            onClick={() => answer("/api/machines/decline")}
+          >
+            Don't add {check.machine}
+          </Button>
+        </p>
+      )}
+      {!check.problem && terminal === false && (
+        <p>
+          To add {check.machine}, start <code>ibx dashboard</code> in an interactive terminal, or
+          run <code>ibx machine add {check.machine}</code> in one.
+        </p>
+      )}
+    </section>
+  )
+}
+
+function AddMachine() {
+  const say = useNotice()
+  const terminal = useTerminal()
+  const suggestions = useSuggestions()
+  const name = useRef<HTMLInputElement>(null)
+  const [check, setCheck] = useState<MachineCheck>()
+  const [checking, setChecking] = useState(false)
+  const checkMachine = async (machine: string) => {
+    const request: NamedMachine = { machine }
+    setChecking(true)
+    const checked = await ask<MachineCheck>("/api/machines/check", request)
+    setChecking(false)
+    setCheck(checked.answer)
+    if (checked.problem) {
+      say(checked.problem)
+    } else if (checked.answer.problem) {
+      say({ text: checked.answer.problem, problem: true })
+    } else {
+      say({ text: `Checked ${machine}.`, problem: false })
+    }
+  }
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    void checkMachine(name.current?.value.trim() ?? "")
+  }
+  const done = () => {
+    setCheck(undefined)
+    if (name.current) {
+      name.current.value = ""
+      name.current.focus()
+    }
+  }
+  const suggested = suggestions?.machines ?? []
+  return (
+    <section id="add" aria-labelledby="add-heading" className={section}>
+      <h2 id="add-heading" className="text-lg font-semibold">
+        Add a Machine
+      </h2>
+      {terminal === false && (
+        <p className="text-muted-foreground">
+          This dashboard started without an interactive terminal, so it checks Machines but doesn't
+          add them. To add one, start <code>ibx dashboard</code> in an interactive terminal, or run{" "}
+          <code>ibx machine add NAME</code> in one.
+        </p>
+      )}
+      <form onSubmit={submit} className="grid gap-2">
+        <Field className="grid gap-1.5">
+          <FieldLabel className="font-medium">SSH name</FieldLabel>
+          <div className="flex flex-wrap gap-2">
+            <Input
+              ref={name}
+              id="add-name"
+              name="machine"
+              required
+              autoComplete="off"
+              spellCheck={false}
+              list={suggested.length ? "suggested" : undefined}
+              className={`${control} sm:max-w-xs`}
+            />
+            <Button
+              type="submit"
+              id="check-add"
+              className={primary}
+              disabled={checking}
+              focusableWhenDisabled
+            >
+              Check it
+            </Button>
+          </div>
+          <FieldDescription className="text-sm text-muted-foreground">
+            ibx connects over SSH, checks the Machine and shows what it will install. Nothing is
+            installed until you agree.
+          </FieldDescription>
+        </Field>
+      </form>
+      {check && <CheckReport check={check} terminal={terminal} done={done} />}
+      {suggested.length > 0 && (
+        <>
+          <datalist id="suggested">
+            {suggested.map((s) => (
+              <option key={s.name} value={s.name} />
+            ))}
+          </datalist>
+          <h3 className="font-semibold">Suggested</h3>
+          <ul className="grid gap-2">
+            {suggested.map((s) => (
+              <li
+                key={s.name}
+                data-suggested={s.name}
+                className="flex flex-wrap items-center gap-3"
+              >
+                <Button
+                  id={`check-${s.name}`}
+                  className={button}
+                  disabled={checking}
+                  focusableWhenDisabled
+                  onClick={() => checkMachine(s.name)}
+                >
+                  Check {s.name}
+                </Button>
+                <span className="text-sm text-muted-foreground">
+                  from {s.from.join(", ")}
+                  {s.offline && ", offline"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {suggestions?.notes.map((note) => (
+        <p key={note} className="text-sm text-muted-foreground">
+          {note}
+        </p>
+      ))}
+      {suggestions?.problem && (
+        <p className="text-sm text-muted-foreground">{suggestions.problem}</p>
+      )}
+    </section>
   )
 }
 
@@ -182,6 +452,7 @@ export function Machines() {
   return (
     <div className="grid gap-5">
       <LiveState connection={live.connection} />
+      <AddMachine />
       <p>
         Saving sends only the settings you changed, as <code>ibx machine set</code> does in a
         terminal, so it keeps what another Sender changed meanwhile.
@@ -193,20 +464,6 @@ export function Machines() {
           <MachineCard key={machine.name} machine={machine} />
         ))}
       </ul>
-      <section
-        aria-labelledby="add-heading"
-        className="grid gap-2 rounded-xl border bg-card p-4 lg:p-6"
-      >
-        <h2 id="add-heading" className="text-lg font-semibold">
-          Add or remove a Machine
-        </h2>
-        <p>
-          <a id="manage-machines" href="/machines/manage" className="underline underline-offset-4">
-            Add or remove Machines
-          </a>{" "}
-          on their own page, or run <code>ibx machine add NAME</code> in a terminal.
-        </p>
-      </section>
     </div>
   )
 }

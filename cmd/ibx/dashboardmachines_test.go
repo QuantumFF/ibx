@@ -8,6 +8,7 @@ import (
 
 	"github.com/QuantumFF/ibx/internal/harness"
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/kb"
 )
 
 func inList(list, name string) bool {
@@ -19,23 +20,34 @@ func inList(list, name string) bool {
 	return false
 }
 
-func clickAndWait(t *testing.T, ctx context.Context, button string, wait chromedp.CSS) string {
+func pressUntilNotice(t *testing.T, ctx context.Context, id, part string) string {
+	t.Helper()
+	if err := chromedp.Do(ctx, chromedp.Click(chromedp.ID(id))); err != nil {
+		t.Fatalf("pressing %s: %v", id, err)
+	}
+	var said string
+	waitUntil(t, "the status line to say "+part, 60*time.Second, func() bool {
+		said, _ = chromedp.Run(ctx, chromedp.Evaluate[string](`document.getElementById("notice").textContent`))
+		return strings.Contains(said, part)
+	})
+	return said
+}
+
+func checkFromPage(t *testing.T, ctx context.Context, name string) string {
 	t.Helper()
 	err := chromedp.Do(ctx,
-		chromedp.Evaluate[chromedp.Void](`document.body.dataset.before = "yes"`),
-		chromedp.Click(chromedp.ID(button)),
-		chromedp.WaitNotPresent(chromedp.CSS("body[data-before]")),
-		chromedp.WaitVisible(wait),
+		chromedp.SendKeys(chromedp.ID("add-name"), name),
+		chromedp.Click(chromedp.ID("check-add")),
+		chromedp.WaitVisible(chromedp.CSS("[data-check]")),
 	)
 	if err != nil {
-		html, _ := chromedp.Run(context.WithoutCancel(ctx), chromedp.Evaluate[string](`location.href + document.body.outerHTML`))
-		t.Fatalf("pressing %s: %v\n%s", button, err, html)
+		t.Fatalf("checking %s: %v", name, err)
 	}
-	text, err := chromedp.Run(ctx, chromedp.Text(wait))
+	check, err := chromedp.Run(ctx, chromedp.Text(chromedp.CSS("[data-check]")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return text
+	return check
 }
 
 func choose(t *testing.T, ctx context.Context, id, value string) {
@@ -66,14 +78,11 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 	s.sender.NoticeCutsWithin(t, 3*time.Second)
 	s.sender.Pause(t, s.ibx)
 	d := startDashboardInTerminal(t, s.sender, s.ibx)
-	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/machines/manage")), chromedp.WaitVisible(chromedp.ID("add-name"))); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/machines")), chromedp.WaitVisible(chromedp.ID("add-name"))); err != nil {
 		t.Fatalf("opening the Machines page: %v", err)
 	}
 
-	if err := chromedp.Do(ctx, chromedp.SendKeys(chromedp.ID("add-name"), m.Name)); err != nil {
-		t.Fatal(err)
-	}
-	check := clickAndWait(t, ctx, "check-add", "[data-check]")
+	check := checkFromPage(t, ctx, m.Name)
 	for _, want := range []string{"Connected to " + m.Name + " over SSH", "Tools: bash found, rsync found, base64 found", "ibx will install:", "the helper"} {
 		if !strings.Contains(check, want) {
 			t.Errorf("the check says %q, want it to say %q", check, want)
@@ -83,16 +92,17 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 		t.Fatal("the Machine joined the Pool before the person approved")
 	}
 	checkAccessibility(t, ctx, 1280, 900)
-	if added := clickAndWait(t, ctx, "approve-add", "#notice"); !strings.Contains(added, "Added "+m.Name+" to the Pool") {
-		t.Errorf("approving said %q", added)
+	checkAccessibility(t, ctx, 360, 740)
+	if added := pressUntilNotice(t, ctx, "approve-add", "Added "+m.Name+" to the Pool"); !strings.Contains(added, "printed: ibx ") {
+		t.Errorf("approving said %q, want the test command's output", added)
 	}
 	if !inList(machineList(t, s.ibx, s.sender), m.Name) {
 		t.Fatal("ibx machine list doesn't name the approved Machine")
 	}
 
 	card := `[data-machine="` + m.Name + `"]`
-	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/machines")), chromedp.WaitVisible(chromedp.ID("save-"+m.Name))); err != nil {
-		t.Fatalf("opening the Machines page: %v", err)
+	if err := chromedp.Do(ctx, chromedp.WaitVisible(chromedp.ID("save-"+m.Name))); err != nil {
+		t.Fatalf("waiting for the added Machine's settings: %v", err)
 	}
 	checkAccessibility(t, ctx, 1280, 900)
 	checkAccessibility(t, ctx, 360, 740)
@@ -186,17 +196,61 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 		t.Fatalf("waiting for the Machine to come back: %v", err)
 	}
 
-	if err := chromedp.Do(ctx, chromedp.Click(chromedp.ID("manage-machines")), chromedp.WaitVisible(chromedp.ID("remove-"+m.Name))); err != nil {
-		t.Fatalf("following the link to remove Machines: %v", err)
+	confirm := chromedp.ID("confirm-remove")
+	if err := chromedp.Do(ctx, chromedp.Click(chromedp.ID("remove-"+m.Name)), chromedp.WaitVisible(confirm)); err != nil {
+		t.Fatalf("asking to remove the Machine: %v", err)
 	}
-	clickAndWait(t, ctx, "remove-"+m.Name, "#confirm-remove")
+	checkAccessibility(t, ctx, 1280, 900)
+	if err := chromedp.Do(ctx, chromedp.KeyEvent(kb.Escape), chromedp.WaitNotPresent(confirm)); err != nil {
+		t.Fatalf("closing the question with Escape: %v", err)
+	}
+	if focused := focusedID(t, ctx); focused != "remove-"+m.Name {
+		t.Errorf("after Escape the focus is on %q, want the Remove button", focused)
+	}
+	if err := chromedp.Do(ctx, chromedp.Click(chromedp.ID("remove-"+m.Name)), chromedp.WaitVisible(confirm)); err != nil {
+		t.Fatalf("asking to remove the Machine again: %v", err)
+	}
 	if !inList(machineList(t, s.ibx, s.sender), m.Name) {
 		t.Fatal("the Machine left the Pool before the person confirmed")
 	}
-	if removed := clickAndWait(t, ctx, "confirm-remove", "#notice"); !strings.Contains(removed, "Removed "+m.Name) {
-		t.Errorf("removing said %q", removed)
+	pressUntilNotice(t, ctx, "confirm-remove", "Removed "+m.Name+" with its Mirrors and helper.")
+	if focused := focusedID(t, ctx); focused != "notice" {
+		t.Errorf("after removing, the focus is on %q, want the status line", focused)
 	}
 	if inList(machineList(t, s.ibx, s.sender), m.Name) {
 		t.Error("ibx machine list still names the removed Machine")
+	}
+	if err := chromedp.Do(ctx, chromedp.WaitNotPresent(chromedp.CSS(card))); err != nil {
+		t.Errorf("waiting for the removed Machine's card to go: %v", err)
+	}
+}
+
+func TestADashboardWithoutATerminalChecksAMachineButDoesntAddIt(t *testing.T) {
+	t.Parallel()
+	ctx := openBrowser(t)
+	m := harness.StartMachines(t, 1)[0]
+	s := &senderOnly{ibx: harness.BuildIBX(t, ""), sender: harness.NewSender(t, m)}
+	d := startDashboard(t, s.sender, s.ibx)
+	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/machines")), chromedp.WaitVisible(chromedp.ID("add-name"))); err != nil {
+		t.Fatalf("opening the Machines page: %v", err)
+	}
+	if check := checkFromPage(t, ctx, m.Name); !strings.Contains(check, "ibx will install:") {
+		t.Errorf("the check says %q, want what ibx would install", check)
+	}
+	page, err := chromedp.Run(ctx, chromedp.Text(chromedp.ID("content")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"started without an interactive terminal", "ibx machine add " + m.Name} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page doesn't say %q\n%s", want, page)
+		}
+	}
+	if n, err := chromedp.Run(ctx, chromedp.Evaluate[int](`document.querySelectorAll("#approve-add, #decline-add").length`)); err != nil || n != 0 {
+		t.Errorf("the page offers %d buttons that add the Machine: %v", n, err)
+	}
+	checkAccessibility(t, ctx, 1280, 900)
+	if inList(machineList(t, s.ibx, s.sender), m.Name) {
+		t.Error("the Machine joined the Pool from a dashboard without a terminal")
 	}
 }
