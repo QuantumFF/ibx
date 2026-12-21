@@ -172,14 +172,6 @@ var phaseKinds = []phaseOf{
 	{"Bringing files back", "return", func(t runlog.Timing) runlog.Millis { return t.Return }},
 }
 
-func phaseNames() []phase {
-	all := make([]phase, len(phaseKinds))
-	for i, k := range phaseKinds {
-		all[i] = phase{Name: k.name, Tone: k.tone}
-	}
-	return all
-}
-
 func queued(t runlog.Timing) runlog.Millis {
 	return max(0, t.Queue-t.Connect)
 }

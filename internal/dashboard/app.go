@@ -17,6 +17,8 @@ func built() fs.FS {
 	return sub
 }
 
+var pagePaths = []string{"/", "/queue", "/approvals", "/runs", "/run", "/machines", "/projects"}
+
 type app struct {
 	shell []byte
 	files fs.FS

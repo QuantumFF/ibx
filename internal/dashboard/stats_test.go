@@ -120,21 +120,3 @@ func TestARunsTimingBecomesSegments(t *testing.T) {
 		t.Errorf("segments %+v", got)
 	}
 }
-
-func TestTheFormatsReadAsText(t *testing.T) {
-	for d, want := range map[time.Duration]string{
-		0:                             "0 s",
-		1500 * time.Millisecond:       "1.5 s",
-		42 * time.Second:              "42 s",
-		3*time.Minute + 4*time.Second: "3 min 4 s",
-		2*time.Hour + 5*time.Minute:   "2 h 5 min",
-		72 * time.Hour:                "3 days",
-	} {
-		if got := span(d); got != want {
-			t.Errorf("span(%v) = %q, want %q", d, got, want)
-		}
-	}
-	if got := size(1536 << 20); got != "1.5 GiB" {
-		t.Errorf("size = %q", got)
-	}
-}

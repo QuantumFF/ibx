@@ -100,6 +100,25 @@ func TestTheAppAnswersItsPagesWithItsShell(t *testing.T) {
 	}
 }
 
+func TestEveryPagePathOpensTheAppsShell(t *testing.T) {
+	s := open(t, newWaitingPool(), defaults())
+	shell := s.page(t, "/")
+	for _, path := range []string{"/queue", "/approvals", "/runs", "/run?id=a1", "/machines", "/projects"} {
+		if body := s.page(t, path); body != shell {
+			t.Errorf("%s isn't the app's shell\n%s", path, body)
+		}
+	}
+}
+
+func TestTheServerRenderedDashboardIsGone(t *testing.T) {
+	s := open(t, newWaitingPool(), defaults())
+	for _, path := range []string{"/static/style.css", "/static/live.js", "/static/icons.svg", "/static/ui-sdk/web.css", "/events?page=/queue"} {
+		if status, _ := s.get(t, path); status != http.StatusNotFound {
+			t.Errorf("%s answered %d, want %d", path, status, http.StatusNotFound)
+		}
+	}
+}
+
 func TestTheAppsRoutesNeedTheSecret(t *testing.T) {
 	s := serveWith(t, newWaitingPool(), defaults())
 	root := base(t, s.server.Link())

@@ -8,23 +8,11 @@ const item =
 
 function NavItem({ page }: { page: Page }) {
   const Icon = page.icon
-  const inner = (
-    <>
+  return (
+    <Link to={page.path} className={item}>
       <Icon aria-hidden="true" />
       <span>{page.title}</span>
-    </>
-  )
-  if (page.inApp) {
-    return (
-      <Link to={page.path} className={item}>
-        {inner}
-      </Link>
-    )
-  }
-  return (
-    <a href={page.path} className={item}>
-      {inner}
-    </a>
+    </Link>
   )
 }
 

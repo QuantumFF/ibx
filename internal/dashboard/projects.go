@@ -9,8 +9,6 @@ import (
 	"github.com/QuantumFF/ibx/internal/dashboard/api"
 )
 
-const projectsPath = "/projects"
-
 func (s *Server) projects(url.Values) (any, error) {
 	states, err := s.ops.Projects()
 	list := make([]api.Project, 0, len(states))

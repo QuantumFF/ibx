@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"html/template"
 	"net"
 	"net/http"
 	"net/url"
@@ -28,7 +26,6 @@ type Server struct {
 	ops      Operations
 	desk     *desk
 	options  Options
-	pages    []*page
 	listener net.Listener
 	http     *http.Server
 	presence chan int
@@ -41,10 +38,6 @@ type Server struct {
 }
 
 func Listen(ops Operations, o Options) (*Server, error) {
-	pages, err := newPages()
-	if err != nil {
-		return nil, err
-	}
 	a, err := newApp(built())
 	if err != nil {
 		return nil, err
@@ -64,7 +57,7 @@ func Listen(ops Operations, o Options) (*Server, error) {
 		return nil, err
 	}
 	d := &desk{Operations: ops, give: o.Approve}
-	s := &Server{access: access, ops: d, desk: d, options: o, pages: pages, listener: listener, presence: make(chan int), stopped: make(chan struct{}), app: a}
+	s := &Server{access: access, ops: d, desk: d, options: o, listener: listener, presence: make(chan int), stopped: make(chan struct{}), app: a}
 	s.apis = map[string]func(url.Values) (any, error){"/api/queue": s.queue, "/api/stats": s.stats, "/api/pool": s.pool, "/api/runs": s.runs, "/api/run": s.run, "/api/machines/settings": s.machineSettings}
 	s.apis["/api/machines/suggestions"] = s.suggestions
 	s.apis["/api/approvals"] = s.approvals
@@ -108,16 +101,9 @@ func (s *Server) Serve() error {
 
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
-	for _, p := range s.pages {
-		if p.App {
-			mux.HandleFunc("GET "+exactly(p.Path), s.app.serveShell)
-			continue
-		}
-		mux.HandleFunc("GET "+exactly(p.Path), func(w http.ResponseWriter, r *http.Request) {
-			s.servePage(w, r, p)
-		})
+	for _, path := range pagePaths {
+		mux.HandleFunc("GET "+exactly(path), s.app.serveShell)
 	}
-	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static())))
 	mux.Handle("GET /assets/", s.app.assets())
 	for path, load := range s.apis {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
@@ -158,85 +144,7 @@ func exactly(path string) string {
 	return path
 }
 
-const noticeParameter = "notice"
-
-func (s *Server) servePage(w http.ResponseWriter, r *http.Request, p *page) {
-	query := r.URL.Query()
-	var n *notice
-	if text := query.Get(noticeParameter); text != "" {
-		n = said(text)
-	}
-	s.show(w, p, query, nil, n, http.StatusOK)
-}
-
-func (s *Server) show(w http.ResponseWriter, p *page, query url.Values, still any, n *notice, status int) {
-	v := view{Page: p, Pages: s.pages, Query: query, Still: still, Notice: n}
-	var err error
-	v.Data, err = p.load(s.ops, query)
-	if err == nil && still == nil && p.still != nil {
-		v.Still, err = p.still(s.ops, query)
-	}
-	var body []byte
-	if err == nil {
-		body, err = p.execute("layout.html", v)
-	}
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	_, _ = w.Write(body)
-}
-
-func (s *Server) page(path string) *page {
-	for _, p := range s.pages {
-		if p.Path == path {
-			return p
-		}
-	}
-	return nil
-}
-
 func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Query().Has("api") {
-		s.streamAPI(w, r)
-		return
-	}
-	p := s.page(r.URL.Query().Get("page"))
-	query, err := url.ParseQuery(r.URL.Query().Get("query"))
-	flusher, ok := w.(http.Flusher)
-	if p == nil || p.App || !ok || err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	s.arrive()
-	defer s.leave()
-	w.Header().Set("Content-Type", "text/event-stream")
-	tick := time.NewTicker(s.options.Refresh)
-	defer tick.Stop()
-	var last []byte
-	for {
-		live, err := p.live(s.ops, query)
-		if err != nil {
-			live = []byte(fmt.Sprintf("<p role=\"alert\">ibx couldn't read the Pool: %s</p>", template.HTMLEscapeString(err.Error())))
-		}
-		if !bytes.Equal(live, last) {
-			if err := sendEvent(w, "live", live); err != nil {
-				return
-			}
-			flusher.Flush()
-			last = live
-		}
-		select {
-		case <-r.Context().Done():
-			return
-		case <-tick.C:
-		}
-	}
-}
-
-func (s *Server) streamAPI(w http.ResponseWriter, r *http.Request) {
 	target, err := url.Parse(r.URL.Query().Get("api"))
 	flusher, ok := w.(http.Flusher)
 	if err != nil || !ok || s.apis[target.Path] == nil {

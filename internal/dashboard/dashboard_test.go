@@ -258,7 +258,7 @@ func TestTheOpeningLinkShowsThePool(t *testing.T) {
 func TestRequestsWithoutTheSecretAreRefused(t *testing.T) {
 	s := serve(t, defaults())
 	root := base(t, s.server.Link())
-	for _, path := range []string{"/", "/api/machines", "/events?page=/approvals", "/?key=wrong"} {
+	for _, path := range []string{"/", "/api/machines", "/events?api=/api/approvals", "/?key=wrong"} {
 		if status, _ := get(t, browser(t), root+path, nil); status != http.StatusForbidden {
 			t.Errorf("%s without the secret answered %d, want %d", path, status, http.StatusForbidden)
 		}

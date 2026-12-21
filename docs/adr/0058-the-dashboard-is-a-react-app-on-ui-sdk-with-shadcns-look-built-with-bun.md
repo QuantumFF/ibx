@@ -1,8 +1,8 @@
 # The dashboard is a React app on ui-sdk with shadcn's look, built with Bun
 
-Being built: every page is in the app, but the server-rendered page code and the page streams of ADR 0046 are still in the server. Once every page is in it, it replaces [ADR 0053](0053-the-dashboard-is-shadcn-on-black-with-ui-sdk-served-from-its-own-files.md) and the page parts of [ADR 0046](0046-the-dashboard-answers-only-its-opening-link-and-stops-when-the-page-closes.md).
+It replaces [ADR 0053](0053-the-dashboard-is-shadcn-on-black-with-ui-sdk-served-from-its-own-files.md) and the page parts of [ADR 0046](0046-the-dashboard-answers-only-its-opening-link-and-stops-when-the-page-closes.md).
 
-The stand-in dashboard copies shadcn's colours into hand-written CSS, and every feature hits a workaround: SVG charts and ui-sdk meters because the policy blocks inline styles, a partial-update diff in `live.js`, ui-sdk's button and select left out because they broke the forms. The person wants shadcn's real look and charts, and pages that are quick to add. The dashboard is now always running and reached from a phone ([ADR 0057](0057-the-dashboard-is-a-background-service-that-paired-devices-reach-over-tailscale.md)), which makes it the main way to drive ibx, so a frontend stack is worth what it costs.
+The stand-in dashboard copied shadcn's colours into hand-written CSS, and every feature hit a workaround: SVG charts and ui-sdk meters because the policy blocks inline styles, a partial-update diff in `live.js`, ui-sdk's button and select left out because they broke the forms. The person wants shadcn's real look and charts, and pages that are quick to add. The dashboard is now always running and reached from a phone ([ADR 0057](0057-the-dashboard-is-a-background-service-that-paired-devices-reach-over-tailscale.md)), which makes it the main way to drive ibx, so a frontend stack is worth what it costs.
 
 ## The stack
 
@@ -20,7 +20,7 @@ Each page reads JSON from `/api/`, served from `dashboard.Operations`. Live data
 
 The page now renders JSON in the browser, which ADR 0046 rejected because it needed the markup twice. With React the browser draws the markup once, and the first answer is a shell rather than a page that reads without JavaScript.
 
-Pages move into the app one at a time. Until the last one moves, a page in the app is marked in two places, `App` in `newPages` so the server answers its path with the app's shell, and `inApp` in the app's page list so the sidebar links to it inside the app; the sidebar's other links load the server-rendered page.
+A page has its path in two places: the app's routes, and the server's list of paths it answers with the shell, so a reload or a shared link opens that page.
 
 ### API types
 
@@ -30,7 +30,7 @@ The API sends durations as milliseconds in fields ending in `_ms`, and the page 
 
 ### Live data
 
-One stream serves every page: `/events?api=<path>` streams the answer of a `GET` API path, so a page shows exactly what its endpoint gives and has nothing to fetch first. The server reloads it every 2 seconds and sends a `data` event only when its JSON changed. When loading fails it sends a `problem` event with the reason, and an empty one when the problem goes away; a `data` event can come with it, because some answers, such as the Queue when one Machine doesn't answer, are partial rather than missing. A path the stream doesn't know answers 404. The stream counts toward stopping the server like the page streams of ADR 0046, which keep running beside it until the last page moves.
+One stream serves every page: `/events?api=<path>` streams the answer of a `GET` API path, so a page shows exactly what its endpoint gives and has nothing to fetch first. The server reloads it every 2 seconds and sends a `data` event only when its JSON changed. When loading fails it sends a `problem` event with the reason, and an empty one when the problem goes away; a `data` event can come with it, because some answers, such as the Queue when one Machine doesn't answer, are partial rather than missing. A path the stream doesn't know answers 404. The server counts these streams to stop when the last page closes ([ADR 0046](0046-the-dashboard-answers-only-its-opening-link-and-stops-when-the-page-closes.md)).
 
 ### Actions
 
@@ -58,11 +58,11 @@ The Pool's period is the `period` search parameter, and the first period, 24 hou
 
 ### Toolchain details
 
-Routes are code, not files: TanStack's file routes generate a route file full of comments. The router reads and writes every search parameter as plain text, so `/runs?exit=3` asks `/api/runs` for exactly what `/api/log?exit=3` finds; TanStack's default parses `3` as JSON and writes it back as `"3"`. Vite and `tsc` run as `bun --bun`, since their scripts start Node through their shebang otherwise. Biome runs from the app's folder, which holds its `biome.json`. The build goes to `app/dist/build`, which isn't committed; `app/dist/placeholder.html` is, and the server answers every app page with it when there's no build, so a fresh clone builds and tests. The no-comments check reads `.ts`, `.tsx` and `.css` files, skips `node_modules`, `dist` and any folder with its own `LICENSE` (a copy of another project, like ui-sdk's files in `web/static`), and exempts a file whose first line says `Code generated ... DO NOT EDIT.`.
+Routes are code, not files: TanStack's file routes generate a route file full of comments. The router reads and writes every search parameter as plain text, so `/runs?exit=3` asks `/api/runs` for exactly what `/api/log?exit=3` finds; TanStack's default parses `3` as JSON and writes it back as `"3"`. Vite and `tsc` run as `bun --bun`, since their scripts start Node through their shebang otherwise. Biome runs from the app's folder, which holds its `biome.json`. The build goes to `app/dist/build`, which isn't committed; `app/dist/placeholder.html` is, and the server answers every app page with it when there's no build, so a fresh clone builds and tests. The no-comments check reads `.ts`, `.tsx` and `.css` files, skips `node_modules` and `dist`, and exempts a file whose first line says `Code generated ... DO NOT EDIT.`.
 
 ## Content Security Policy
 
-`script-src 'self'` stays, so only the dashboard's own scripts run. Inline styles are allowed, because charts and positioned popups set `style` attributes. `frame-ancestors 'none'` is added. `form-action 'self'` and `base-uri 'none'` stay, since the server-rendered pages still post forms. The guard sets one policy for every answer, the server-rendered pages included.
+`script-src 'self'` stays, so only the dashboard's own scripts run. Inline styles are allowed, because charts and positioned popups set `style` attributes. `frame-ancestors 'none'` is added. `form-action 'self'` and `base-uri 'none'` stay though no page posts a form, so markup injected into the page can't send a form or resolve links elsewhere. The guard sets one policy for every answer.
 
 ## Tests
 

@@ -14,6 +14,7 @@ import (
 )
 
 const (
+	recentRuns = 10
 	foundRuns  = 100
 	outputTail = 256 << 10
 )
