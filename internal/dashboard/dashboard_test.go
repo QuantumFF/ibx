@@ -330,7 +330,7 @@ func TestTheServerStopsWhenThePageCloses(t *testing.T) {
 		t.Fatal(err)
 	}
 	line, err := bufio.NewReader(resp.Body).ReadString('\n')
-	if err != nil || !strings.HasPrefix(line, "event: live") {
+	if err != nil || !strings.HasPrefix(line, "event: data") {
 		t.Fatalf("the events stream began with %q: %v", line, err)
 	}
 	select {
