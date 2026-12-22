@@ -60,5 +60,5 @@ func MissingWarning(name string, missing []string) string {
 	if len(missing) == 0 {
 		return ""
 	}
-	return fmt.Sprintf("a Run on %s can't find %s, which a Project's heavy commands start; `ibx machine env %[1]s` shows the Run Environment there, and `ibx machine env %[1]s < FILE` saves one that puts them on the PATH", name, strings.Join(missing, ", "))
+	return fmt.Sprintf("a Run on %s can't find %s, which a Project's heavy commands start; `ibx machine env %[1]s` shows the Run Environment there, and `ibx machine env set %[1]s < FILE` saves one that puts them on the PATH", name, strings.Join(missing, ", "))
 }

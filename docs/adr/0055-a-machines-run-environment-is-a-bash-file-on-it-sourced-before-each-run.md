@@ -4,7 +4,7 @@ The helper starts a Run with `bash -c` in the environment of a non-interactive S
 
 ## Where it lives and how it changes
 
-The Run Environment is `run-env.sh` in the Machine's state folder, beside `settings.toml`, because a Machine keeps its own settings ([ADR 0005](0005-machines-keep-their-own-settings.md)) and every Sender then sees the same one. `ibx machine env NAME` prints it; `ibx machine env NAME < FILE` saves it through the helper's `env` request, the way Machine settings change ([ADR 0034](0034-machine-settings-change-through-the-helper.md)). Input of zero bytes prints rather than saves, so a command run with an empty standard input never wipes the file; input of only blank lines deletes it. The file is replaced by a rename, so a Run never reads half of it. `ibx machine remove` deletes it ([ADR 0029](0029-adding-a-machine-checks-it-and-removing-it-deletes-ibxs-files.md)).
+The Run Environment is `run-env.sh` in the Machine's state folder, beside `settings.toml`, because a Machine keeps its own settings ([ADR 0005](0005-machines-keep-their-own-settings.md)) and every Sender then sees the same one. `ibx machine env NAME` prints it; `ibx machine env set NAME < FILE` saves it through the helper's `env` request, the way Machine settings change ([ADR 0034](0034-machine-settings-change-through-the-helper.md)). Printing never reads standard input. Saving refuses input of zero bytes, so a command run with an empty standard input never wipes the file; input of only blank lines deletes it. The file is replaced by a rename, so a Run never reads half of it. `ibx machine remove` deletes it ([ADR 0029](0029-adding-a-machine-checks-it-and-removing-it-deletes-ibxs-files.md)).
 
 Before saving, the helper sources the new text once in a fresh `bash` and refuses it, keeping the old file, when that ends with a non-zero status. A file ending in `[ -d DIR ] && PATH=DIR:$PATH` for a folder that isn't there fails this way, and the person finds out when they save rather than on the next Run.
 
@@ -20,6 +20,7 @@ The Sender has a Run Environment too when a person saves one for it; its in-plac
 
 ## Considered options
 
+- **One command that saves when standard input holds something and prints when it is empty.** Used in 0.2.0. Rejected because telling the two apart means reading to the end of standard input, and an agent's command can get a socket or pipe that nobody closes, so printing waited forever.
 - **`BASH_ENV`.** Rejected because bash gives no status when that file fails, and every nested `bash` script in a Run would read it again.
 - **Settings keys for `PATH` and named variables.** Rejected because a Machine's folders depend on `$HOME`, the user's ID and which tools are installed, which needs a shell, and each new variable would need a key.
 - **A file the Sender keeps and sends with each Run.** Rejected for the reasons of [ADR 0005](0005-machines-keep-their-own-settings.md): a second Sender would not see it.
