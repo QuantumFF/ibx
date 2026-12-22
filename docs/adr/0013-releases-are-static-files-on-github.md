@@ -8,7 +8,7 @@ A dry run builds the same files without publishing them. Starting the workflow b
 
 `scripts/build-release` refuses the version `dev`, because a build with that version is a development build ([ADR 0008](0008-development-builds-have-their-own-folders.md)).
 
-Every merge to `main` also publishes an Edge Build of the same files ([ADR 0059](0059-ibx-updates-itself-from-the-edge-build-on-a-timer.md)).
+Every merge to `main` also publishes an Edge Build of the same files ([ADR 0060](0060-ibx-updates-itself-from-the-edge-build-on-a-timer.md)).
 
 ## Considered options
 

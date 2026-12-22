@@ -461,6 +461,41 @@ func TestChooseGivesUpOnlyWhenWaitingCannotHelp(t *testing.T) {
 	}
 }
 
+func TestTheSenderInUseTakesRunsOnlyWhileNoOtherMachineIsReachable(t *testing.T) {
+	still := chooser.Needs{OthersStillUnreachable: true}
+	inUse := with(idle("desk"), func(m *chooser.Machine) { m.Here = true; m.OnlyWhenIdle = true; m.InUse = true })
+	gone := chooser.Machine{Name: "gone", Unreachable: "no answer"}
+	tests := []struct {
+		name     string
+		needs    chooser.Needs
+		machines []chooser.Machine
+		want     string
+		others   bool
+	}{
+		{name: "still unreachable when asked again", needs: still, machines: []chooser.Machine{gone, inUse}, want: "desk", others: true},
+		{name: "unreachable once", machines: []chooser.Machine{gone, inUse}, others: true},
+		{name: "another Machine is reachable but full", needs: still, machines: []chooser.Machine{gone, with(idle("full"), func(m *chooser.Machine) { m.Runs = 8 }), inUse}},
+		{name: "another Machine is reachable but Paused", needs: still, machines: []chooser.Machine{with(idle("paused"), func(m *chooser.Machine) { m.Paused = true }), inUse}},
+		{name: "the Run just moved off another Machine, which is reachable", needs: still, machines: []chooser.Machine{gone, {Name: "given-back", GivenBack: "steam started there"}, inUse}},
+		{name: "the Sender is alone in the Pool", needs: still, machines: []chooser.Machine{inUse}},
+		{name: "the rule is on another Machine", needs: still, machines: []chooser.Machine{gone, with(inUse, func(m *chooser.Machine) { m.Here = false })}},
+		{name: "the Sender is Paused", needs: still, machines: []chooser.Machine{gone, with(inUse, func(m *chooser.Machine) { m.Paused = true })}, others: true},
+		{name: "the Sender is at its Run limit", needs: still, machines: []chooser.Machine{gone, with(inUse, func(m *chooser.Machine) { m.RunLimit = 1; m.Runs = 1 })}, others: true},
+		{name: "the Sender is on battery", needs: still, machines: []chooser.Machine{gone, with(inUse, func(m *chooser.Machine) { m.OnlyWhenPluggedIn = true; m.OnBattery = true })}, others: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := chooser.Choose(tt.needs, tt.machines)
+			if got.Machine != tt.want || got.OthersUnreachable != tt.others {
+				t.Errorf("Choose chose %q with the others unreachable %v and the reason %q, want %q and %v", got.Machine, got.OthersUnreachable, got.Reason, tt.want, tt.others)
+			}
+			if tt.want != "" && (!strings.Contains(got.Reason, "only_when_idle") || !strings.Contains(got.Reason, "gone is unreachable")) {
+				t.Errorf("the reason %q doesn't say that only_when_idle was set aside because gone is unreachable", got.Reason)
+			}
+		})
+	}
+}
+
 func TestAvailability(t *testing.T) {
 	tests := []struct {
 		name    string

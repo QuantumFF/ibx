@@ -1,6 +1,7 @@
 package main_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -25,6 +26,9 @@ func TestACopyEndsOnBothSidesWhenTheMachineHearsNothingFromTheSender(t *testing.
 	case e := <-done:
 		if e.exit == 0 || !hasIBXPrefix(e.stderr) {
 			t.Errorf("ibx run exited %d with stderr %q, want a failure with an ibx message", e.exit, e.stderr)
+		}
+		if entries := readLog(t, p.sender, p.ibx); strings.Contains(entries[0].Error, "second copy") {
+			t.Errorf("ibx copied to %s again after a silent copy: %s", m.Name, entries[0].Error)
 		}
 	case <-time.After(60 * time.Second):
 		t.Fatal("ibx run still waited 60 seconds after its copy to the Machine went silent")

@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,7 +20,13 @@ import (
 	"github.com/QuantumFF/ibx/internal/withheld"
 )
 
-const rsyncVanished = 24
+const (
+	rsyncPartial      = 23
+	rsyncVanished     = 24
+	fromPushingSender = "rsync: [sender] "
+)
+
+var stoppedHere = regexp.MustCompile(`\(code 20\) at rsync\.c\(\d+\) \[sender=`)
 
 var gitScratch = []string{
 	"--exclude=/objects/incoming-*/",
@@ -37,6 +44,14 @@ func MirrorPath(mirrors string, c project.Checkout) string {
 type Pushed struct {
 	Withheld []string
 }
+
+type CopyError struct {
+	Cause error
+}
+
+func (e *CopyError) Error() string { return e.Cause.Error() }
+
+func (e *CopyError) Unwrap() error { return e.Cause }
 
 func Push(t Target) (Pushed, error) {
 	var out Pushed
@@ -58,7 +73,7 @@ func Push(t Target) (Pushed, error) {
 			}
 		}
 		if err := removeFromMirror(t.Machine, t.Helper, t.Mirror, sent); err != nil {
-			return out, err
+			return out, &CopyError{Cause: err}
 		}
 	}
 	listed := make(map[string]bool, len(list))
@@ -110,7 +125,7 @@ func Push(t Target) (Pushed, error) {
 	}
 	mirror, err := probeMirror(t, unchanged)
 	if err != nil {
-		return out, err
+		return out, &CopyError{Cause: err}
 	}
 	if senderGit == "" || mirror.Git != senderGit {
 		if err := pushGit(t); err != nil {
@@ -235,5 +250,10 @@ func copied(cmd *exec.Cmd, doing string) error {
 	case errors.As(err, &exit) && exit.ExitCode() == rsyncVanished:
 		return nil
 	}
-	return fmt.Errorf("%s: %w\n%s", doing, err, strings.TrimSpace(stderr.String()))
+	said := strings.TrimSpace(stderr.String())
+	failure := fmt.Errorf("%s: %w\n%s", doing, err, said)
+	if exit == nil || !exit.Exited() || stoppedHere.MatchString(said) || exit.ExitCode() == rsyncPartial && strings.Contains(said, fromPushingSender) {
+		return failure
+	}
+	return &CopyError{Cause: failure}
 }
