@@ -261,3 +261,16 @@ func TestTheBusiestSessionComesFirstWithItsCommandsTogether(t *testing.T) {
 		t.Errorf("Local lists %q, want %q", order, want)
 	}
 }
+
+func TestABusyAgentStartedByACommandIsNamedItself(t *testing.T) {
+	m := newMachine(t)
+	m.details = map[int]readings.Detail{
+		20: in("one", "bash", "-c", "claude -p review"),
+		21: in("one", "claude", "-p", "review"),
+		22: in("one", "node", "/opt/idle-server"),
+	}
+	m.programs = []readings.Program{m.waiting(20, 1, "bash"), m.onTwoCores(21, 20, "claude"), m.waiting(22, 21, "node")}
+	if got := m.read().Local; len(got) != 1 || got[0].Command != "claude -p review" {
+		t.Errorf("Local = %+v, want the agent, not its idle child", got)
+	}
+}
