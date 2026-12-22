@@ -12,7 +12,14 @@ func TestACopyEndsOnBothSidesWhenTheMachineHearsNothingFromTheSender(t *testing.
 	p.sender.SilenceCopies(t)
 
 	done := p.startRun(t, "true")
-	waitForProcess(t, m, "helper [h]old")
+	waitUntil(t, "the copy to hold its Mirror on "+m.Name, 30*time.Second, func() bool {
+		select {
+		case e := <-done:
+			t.Fatalf("ibx run ended before its copy began, with exit %d and stderr %q", e.exit, e.stderr)
+		default:
+		}
+		return m.Exec(t, "pgrep -f 'helper [h]old' || true") != ""
+	})
 
 	select {
 	case e := <-done:
