@@ -7,7 +7,7 @@ export function InfoTip({ id, name, children }: { id: string; name: string; chil
       <TooltipTrigger
         id={id}
         aria-label={`About ${name}`}
-        className="-my-1 inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring [&>svg]:size-3.5"
+        className="relative -my-1 inline-flex max-sm:after:absolute max-sm:after:-inset-2.5 size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring [&>svg]:size-3.5"
       >
         <Info aria-hidden="true" />
       </TooltipTrigger>

@@ -61,6 +61,7 @@ func WaitingApprovals(c project.Checkout, stateDir string) approval.Source {
 		return []approval.Request{{
 			ID:      "settings-" + digest([]byte(c.ProjectID + "\x00" + sum))[:12],
 			Summary: fmt.Sprintf("%s: Project settings that ibx didn't save on this Sender", ProjectFile(c)),
+			Title:   project.Name(c.ProjectID) + "'s Project settings came from outside ibx",
 			File:    ProjectFile(c),
 			Detail:  string(content),
 			Grant:   func() error { return approve(c, stateDir, sum) },

@@ -91,6 +91,14 @@
   );
 }
 
+@utility bg-broke {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--warn) 0 2px,
+    oklch(from var(--warn) l c h / 40%) 2px 4px
+  );
+}
+
 @layer base {
   * {
     @apply border-border outline-ring;

@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
@@ -38,7 +39,7 @@ func (s *Server) approvals(url.Values) (any, error) {
 	}
 	s.desk.mu.Unlock()
 	for _, r := range requests {
-		shown := api.Approval{ID: r.ID, Summary: strings.TrimPrefix(r.Summary, r.File+": "), File: r.File, Machine: r.Machine, Detail: r.Detail}
+		shown := api.Approval{ID: r.ID, Title: cmp.Or(r.Title, r.Summary), File: r.File, Machine: r.Machine, Detail: r.Detail}
 		for _, c := range r.Choices() {
 			label := "Approve"
 			if c.Answer != "y" {
@@ -96,7 +97,7 @@ func (d *desk) followUp(machine string) (string, error) {
 		return "", err
 	case next.Ask != nil:
 		d.ask(*next.Ask)
-		return "", nil
+		return " sudo needs a password there, so give it below.", nil
 	case next.Said != "":
 		return " " + next.Said, nil
 	}

@@ -8,9 +8,9 @@ import { useAct } from "./act"
 import type { Chunk, LoggedRun, Output, Segment, Run as Shown, Stop } from "./api.gen"
 import { Legend, PastRuns, pastLegend } from "./charts"
 import { cn } from "./cn"
-import { destructive, textLink } from "./controls"
+import { destructive, onward, textLink } from "./controls"
 import { CopyButton } from "./copy"
-import { known, size, span } from "./format"
+import { known, shortPath, size, span } from "./format"
 import { useLive } from "./live"
 import { lookOf, Marks, OutcomeIcon, phaseColour, result } from "./logged"
 import { Elapsed } from "./machine-row"
@@ -25,7 +25,7 @@ import {
   MachineName,
   Moment,
   Panel,
-  Path,
+  Prose,
   Words,
 } from "./ui"
 
@@ -45,17 +45,36 @@ function state(o: Output) {
   return `finished with exit code ${o.exit}${o.ending ? ` (${o.ending})` : ""}`
 }
 
-function placed(chunks: Chunk[]) {
+type Stretch = { text: string; stderr: boolean; at: number }
+
+function stretches(chunks: Chunk[]) {
+  const all: Stretch[] = []
   let at = 0
-  return chunks.map((chunk) => {
-    const p = { chunk, at }
-    at += chunk.text.length
-    return p
-  })
+  for (const { text, stderr } of chunks) {
+    for (const piece of text.split(/(?<=\n)/)) {
+      const last = all.at(-1)
+      if (last && !last.text.endsWith("\n") && stderr && !last.stderr) {
+        const line = last.text.lastIndexOf("\n") + 1
+        const begun = last.text.slice(line)
+        last.text = last.text.slice(0, line)
+        if (last.text === "") {
+          all.pop()
+        }
+        all.push({ text: begun + piece, stderr: true, at: at - begun.length })
+      } else if (last && (last.stderr === stderr || !last.text.endsWith("\n"))) {
+        last.text += piece
+      } else {
+        all.push({ text: piece, stderr, at })
+      }
+      at += piece.length
+    }
+  }
+  return all
 }
 
 function OutputPane({ id, o }: { id: string; o: Output }) {
   const errors = o.chunks.some((c) => c.stderr)
+  const mixed = errors && o.chunks.some((c) => !c.stderr)
   return (
     <section aria-labelledby="output-heading" className={cn(card, "overflow-hidden")}>
       <div className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-1.5">
@@ -63,8 +82,9 @@ function OutputPane({ id, o }: { id: string; o: Output }) {
           Output
         </h2>
         {errors && (
-          <span className="text-xs text-muted-foreground">
-            <span className="text-warn italic">amber italics</span> are standard error
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            {mixed && <span aria-hidden="true" className="h-3 w-0.5 bg-warn" />}
+            {mixed ? "Standard error" : "All of it standard error"}
           </span>
         )}
         {o.chunks.length > 0 && (
@@ -99,15 +119,18 @@ function OutputPane({ id, o }: { id: string; o: Output }) {
                 id="output"
                 className="font-mono text-[0.8125rem] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]"
               >
-                {placed(o.chunks).map(({ chunk, at }) =>
-                  chunk.stderr ? (
-                    <span key={at} className="text-warn italic">
-                      {chunk.text}
-                    </span>
-                  ) : (
-                    chunk.text
-                  ),
-                )}
+                {stretches(o.chunks).map(({ text, stderr, at }) => (
+                  <span
+                    key={at}
+                    data-stderr={stderr}
+                    className={cn(
+                      "block",
+                      stderr && mixed && "-ml-3 border-l-2 border-warn pl-[0.625rem]",
+                    )}
+                  >
+                    {text.length > 1 && text.endsWith("\n") ? text.slice(0, -1) : text}
+                  </span>
+                ))}
               </pre>
             </ScrollAreaContent>
           </ScrollAreaViewport>
@@ -240,7 +263,7 @@ function Facts({ head, shown }: { head: Head; shown: Shown }) {
     <div className="relative border-t">
       <dl
         id="facts"
-        className="grid grid-cols-3 gap-x-4 gap-y-4 p-4 max-sm:pb-3 lg:gap-x-6 lg:p-5 xl:grid-cols-7"
+        className="grid grid-cols-3 gap-x-4 gap-y-4 p-4 max-sm:pb-3 lg:gap-x-6 lg:p-5 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none"
       >
         {head.machine && (
           <Fact term="Machine">
@@ -275,9 +298,9 @@ function Facts({ head, shown }: { head: Head; shown: Shown }) {
               to="/runs"
               search={{ checkout }}
               title={checkout}
-              className="line-clamp-3 rounded-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
+              className="block truncate rounded-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
             >
-              <Path path={checkout} />
+              {shortPath(checkout)}
             </Link>
           </Fact>
         )}
@@ -343,7 +366,7 @@ function Header({ shown, head }: { shown: Shown; head: Head }) {
       {l?.error && (
         <p className="border-t border-warn/40 bg-warn/8 px-4 py-3 [overflow-wrap:anywhere] lg:px-5">
           <strong className="font-semibold text-warn">ibx couldn't finish this Run.</strong>{" "}
-          {l.error}
+          <Prose text={l.error} />
         </p>
       )}
       <Facts head={head} shown={shown} />
@@ -374,15 +397,17 @@ function Side({ shown, wide }: { shown: Shown; wide: boolean }) {
             id="same-command"
             to="/runs"
             search={{ command: l?.command ?? shown.output?.command }}
-            className={textLink}
+            className={onward}
           >
-            See them
+            All
+            <span className="sr-only"> Runs of this command</span>
+            <ChevronRight aria-hidden="true" />
           </Link>
         }
       >
         <PastRuns past={past} shown={shown.id} />
         <div className="mt-3">
-          <Legend items={pastLegend} />
+          <Legend items={pastLegend(past)} />
         </div>
       </Panel>,
     )
@@ -392,7 +417,7 @@ function Side({ shown, wide }: { shown: Shown; wide: boolean }) {
       <Panel key="reason" id="reason" title="Why this Machine">
         <p data-reason className="[overflow-wrap:anywhere] text-muted-foreground">
           <span className="sr-only">Why there: </span>
-          {reason}
+          <Prose text={reason} />
         </p>
       </Panel>,
     )
@@ -401,7 +426,7 @@ function Side({ shown, wide }: { shown: Shown; wide: boolean }) {
     return null
   }
   return (
-    <div className={cn("grid items-start gap-4", wide && "md:grid-cols-2 xl:grid-cols-3")}>
+    <div className={cn("grid gap-4", wide ? "md:grid-cols-2 xl:grid-cols-3" : "items-start")}>
       {panels}
     </div>
   )

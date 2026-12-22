@@ -24,12 +24,23 @@ import { cn } from "./cn"
 import { button, destructive, textLink } from "./controls"
 import { count, homePath, size } from "./format"
 import { useLive } from "./live"
-import { Conditions, stateOf } from "./machine-row"
+import { Conditions, heldBack, StateBadge } from "./machine-row"
 import { Gauge, Gauges } from "./meter"
 import { useNow } from "./now"
 import { usePool } from "./pool-context"
 import { SettingsForm } from "./settings"
-import { Badge, Callout, card, Empty, Loading, MachineName, Moment, PageHead, Panel } from "./ui"
+import {
+  Badge,
+  Callout,
+  card,
+  Empty,
+  Loading,
+  MachineName,
+  Moment,
+  PageHead,
+  Panel,
+  toneText,
+} from "./ui"
 
 export type MachinesSearch = { machine?: string; add?: string }
 
@@ -57,15 +68,26 @@ function PauseButton({ machine }: { machine: MachineSettings }) {
   )
 }
 
+type Held = { going: number; waiting: number; mirrors: number }
+
 function RemoveButton({
   machine,
   forget,
+  held,
+  offline = false,
   gone,
 }: {
   machine: string
   forget: boolean
+  held: Held
+  offline?: boolean
   gone: () => void
 }) {
+  const going = !forget && held.going > 0
+  const active = [
+    held.going > 0 && `${count(held.going, "Run is", "Runs are")} going there`,
+    held.waiting > 0 && `${count(held.waiting, "Run waits", "Runs wait")} for it`,
+  ].filter(Boolean)
   const run = useAct()
   const trigger = useRef<HTMLButtonElement>(null)
   const removed = useRef(false)
@@ -83,6 +105,8 @@ function RemoveButton({
         ref={trigger}
         id={`${forget ? "forget" : "remove"}-${machine}`}
         className={forget ? button : destructive}
+        disabled={offline}
+        focusableWhenDisabled
         onClick={() => {
           removed.current = false
         }}
@@ -99,14 +123,24 @@ function RemoveButton({
         <AlertDialogDescription className="text-muted-foreground">
           {forget
             ? `ibx forgets ${machine} on this computer and leaves its Mirrors and helper on it.`
-            : `ibx deletes its Mirrors and helper on ${machine} and forgets it on this computer.`}
+            : `ibx deletes ${held.mirrors > 0 ? `${count(held.mirrors, "Mirror", "Mirrors")} and its helper` : "its helper"} on ${machine}, and forgets the Machine on this computer.`}
         </AlertDialogDescription>
+        {active.length > 0 && (
+          <Callout tone="warn">
+            <p id="active-runs">
+              <strong className="font-semibold">{active.join(" and ")}.</strong>
+              {going && ` ibx removes ${machine} once no Run is going: wait, or stop them first.`}
+            </p>
+          </Callout>
+        )}
         <p className="flex flex-wrap justify-end gap-2">
           <AlertDialogClose className={button}>Keep {machine}</AlertDialogClose>
           <AlertDialogClose
             id="confirm-remove"
             value="confirm"
             action={remove}
+            disabled={going}
+            aria-describedby={going ? "active-runs" : undefined}
             className={destructive}
           >
             {answer}
@@ -199,15 +233,23 @@ function Mirrors({ machine, r }: { machine: string; r: Readings }) {
 function Detail({
   machine,
   read,
+  waiting,
   shown,
   gone,
 }: {
   machine: MachineSettings
   read?: Read
+  waiting: number
   shown: boolean
   gone: () => void
 }) {
   const r = read?.report
+  const held = {
+    going: read?.current.length ?? 0,
+    waiting,
+    mirrors: r?.mirrors.length ?? 0,
+  }
+  const why = read && !machine.unchangeable ? heldBack(read) : ""
   return (
     <section
       data-machine={machine.name}
@@ -221,18 +263,10 @@ function Detail({
               <h2 className="text-lg leading-tight font-semibold">
                 <MachineName name={machine.name} />
               </h2>
-              {read && (
-                <Badge tone={read.badge.tone} dot>
-                  {read.badge.label}
-                </Badge>
-              )}
+              {read && <StateBadge m={read} />}
               {machine.sender && <Badge>this computer</Badge>}
             </div>
-            {read && !machine.unchangeable && (
-              <p className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
-                {stateOf(read)}
-              </p>
-            )}
+            {why && <p className="text-xs [overflow-wrap:anywhere] text-muted-foreground">{why}</p>}
             {r && <Conditions r={r} />}
           </div>
           {!machine.unchangeable && <PauseButton machine={machine} />}
@@ -244,7 +278,7 @@ function Detail({
               label="Runs"
               percent={r.slots_percent}
               value={String(r.going)}
-              of={r.run_limit ? `of ${r.slots} allowed` : `of ${r.slots} cores`}
+              of={r.run_limit ? `of ${r.slots} allowed` : `of ${r.slots} places`}
               full={101}
             />
           </div>
@@ -266,7 +300,7 @@ function Detail({
               does="Forget it on this computer"
               effect="Works now. Its Mirrors and helper stay on it."
             >
-              <RemoveButton machine={machine.name} forget gone={gone} />
+              <RemoveButton machine={machine.name} forget held={held} gone={gone} />
             </Leaving>
           )}
           <Leaving
@@ -277,7 +311,13 @@ function Detail({
                 : "Also deletes its helper and forgets it on this computer."
             }
           >
-            <RemoveButton machine={machine.name} forget={false} gone={gone} />
+            <RemoveButton
+              machine={machine.name}
+              forget={false}
+              held={held}
+              offline={Boolean(machine.unchangeable)}
+              gone={gone}
+            />
           </Leaving>
         </ul>
       )}
@@ -373,7 +413,9 @@ export function Machines({ search }: { search: MachinesSearch }) {
                         <span className="grid min-w-0 flex-1 gap-0.5">
                           <MachineName name={m.name} className="font-medium" />
                           <span className="truncate pl-3.5 text-xs text-muted-foreground">
-                            {read?.badge.label ?? (m.paused ? "Paused" : "")}
+                            <span className={read && toneText[read.badge.tone]}>
+                              {read?.badge.label ?? (m.paused ? "Paused" : "")}
+                            </span>
                             {read &&
                               read.current.length > 0 &&
                               `, ${count(read.current.length, "Run", "Runs")}`}
@@ -414,6 +456,7 @@ export function Machines({ search }: { search: MachinesSearch }) {
                 key={m.name}
                 machine={m}
                 read={readOf(m.name)}
+                waiting={pool?.queue.filter((q) => q.machine === m.name).length ?? 0}
                 shown={!adding && m === chosen}
                 gone={gone}
               />

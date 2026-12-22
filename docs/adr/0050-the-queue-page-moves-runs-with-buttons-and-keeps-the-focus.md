@@ -4,7 +4,7 @@ Story 102 asks that a person see the Queue ([ADR 0042](0042-each-machine-keeps-a
 
 ## Why a Run waits
 
-`run.Queue` gives each entry a reason: the Chooser's `chooser.Availability` for that Machine, counting only the Runs ahead of this one in its Queue. A Run second behind a Machine with a Run limit of 1 reads "desk is full, with 1 Run going and 1 waiting ahead in its Queue, and a limit of 1 Run". The JSON under `/api/queue` carries the same reason. `ibx queue` keeps its columns, since scripts and tests read the command as the last one.
+`run.Queue` gives each entry a reason: the Chooser's `chooser.Availability` for that Machine, counting only the Runs ahead of this one in its Queue. A Run second behind a Machine with a Run limit of 1 reads "desk is full, with 1 Run going and 1 waiting ahead in its Queue, and a limit of 1 Run". The JSON under `/api/queue` carries the same reason. The page says once, beside the Machine's name, that it is full and how many Runs its limit allows, and a row gives a reason only when it is another one, such as too little free memory; the full reason is the title of the row's waiting time. `ibx queue` keeps its columns, since scripts and tests read the command as the last one.
 
 ## Moving
 

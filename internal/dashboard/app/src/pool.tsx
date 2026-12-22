@@ -2,6 +2,7 @@ import { getRouteApi, Link, useLinkProps } from "@tanstack/react-router"
 import {
   Activity,
   ArrowRight,
+  ChevronRight,
   CircleCheck,
   Cpu,
   Gauge,
@@ -20,6 +21,7 @@ import type { ReactNode } from "react"
 import type { LoggedRun, Period, Pool as PoolData, Share, Stats } from "./api.gen"
 import {
   DurationTrend,
+  Key,
   Legend,
   Lengths,
   MachineTime,
@@ -30,7 +32,7 @@ import {
   trend,
 } from "./charts"
 import { cn } from "./cn"
-import { button, textLink } from "./controls"
+import { button, onward } from "./controls"
 import { count, projectName, share, signed, size, span } from "./format"
 import { InfoTip } from "./info"
 import { useLive } from "./live"
@@ -38,7 +40,7 @@ import { LoggedRunRow, longestOf, newestFirst, phaseColour } from "./logged"
 import { Elapsed, MachineRow } from "./machine-row"
 import { useNow } from "./now"
 import { useMachineColour, usePool } from "./pool-context"
-import { Callout, card, Empty, Loading, MachineName, Moment, PageHead, Panel } from "./ui"
+import { Callout, card, Empty, Loading, MachineName, Moment, PageHead, Panel, Prose } from "./ui"
 
 const route = getRouteApi("/")
 
@@ -138,6 +140,8 @@ function RightNow({ pool }: { pool: PoolData }) {
   const machines = pool.machines.length
   const unread = pool.queue_error !== "" && pool.queue.length === 0
   const storage = storageOf(pool)
+  const full = pool.machines.filter((m) => m.badge.label === "Full").length
+  const others = machines - pool.taking - full
   return (
     <section id="now" aria-labelledby="now-heading">
       <h2 id="now-heading" className="sr-only">
@@ -179,10 +183,9 @@ function RightNow({ pool }: { pool: PoolData }) {
           value={pool.taking}
           of={`of ${machines}`}
         >
-          {pool.reached < machines
-            ? `${machines - pool.reached} unavailable`
-            : "every Machine answered"}
-          {pool.paused > 0 && `, ${pool.paused} Paused`}
+          {[full > 0 && `${full} full`, others > 0 && `${others} not taking Runs`]
+            .filter(Boolean)
+            .join(", ") || "every Machine has room"}
         </Stat>
         <Stat
           name="cores"
@@ -222,8 +225,9 @@ function Machines({ pool, stats }: { pool: PoolData; stats?: Stats }) {
         <h2 id="machines-heading" className="text-[0.9375rem] font-semibold">
           Machines
         </h2>
-        <Link id="machine-settings" to="/machines" className={textLink}>
-          Settings
+        <Link id="machine-settings" to="/machines" className={onward}>
+          Machine settings
+          <ChevronRight aria-hidden="true" />
         </Link>
       </div>
       <ul className="divide-y">
@@ -282,6 +286,9 @@ function Totals({ stats }: { stats: Stats }) {
           "no failures"
         ) : (
           <>
+            <span className="mr-1.5 inline-block align-[-1px]">
+              <Key mark="hatched" colour="var(--destructive)" />
+            </span>
             {t.failed} failed
             {t.broke > 0 && `, ${count(t.broke, "ibx error", "ibx errors")}`}
             {lost}
@@ -537,8 +544,9 @@ function KeptHere({ stats }: { stats: Stats }) {
       id="kept"
       title="Kept on this computer"
       aside={
-        <Link id="all-kept" to="/runs" search={{ kind: "local" }} className={textLink}>
-          All {stats.totals.kept_here}
+        <Link id="all-kept" to="/runs" search={{ kind: "local" }} className={onward}>
+          All {stats.totals.kept_here} commands
+          <ChevronRight aria-hidden="true" />
         </Link>
       }
     >
@@ -547,7 +555,7 @@ function KeptHere({ stats }: { stats: Stats }) {
           <li key={k.name} className="grid gap-1.5">
             <div className="flex items-baseline justify-between gap-3">
               <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]" title={k.name}>
-                {k.name}
+                <Prose text={k.name} />
               </span>
               <span className="shrink-0 font-medium tabular-nums">{k.runs}</span>
             </div>
@@ -607,8 +615,9 @@ function Recent({ stats, now }: { stats: Stats; now: number }) {
       title="Recent Runs"
       className="@container"
       aside={
-        <Link id="search-log" to="/runs" className={textLink}>
+        <Link id="search-log" to="/runs" className={onward}>
           All Runs
+          <ChevronRight aria-hidden="true" />
         </Link>
       }
     >
@@ -627,8 +636,9 @@ function Failures({ stats, now }: { stats: Stats; now: number }) {
       title="Latest failures"
       className="@container"
       aside={
-        <Link id="all-failures" to="/runs" search={{ exit: "failed" }} className={textLink}>
+        <Link id="all-failures" to="/runs" search={{ exit: "failed" }} className={onward}>
           All failures
+          <ChevronRight aria-hidden="true" />
         </Link>
       }
     >
@@ -711,6 +721,13 @@ export function Pool() {
             <strong className="font-semibold">ibx couldn't read {what}.</strong> {why}
           </Callout>
         ))}
+        {!p && pool.problem && (
+          <section aria-label="Pool" className={card}>
+            <Empty icon={WifiOff} title="Nothing to show yet">
+              ibx keeps trying, and the Machines show here once it can read the Pool.
+            </Empty>
+          </section>
+        )}
         {p && <Attention pool={p} />}
         {!p && !pool.problem && <Loading what="the Pool" tiles={5} rows={5} />}
         {p?.machines.length === 0 && (

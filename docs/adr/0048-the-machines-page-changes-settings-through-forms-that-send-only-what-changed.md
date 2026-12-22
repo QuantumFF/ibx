@@ -20,7 +20,9 @@ So an edited field keeps what the person typed or chose through every update unt
 
 ## An offline Machine
 
-When reading a Machine's settings fails, the page shows the reason, such as the message from ADR 0034 that the Machine is offline and its settings live on it, and no fields or Pause button. There is no copy to show. It offers Forget, as `ibx machine remove --forget` does, beside Remove, each with what it does.
+When reading a Machine's settings fails, the page shows the reason, such as the message from ADR 0034 that the Machine is offline and its settings live on it, and no fields or Pause button. There is no copy to show. It offers Forget, as `ibx machine remove --forget` does, beside Remove, each with what it does. Remove can't be pressed there, since deleting the Mirrors needs the Machine to answer.
+
+Removing a Machine fails while a Run is going there, so the dialog counts the Runs going and waiting and holds its button until none is going, instead of letting the person confirm and then refusing.
 
 ## Approval and confirmation
 

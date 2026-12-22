@@ -23,7 +23,7 @@ const minute = 60_000
 
 export type Series = { key: string; label: string; colour: string; mark?: Mark }
 
-type Mark = "square" | "hatched" | "circle" | "cross" | "triangle" | "line" | "dashes"
+type Mark = "square" | "hatched" | "striped" | "circle" | "cross" | "triangle" | "line" | "dashes"
 
 const drawn: Partial<Record<Mark, string>> = {
   circle: "M5 0.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9z",
@@ -33,7 +33,7 @@ const drawn: Partial<Record<Mark, string>> = {
   dashes: "M0 4h4v2H0zM6 4h4v2H6z",
 }
 
-function Key({ mark = "square", colour }: { mark?: Mark; colour: string }) {
+export function Key({ mark = "square", colour }: { mark?: Mark; colour: string }) {
   const path = drawn[mark]
   return path ? (
     <svg aria-hidden="true" viewBox="0 0 10 10" className="size-2.5" fill={colour}>
@@ -42,8 +42,12 @@ function Key({ mark = "square", colour }: { mark?: Mark; colour: string }) {
   ) : (
     <span
       aria-hidden="true"
-      className={cn("size-2.5 rounded-[3px]", mark === "hatched" && "bg-failed")}
-      style={mark === "hatched" ? undefined : { background: colour }}
+      className={cn(
+        "block size-2.5 rounded-[3px]",
+        mark === "hatched" && "bg-failed",
+        mark === "striped" && "bg-broke",
+      )}
+      style={mark === "square" ? { background: colour } : undefined}
     />
   )
 }
@@ -60,6 +64,10 @@ function Hatching() {
       >
         <rect width="5" height="5" fill="var(--destructive)" fillOpacity="0.4" />
         <rect width="3" height="5" fill="var(--destructive)" />
+      </pattern>
+      <pattern id="broke" width="4" height="4" patternUnits="userSpaceOnUse">
+        <rect width="4" height="4" fill="var(--warn)" fillOpacity="0.4" />
+        <rect width="2" height="4" fill="var(--warn)" />
       </pattern>
     </defs>
   )
@@ -218,7 +226,11 @@ export function MachineTime({
 }) {
   const colour = useMachineColour()
   const series = machines.map((m, i) => ({ key: `m${i}`, label: m, colour: colour(m) }))
-  const unit = period === "24h" ? minute : hour
+  const most = Math.max(
+    0,
+    ...activity.columns.map((c) => Object.values(c.busy_ms).reduce((sum, ms) => sum + ms, 0)),
+  )
+  const unit = most < 3 * hour ? minute : hour
   const data = activity.columns.map((c) => ({
     from: tick(c.start, period),
     ...Object.fromEntries(machines.map((m, i) => [`m${i}`, (c.busy_ms[m] ?? 0) / unit])),
@@ -230,6 +242,7 @@ export function MachineTime({
           <CartesianGrid vertical={false} />
           <XAxis dataKey="from" tickLine={false} axisLine={false} minTickGap={32} />
           <YAxis
+            allowDecimals={false}
             tickLine={false}
             axisLine={false}
             width={48}
@@ -290,7 +303,13 @@ export function DurationTrend({ activity, period }: { activity: Activity; period
         <LineChart data={data} margin={margin}>
           <CartesianGrid vertical={false} />
           <XAxis dataKey="from" tickLine={false} axisLine={false} minTickGap={32} />
-          <YAxis tickLine={false} axisLine={false} width={48} tickFormatter={(v) => `${v} min`} />
+          <YAxis
+            allowDecimals={false}
+            tickLine={false}
+            axisLine={false}
+            width={48}
+            tickFormatter={(v) => `${v} min`}
+          />
           <ChartTooltip
             cursor={{ stroke: "var(--border)" }}
             content={<ChartTooltipContent formatter={spanTip(trend, minute)} />}
@@ -418,10 +437,12 @@ type Dot = { at: number; took: number; run: string; title: string; outcome: stri
 const marks = [
   { outcome: "ok", label: "Succeeded", colour: "var(--ok)", mark: "circle" },
   { outcome: "failed", label: "Failed", colour: "var(--destructive)", mark: "cross" },
-  { outcome: "broke", label: "ibx error", colour: "var(--warn)", mark: "triangle" },
+  { outcome: "broke", label: "Lost or ibx error", colour: "var(--warn)", mark: "triangle" },
 ] as const
 
-export const markLegend: readonly LegendItem[] = marks
+export function markLegend(runs: LoggedRun[]): LegendItem[] {
+  return marks.filter((m) => runs.some((r) => r.outcome === m.outcome))
+}
 
 function DotTip({ payload }: { payload?: readonly { payload?: Dot }[] }) {
   const dot = payload?.[0]?.payload
@@ -509,10 +530,36 @@ export function RunDots({ runs, open }: { runs: LoggedRun[]; open: (run: string)
   )
 }
 
-export const pastLegend: readonly LegendItem[] = [
-  ...outcomes,
-  { label: "Median", colour: "var(--muted-foreground)", mark: "dashes" },
+const pastMarks: (LegendItem & { outcome: string; fill: string; said: string })[] = [
+  { outcome: "ok", label: "Succeeded", colour: "var(--ok)", fill: "var(--ok)", said: "succeeded" },
+  {
+    outcome: "failed",
+    label: "Failed",
+    colour: "var(--destructive)",
+    mark: "hatched",
+    fill: "url(#failed)",
+    said: "failed",
+  },
+  {
+    outcome: "broke",
+    label: "Lost or ibx error",
+    colour: "var(--warn)",
+    mark: "striped",
+    fill: "url(#broke)",
+    said: "lost or stopped by an ibx error",
+  },
 ]
+
+function pastMark(p: PastRun) {
+  return pastMarks.find((m) => m.outcome === p.outcome)
+}
+
+export function pastLegend(past: PastRun[]): LegendItem[] {
+  return [
+    ...pastMarks.filter((m) => past.some((p) => p.outcome === m.outcome)),
+    { label: "Median", colour: "var(--muted-foreground)", mark: "dashes" },
+  ]
+}
 
 export function PastRuns({ past, shown }: { past: PastRun[]; shown: string }) {
   const data = past.map((p) => ({ ...p, took: p.took_ms / minute }))
@@ -520,7 +567,7 @@ export function PastRuns({ past, shown }: { past: PastRun[]; shown: string }) {
   return (
     <div
       role="img"
-      aria-label={`The last ${past.length} Runs of this command: ${past.map((p) => `${span(p.took_ms)} ${p.outcome === "ok" ? "succeeded" : "failed"}`).join(", ")}`}
+      aria-label={`The last ${past.length} Runs of this command: ${past.map((p) => `${span(p.took_ms)} ${pastMark(p)?.said ?? p.outcome}`).join(", ")}`}
     >
       <ChartContainer config={{}} className="aspect-auto h-32 w-full">
         <BarChart
@@ -570,7 +617,7 @@ export function PastRuns({ past, shown }: { past: PastRun[]; shown: string }) {
                 height: number
                 payload: PastRun
               }
-              const colour = payload.outcome === "ok" ? "var(--ok)" : "url(#failed)"
+              const colour = pastMark(payload)?.fill ?? "var(--muted-foreground)"
               const here = payload.run === shown
               return (
                 <rect

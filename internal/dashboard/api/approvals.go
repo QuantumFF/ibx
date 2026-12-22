@@ -12,7 +12,7 @@ type PasswordStep struct {
 
 type Approval struct {
 	ID      string   `json:"id"`
-	Summary string   `json:"summary"`
+	Title   string   `json:"title"`
 	File    string   `json:"file"`
 	Machine string   `json:"machine"`
 	Detail  string   `json:"detail"`

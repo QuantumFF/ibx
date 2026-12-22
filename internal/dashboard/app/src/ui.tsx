@@ -56,6 +56,14 @@ const tones: Record<string, { badge: string; dot: string }> = {
   idle: { badge: "text-muted-foreground", dot: "bg-muted-foreground" },
 }
 
+export const toneText: Record<string, string> = {
+  ok: "text-ok",
+  bad: "text-destructive",
+  busy: "text-busy",
+  warn: "text-warn",
+  idle: "text-muted-foreground",
+}
+
 export function Badge({
   tone = "idle",
   dot = false,
@@ -182,6 +190,24 @@ export function Loading({
 
 export function Path({ path }: { path: string }) {
   return <Breakable text={homePath(path)} />
+}
+
+export function Prose({ text }: { text: string }) {
+  const parts = text.split("`")
+  if (parts.length % 2 === 0) {
+    return text
+  }
+  return parts
+    .map((part, i) => ({ part, code: i % 2 === 1, at: parts.slice(0, i + 1).join("`") }))
+    .map(({ part, code, at }) =>
+      code ? (
+        <code key={at} className="font-mono text-[0.95em]">
+          {part}
+        </code>
+      ) : (
+        part
+      ),
+    )
 }
 
 export function Words({ text }: { text: string }) {

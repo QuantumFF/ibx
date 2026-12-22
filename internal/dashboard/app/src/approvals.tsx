@@ -113,9 +113,7 @@ function ApprovalCard({ approval, give }: { approval: Approval; give: boolean })
           <Icon aria-hidden="true" className="size-4.5" />
         </span>
         <div className="grid min-w-0 gap-1.5 [overflow-wrap:anywhere]">
-          <h2 className="font-semibold">
-            {approval.summary.charAt(0).toUpperCase() + approval.summary.slice(1)}
-          </h2>
+          <h2 className="font-semibold">{approval.title}</h2>
           {approval.file && (
             <p className="text-xs text-muted-foreground" title={approval.file}>
               <Path path={approval.file} />
@@ -147,7 +145,7 @@ function ApprovalCard({ approval, give }: { approval: Approval; give: boolean })
                 {i === 0 && approval.machine && approval.choices.length > 1
                   ? `Approve on ${approval.machine}`
                   : c.label}
-                <span className="sr-only">: {approval.summary}</span>
+                <span className="sr-only">: {approval.title}</span>
               </Button>
             )
           })}

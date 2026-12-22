@@ -15,7 +15,7 @@ import { OutcomeIcon } from "./logged"
 import { Gauges } from "./meter"
 import { useNow } from "./now"
 import { useMachineColour } from "./pool-context"
-import { Badge, MachineName } from "./ui"
+import { Badge, MachineName, Prose } from "./ui"
 
 export function Elapsed({ since }: { since: string }) {
   const now = useNow(1000)
@@ -52,6 +52,29 @@ export function stateOf(m: Machine) {
   return said.charAt(0).toUpperCase() + said.slice(1)
 }
 
+export function heldBack(m: Machine) {
+  switch (m.badge.label) {
+    case "Taking Runs":
+    case "Paused":
+      return ""
+    case "Full":
+      return m.report?.run_limit
+        ? `Limit of ${count(m.report.run_limit, "Run", "Runs")} reached`
+        : "Every core has a Run"
+  }
+  return stateOf(m)
+}
+
+export function StateBadge({ m }: { m: Machine }) {
+  return (
+    <span data-state title={m.state} className="inline-flex">
+      <Badge tone={m.badge.tone} dot>
+        {m.badge.label}
+      </Badge>
+    </span>
+  )
+}
+
 const work =
   "relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-2 py-2"
 const wholeRow =
@@ -79,7 +102,7 @@ function Going({ c }: { c: CurrentRun }) {
           ) : (
             <>
               <span className="sr-only">Why here: </span>
-              {c.reason || (c.checkout && shortPath(c.checkout))}
+              {c.reason ? <Prose text={c.reason} /> : c.checkout && shortPath(c.checkout)}
             </>
           )}
         </p>
@@ -129,6 +152,7 @@ export function MachineRow({
 }) {
   const colour = useMachineColour()
   const r = m.report
+  const held = heldBack(m)
   const time = busy?.reduce((sum, ms) => sum + ms, 0) ?? 0
   return (
     <li data-machine={m.name} className="px-4 py-4 lg:px-5">
@@ -145,18 +169,14 @@ export function MachineRow({
                 <MachineName name={m.name} className="max-w-full" />
               </Link>
             </h3>
-            <Badge tone={m.badge.tone} dot>
-              {m.badge.label}
-            </Badge>
+            <StateBadge m={m} />
             {m.sender && <span className="text-xs text-muted-foreground">this computer</span>}
           </div>
-          <p
-            data-state
-            className="text-xs [overflow-wrap:anywhere] text-muted-foreground lg:line-clamp-2"
-            title={m.state}
-          >
-            {stateOf(m)}
-          </p>
+          {held && (
+            <p className="text-xs [overflow-wrap:anywhere] text-muted-foreground lg:line-clamp-2">
+              {held}
+            </p>
+          )}
           {r && <Conditions r={r} />}
         </div>
         {r && (

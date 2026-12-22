@@ -21,11 +21,11 @@ const outlined = `${pressable} border border-input bg-control/30 hover:bg-contro
 
 export const button = `${outlined} h-9 px-4`
 
-export const smallButton = `${outlined} h-8 px-3`
+export const smallButton = `${outlined} h-8 px-3 max-sm:h-10`
 
 export const primary = `${pressable} h-9 bg-primary px-4 text-primary-foreground hover:bg-primary/90 aria-disabled:bg-primary/50 aria-disabled:hover:bg-primary/50`
 
-export const destructive = `${pressable} h-9 border border-destructive bg-destructive/15 px-4 text-destructive hover:bg-destructive/25 focus-visible:ring-destructive aria-disabled:text-destructive/60 aria-disabled:hover:bg-destructive/15`
+export const destructive = `${pressable} disabled:opacity-50 aria-disabled:opacity-50 h-9 border border-destructive bg-destructive/15 px-4 text-destructive hover:bg-destructive/25 focus-visible:ring-destructive aria-disabled:text-destructive/60 aria-disabled:hover:bg-destructive/15`
 
 export const field =
   "w-full min-w-0 rounded-md border border-input bg-control/30 px-3 py-1 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring aria-invalid:border-destructive md:text-sm"
@@ -38,6 +38,9 @@ export const outlinedIconButton = `${outlined} size-9`
 
 export const textLink =
   "rounded-sm text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
+
+export const onward =
+  "inline-flex shrink-0 items-center gap-0.5 rounded-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring [&>svg]:size-4 [&>svg]:text-muted-foreground"
 
 export type Item = { value: string; label: string }
 
@@ -102,7 +105,7 @@ export function Segments({ id, name, items, value, readOnly, onChange }: Segment
       value={value}
       readOnly={readOnly}
       onValueChange={(chosen) => typeof chosen === "string" && onChange(chosen)}
-      className="relative isolate inline-flex h-9 w-fit max-w-full rounded-md border border-input bg-control/30 p-0.5"
+      className="relative isolate inline-flex h-9 w-fit max-w-full rounded-md max-sm:h-10 max-sm:w-full border border-input bg-control/30 p-0.5"
     >
       <SegmentedControlIndicator className="absolute top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left) -z-10 h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) rounded-[5px] bg-primary not-data-visible:hidden data-[activation-direction=left]:transition-[left,width] data-[activation-direction=right]:transition-[left,width] motion-reduce:transition-none" />
       {items.map((item) => (
@@ -110,7 +113,7 @@ export function Segments({ id, name, items, value, readOnly, onChange }: Segment
           key={item.value}
           id={`${id}-${item.value.replaceAll(" ", "-")}`}
           value={item.value}
-          className="inline-flex items-center rounded-[5px] px-3 text-sm whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring data-checked:font-medium data-checked:text-primary-foreground"
+          className="inline-flex items-center justify-center rounded-[5px] px-3 text-sm max-sm:flex-1 max-sm:px-1.5 max-sm:text-[0.8125rem] whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring data-checked:font-medium data-checked:text-primary-foreground"
         >
           {item.label}
         </SegmentedControlItem>

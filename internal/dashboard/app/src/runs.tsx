@@ -51,7 +51,7 @@ function Kinds({ search }: { search: RunsSearch }) {
         <Link
           key={label}
           to="/runs"
-          search={runsSearch({ ...search, kind })}
+          search={runsSearch({ ...search, kind, exit: kind === "local" ? "" : search.exit })}
           activeOptions={{ exact: true, includeSearch: true }}
           aria-current={search.kind === kind ? "page" : undefined}
           className={cn(
@@ -75,10 +75,11 @@ const results = [
 ]
 
 const recent = [
-  { label: "Last hour", since: "1h" },
-  { label: "24 hours", since: "24h" },
-  { label: "7 days", since: "168h" },
-  { label: "30 days", since: "720h" },
+  { value: "", label: "Any time" },
+  { value: "1h", label: "1 hour" },
+  { value: "24h", label: "24 hours" },
+  { value: "168h", label: "7 days" },
+  { value: "720h", label: "30 days" },
 ]
 
 type Applied = { name: keyof Draft; label: string; value?: string }
@@ -91,6 +92,10 @@ function draftOf(search: RunsSearch): Draft {
 
 function misread(problem: string, value: string) {
   return problem !== "" && value !== "" && problem.startsWith(JSON.stringify(value))
+}
+
+function misreadIn(search: RunsSearch, problem: string) {
+  return [search.since, search.until, search.exit].some((value) => misread(problem, value ?? ""))
 }
 
 function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
@@ -112,7 +117,8 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
   }
   const problem = found?.problem ?? ""
   const listed = results.some((r) => r.value === fields.exit)
-  const preset = recent.some((r) => r.since === search.since)
+  const preset = recent.some((r) => r.value === (search.since ?? ""))
+  const unread = (name: "exit" | "since" | "until") => misread(problem, search[name] ?? "")
   const typed = !results.some((r) => r.value === (search.exit ?? ""))
   const applied: Applied[] = [
     { name: "machine", label: "Machine", value: search.machine },
@@ -121,16 +127,13 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
       label: "Checkout",
       value: search.checkout && shortPath(search.checkout),
     },
-    { name: "since", label: "After", value: preset ? undefined : search.since },
-    { name: "until", label: "Before", value: search.until },
-    { name: "exit", label: "Exit code", value: typed ? search.exit : undefined },
+    { name: "since", label: "After", value: preset || unread("since") ? undefined : search.since },
+    { name: "until", label: "Before", value: unread("until") ? undefined : search.until },
+    { name: "exit", label: "Exit code", value: typed && !unread("exit") ? search.exit : undefined },
   ]
   const chips = applied.filter((a) => a.value)
   const text = (name: "exit" | "since" | "until", label: string, placeholder: string) => (
-    <Field
-      invalid={misread(problem, search[name] ?? "")}
-      className="grid min-w-0 content-start gap-1.5"
-    >
+    <Field invalid={unread(name)} className="grid min-w-0 content-start gap-1.5">
       <FieldLabel className="text-xs text-muted-foreground">{label}</FieldLabel>
       <Input
         id={name}
@@ -141,9 +144,9 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
         autoComplete="off"
         className={control}
       />
-      {misread(problem, search[name] ?? "") && (
-        <FieldError match className="text-xs text-destructive">
-          Not a time ibx can read
+      {unread(name) && (
+        <FieldError match role="alert" className="text-xs text-destructive">
+          {problem}
         </FieldError>
       )}
     </Field>
@@ -218,29 +221,22 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
             </div>
           </CollapsiblePanel>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {search.kind !== "local" && (
+              <Segments
+                id="result"
+                name="Result"
+                items={results}
+                value={listed ? fields.exit : null}
+                onChange={(exit) => go({ exit })}
+              />
+            )}
             <Segments
-              id="result"
-              name="Result"
-              items={results}
-              value={listed ? fields.exit : null}
-              onChange={(exit) => go({ exit })}
+              id="started"
+              name="Started in the last"
+              items={recent}
+              value={preset && !search.until ? (search.since ?? "") : null}
+              onChange={(since) => go({ since, until: "" })}
             />
-            <ul aria-label="Started in the last" className="flex flex-wrap gap-1">
-              {recent.map((r) => (
-                <li key={r.since}>
-                  <Button
-                    id={`since-${r.since}`}
-                    aria-pressed={search.since === r.since}
-                    onClick={() =>
-                      go({ since: search.since === r.since ? "" : r.since, until: "" })
-                    }
-                    className="h-8 rounded-full border border-transparent px-3 text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring aria-pressed:border-input aria-pressed:bg-accent aria-pressed:text-foreground"
-                  >
-                    {r.label}
-                  </Button>
-                </li>
-              ))}
-            </ul>
             {Object.keys(search).some((name) => name !== "kind") && (
               <Link
                 id="clear-filters"
@@ -277,16 +273,18 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
   )
 }
 
-function Matched({ found }: { found: Found }) {
+function Matched({ found, all }: { found: Found; all: boolean }) {
   const m = found.matched
   const figures = [
     { term: "Runs", value: m.runs.toLocaleString("en-GB") },
-    { term: "Succeeded", value: m.runs ? `${share(m.runs - m.failed, m.runs)}%` : "–" },
+    ...(all
+      ? [{ term: "Succeeded", value: m.runs ? `${share(m.runs - m.failed, m.runs)}%` : "–" }]
+      : []),
     { term: "Median", value: m.runs ? span(m.median_ms) : "–" },
     { term: "Machine time", value: m.runs ? span(m.spent_ms) : "–" },
   ]
   return (
-    <dl className="grid w-full grid-cols-[auto_auto_auto_auto] justify-between gap-x-3 sm:flex sm:w-auto sm:justify-start sm:gap-x-10">
+    <dl className="grid w-full auto-cols-auto grid-flow-col justify-between gap-x-3 sm:flex sm:w-auto sm:justify-start sm:gap-x-10">
       {figures.map((f) => (
         <div key={f.term} className="grid gap-0.5">
           <dt className="text-xs text-muted-foreground">{f.term}</dt>
@@ -318,7 +316,7 @@ function Lasted({ runs, of }: { runs: LoggedRun[]; of: number }) {
           <ChevronDown aria-hidden="true" className={cn("ml-auto", open && "rotate-180")} />
         </Button>
         <div className={open ? "" : "max-sm:hidden"}>
-          <Legend items={markLegend} />
+          <Legend items={markLegend(runs)} />
         </div>
       </div>
       <div className={open ? "" : "max-sm:hidden"}>
@@ -373,7 +371,7 @@ export function Runs({ search }: { search: RunsSearch }) {
             <strong className="font-semibold">ibx couldn't read the log.</strong> {live.problem}
           </Callout>
         )}
-        {found?.problem && (
+        {found?.problem && !misreadIn(search, found.problem) && (
           <Callout tone="bad" alert>
             {found.problem}
           </Callout>
@@ -389,7 +387,7 @@ export function Runs({ search }: { search: RunsSearch }) {
               <>
                 {ran.length > 1 && !kept && (
                   <div className="grid gap-4 border-b p-4 lg:p-5">
-                    <Matched found={found} />
+                    <Matched found={found} all={!search.exit} />
                     <Lasted runs={ran} of={found.matched.runs} />
                   </div>
                 )}

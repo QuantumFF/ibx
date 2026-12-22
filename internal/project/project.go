@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -61,4 +62,10 @@ func id(commonDir string) string {
 	name = strings.TrimSuffix(name, ".git")
 	sum := sha256.Sum256([]byte(commonDir))
 	return name + "-" + hex.EncodeToString(sum[:])[:12]
+}
+
+var idSuffix = regexp.MustCompile("-[0-9a-f]{12}$")
+
+func Name(id string) string {
+	return idSuffix.ReplaceAllString(id, "")
 }

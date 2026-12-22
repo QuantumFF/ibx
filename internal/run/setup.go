@@ -91,7 +91,7 @@ func (r *remoteRun) sudoPassword(m remote.Machine, sudos [][]string) (string, er
 	if len(scripts) == 0 {
 		return "", nil
 	}
-	need := sudo.Need{State: r.req.Dirs.State, Keyring: sudo.Keyring(r.req.Dirs.Keyring), Machine: m, Scripts: scripts}
+	need := sudo.Need{State: r.req.Dirs.State, Keyring: sudo.Keyring(r.req.Dirs.Keyring), Machine: m, Project: r.checkout.ProjectID, Scripts: scripts}
 	if terminal.Is(os.Stdin) {
 		need.Prompt = terminal.NewPrompt(os.Stdin, r.stderr)
 	}

@@ -66,8 +66,9 @@ function Installed({ state }: { state: State }) {
   const act = useAct()
   const now = useNow()
   const stale = state.installed !== state.running
+  const newest = Boolean(state.checked) && !state.problem && !state.skipping && !state.refusal
   return (
-    <section aria-labelledby="installed-heading" className={cn(card, "max-w-3xl overflow-hidden")}>
+    <section aria-labelledby="installed-heading" className={cn(card, "overflow-hidden")}>
       <div className="flex flex-wrap items-center gap-4 p-4 lg:p-5">
         <span className="grid size-10 shrink-0 place-items-center rounded-full border border-busy/45 bg-busy/10 text-busy">
           <CircleFadingArrowUp aria-hidden="true" className="size-5" />
@@ -80,15 +81,20 @@ function Installed({ state }: { state: State }) {
           >
             <span data-installed>{state.installed}</span>
           </h2>
+          {newest && (
+            <Badge tone="ok" dot>
+              Newest build
+            </Badge>
+          )}
         </div>
         {!state.refusal && (
           <div className="flex flex-wrap gap-2">
             <Button
               id="update-now"
-              className={primary}
+              className={newest ? button : primary}
               onClick={() => act("/api/updates/install", {})}
             >
-              Update now
+              {newest ? "Check and update" : "Update now"}
             </Button>
             {state.previous && (
               <Button
@@ -134,7 +140,7 @@ function Installed({ state }: { state: State }) {
           )}
         </div>
       )}
-      <dl className="grid gap-x-6 gap-y-4 border-t p-4 sm:grid-cols-2 lg:p-5">
+      <dl className="grid gap-x-6 gap-y-4 border-t p-4 sm:grid-cols-3 lg:p-5">
         {!state.refusal && (
           <Fact term="Last looked for a newer build">
             <Checked state={state} />

@@ -3,7 +3,7 @@ import { Check, CircleDashed, type LucideIcon, Undo2, X, Zap } from "lucide-reac
 import type { LoggedRun } from "./api.gen"
 import { cn } from "./cn"
 import { ago, clock, projectName, shortPath, size, span, when } from "./format"
-import { Badge, MachineName } from "./ui"
+import { Badge, MachineName, Prose, Words } from "./ui"
 
 export const phaseColour: Record<string, string> = {
   connect: "var(--phase-connect)",
@@ -135,7 +135,7 @@ export function KeptRow({ run }: { run: LoggedRun }) {
         data-reason
         className="col-start-2 text-xs [overflow-wrap:anywhere] text-muted-foreground @3xl:col-start-3 @3xl:text-sm"
       >
-        {run.reason}
+        <Prose text={run.reason} />
       </p>
       <time
         dateTime={run.start}
@@ -193,15 +193,17 @@ export function LoggedRunRow({
   const text = looks[look]?.text
   const started = byClock ? clock(run.start) : ago(run.start, now)
   const title = (
-    <code data-command className="block truncate font-mono text-[0.8125rem] font-medium">
-      {run.title}
+    <code
+      data-command
+      className="font-mono text-[0.8125rem] leading-snug font-medium line-clamp-2 @3xl:block @3xl:truncate"
+    >
+      <Words text={run.title} />
     </code>
   )
-  const about = [
-    run.checkout ? shortPath(run.checkout) : projectName(run.project),
-    run.agent,
-    run.peak_memory > 0 ? `${size(run.peak_memory)} peak` : "",
-  ].filter(Boolean)
+  const place = run.checkout ? shortPath(run.checkout) : projectName(run.project)
+  const about = [run.agent, run.peak_memory > 0 ? `${size(run.peak_memory)} peak` : ""].filter(
+    Boolean,
+  )
   return (
     <li
       data-logged={run.run}
@@ -235,20 +237,25 @@ export function LoggedRunRow({
           </p>
         )}
         {run.error && (
-          <p className="truncate text-xs text-warn" title={run.error}>
-            {run.error}
+          <p className="text-xs text-warn line-clamp-2 @3xl:block @3xl:truncate" title={run.error}>
+            <Prose text={run.error} />
           </p>
         )}
         {look === "local" && (
           <p data-reason className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
             <span className="sr-only">Why here: </span>
-            {run.reason}
+            <Prose text={run.reason} />
           </p>
         )}
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground empty:hidden">
-          <span className="truncate" title={run.checkout}>
-            {about.join(" · ")}
-            {look === "local" && <span className="@3xl:hidden"> · {started}</span>}
+          <span className="flex max-w-full min-w-0">
+            <span className="truncate" title={run.checkout}>
+              {place}
+            </span>
+            <span className="shrink-0 whitespace-pre">
+              {about.map((a) => (place || a !== about[0] ? ` · ${a}` : a)).join("")}
+              {look === "local" && <span className="@3xl:hidden"> · {started}</span>}
+            </span>
           </span>
           <Marks run={run} />
         </div>

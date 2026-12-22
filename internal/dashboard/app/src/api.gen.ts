@@ -27,7 +27,7 @@ export interface PasswordStep {
 }
 export interface Approval {
   id: string;
-  summary: string;
+  title: string;
   file: string;
   machine: string;
   detail: string;

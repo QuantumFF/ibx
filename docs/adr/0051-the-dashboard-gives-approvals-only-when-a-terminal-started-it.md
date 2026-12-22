@@ -18,6 +18,10 @@ The React app learns which kind of dashboard it is from `GET /api/dashboard`, wh
 
 Settings approvals were named by the file's hash alone, so two Projects with the same `ibx.toml` would share a name on this page; the name now hashes the Project's ID with it.
 
+## Which Project asks
+
+A card's title names the Project, such as "storefront's Setup Script wants to run sudo", because approving gives root and the person may have several Projects at work. `sudo.json` keeps the Project that first waited for a command. An approval still covers the command for every Project on that Machine, as in [ADR 0041](0041-sudo-commands-wait-for-approval-and-the-password-reaches-sudo-through-askpass.md), and an entry written before this has no Project, so its title says "The Project's Setup Script".
+
 ## The password after a `sudo` approval
 
 In the terminal, approving a `sudo` command asks for the Machine's password right away when `sudo` there needs one and the keyring doesn't hold it ([ADR 0041](0041-sudo-commands-wait-for-approval-and-the-password-reaches-sudo-through-askpass.md)). The page does the same with a form: a password field, the risk text of [ADR 0006](0006-sudo-passwords-in-the-keyring.md) beside it, and a "Save it in my keyring" box that starts checked. ibx checks the password on the Machine before saving it, and a wrong one asks again. "Not now" saves nothing, as declining does in the terminal. When the keyring can't be used, the page shows no form and says so: a password typed there couldn't reach a later Run anyway. The server holds the open questions in memory, so a reload keeps them and closing the dashboard drops them.

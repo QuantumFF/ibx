@@ -1,16 +1,23 @@
 import { Link } from "@tanstack/react-router"
 import { Button } from "@ui-sdk/react/button"
-import { ArrowDown, ArrowUp, ArrowUpToLine, ListChecks, type LucideIcon } from "lucide-react"
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpToLine,
+  ListChecks,
+  type LucideIcon,
+  WifiOff,
+} from "lucide-react"
 import { useAct } from "./act"
-import type { Move, Queued } from "./api.gen"
+import type { Machine, Move, Queued } from "./api.gen"
 import { cn } from "./cn"
 import { outlinedIconButton, smallButton } from "./controls"
-import { count } from "./format"
+import { count, shortPath } from "./format"
 import { InfoTip } from "./info"
 import { useLive } from "./live"
-import { Elapsed } from "./machine-row"
+import { Elapsed, StateBadge } from "./machine-row"
 import { usePool } from "./pool-context"
-import { Callout, card, Empty, Loading, MachineName, PageHead } from "./ui"
+import { Callout, card, Empty, Loading, MachineName, PageHead, Words } from "./ui"
 
 type MachineQueue = { machine: string; runs: Queued[] }
 
@@ -59,7 +66,7 @@ function MoveButton({ q, icon: Icon, label, name, to, stuck, className, children
   )
 }
 
-const step = cn(outlinedIconButton, "h-8 w-10 focus-visible:z-10")
+const step = cn(outlinedIconButton, "h-8 w-10 focus-visible:z-10 max-sm:h-11 max-sm:w-12")
 
 function QueuedRow({ q, first, last }: { q: Queued; first: boolean; last: boolean }) {
   return (
@@ -80,21 +87,29 @@ function QueuedRow({ q, first, last }: { q: Queued; first: boolean; last: boolea
         <code
           data-command
           title={q.title}
-          className="block truncate font-mono text-[0.8125rem] font-medium"
+          className="font-mono text-[0.8125rem] leading-snug font-medium max-sm:line-clamp-2 sm:block sm:truncate"
         >
-          {q.title}
+          <Words text={q.title} />
         </code>
-        <p className="text-xs">
-          <span className="text-warn tabular-nums">
+        <p className="flex min-w-0 flex-wrap gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+          <span data-reason title={q.reason} className="text-warn tabular-nums">
             waiting <Elapsed since={q.since} />
           </span>
-          {q.from && <span className="text-muted-foreground"> · from {q.from}</span>}
-          <span className="font-mono text-muted-foreground"> · {q.run}</span>
+          {q.from && <span>· from {q.from}</span>}
+          {q.checkout && (
+            <span className="max-w-full truncate max-sm:w-full" title={q.checkout}>
+              <span className="max-sm:hidden">· </span>
+              {shortPath(q.checkout)}
+            </span>
+          )}
+          <span className="font-mono max-sm:hidden">· {q.run}</span>
         </p>
-        <p data-reason className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
-          <span className="sr-only">Why it waits: </span>
-          {q.reason}
-        </p>
+        {!q.reason.startsWith(`${q.machine} is full`) && (
+          <p className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
+            <span className="sr-only">Why it waits: </span>
+            {q.reason}
+          </p>
+        )}
       </div>
       <div className="col-start-2 flex gap-2 sm:col-start-3">
         <MoveButton
@@ -104,7 +119,7 @@ function QueuedRow({ q, first, last }: { q: Queued; first: boolean; last: boolea
           name="first"
           to={1}
           stuck={first}
-          className={smallButton}
+          className={cn(smallButton, "max-sm:h-11")}
         >
           First
         </MoveButton>
@@ -133,17 +148,29 @@ function QueuedRow({ q, first, last }: { q: Queued; first: boolean; last: boolea
   )
 }
 
+function takenUp(m?: Machine) {
+  const r = m?.report
+  if (!r) {
+    return ""
+  }
+  return r.run_limit
+    ? `, ${r.going} of ${r.run_limit} allowed Runs going`
+    : `, ${count(r.going, "Run", "Runs")} going on ${r.cores} cores`
+}
+
 function MachineQueueCard({ machine, runs }: MachineQueue) {
-  const report = usePool().data?.machines.find((m) => m.name === machine)?.report
+  const m = usePool().data?.machines.find((each) => each.name === machine)
   return (
     <section aria-labelledby={`queue-${machine}`} data-queue={machine} className={card}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 py-3 lg:px-5">
-        <h2 id={`queue-${machine}`} className="text-[0.9375rem] font-semibold">
-          <MachineName name={machine} />
-        </h2>
+        <div className="flex items-center gap-2">
+          <h2 id={`queue-${machine}`} className="text-[0.9375rem] font-semibold">
+            <MachineName name={machine} />
+          </h2>
+          {m && <StateBadge m={m} />}
+        </div>
         <p className="text-xs text-muted-foreground">
-          {runs.length} waiting
-          {report && `, ${report.going} of ${count(report.slots, "place", "places")} taken`}
+          {runs.length} waiting{takenUp(m)}
         </p>
       </div>
       <ol className="divide-y">
@@ -174,7 +201,7 @@ export function Queue() {
       />
       <div className="grid gap-4">
         {live.problem && (
-          <Callout tone="bad" alert>
+          <Callout tone="bad" icon={WifiOff} alert>
             <strong className="font-semibold">Not every Machine answered.</strong> {live.problem}
           </Callout>
         )}

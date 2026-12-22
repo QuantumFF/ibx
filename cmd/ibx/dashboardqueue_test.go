@@ -21,7 +21,7 @@ const readQueue = `[...document.querySelectorAll("[data-queued]")].map(r => ({
 	run: r.dataset.queued,
 	position: r.querySelector("[data-position]").textContent,
 	command: r.querySelector("[data-command]").textContent,
-	reason: r.querySelector("[data-reason]").textContent,
+	reason: r.querySelector("[data-reason]").title,
 }))`
 
 func queueOrder(t *testing.T, q *queued) []string {
@@ -100,7 +100,7 @@ func TestTheQueuePageShowsWhatIbxQueueListsAndFollowsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reason := shown[1].Reason; !strings.HasPrefix(reason, "Why it waits: "+q.machine.Name+" is full, with 1 Run going and 1 waiting ahead in its Queue") {
+	if reason := shown[1].Reason; !strings.HasPrefix(reason, q.machine.Name+" is full, with 1 Run going and 1 waiting ahead in its Queue") {
 		t.Errorf("the page gives the reason %q for the second Run in the Queue", reason)
 	}
 

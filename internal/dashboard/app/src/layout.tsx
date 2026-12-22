@@ -74,7 +74,10 @@ function More({ here }: { here?: Page }) {
 }
 
 function LiveState({ pool }: { pool: Live<Pool> }) {
-  const said = { connecting: "Connecting", on: "Live", lost: "Not connected" }[pool.connection]
+  const unread = pool.connection === "on" && pool.problem !== "" && !pool.data
+  const said = unread
+    ? "Can't read the Pool"
+    : { connecting: "Connecting", on: "Live", lost: "Not connected" }[pool.connection]
   return (
     <p
       id="live-state"
@@ -85,9 +88,11 @@ function LiveState({ pool }: { pool: Live<Pool> }) {
         aria-hidden="true"
         className={cn(
           "size-1.5 rounded-full",
-          { connecting: "bg-muted-foreground", on: "bg-ok", lost: "bg-destructive" }[
-            pool.connection
-          ],
+          unread
+            ? "bg-destructive"
+            : { connecting: "bg-muted-foreground", on: "bg-ok", lost: "bg-destructive" }[
+                pool.connection
+              ],
         )}
       />
       {said}

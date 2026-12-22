@@ -34,6 +34,7 @@ func (w *waiting) Approvals() ([]approval.Request, error) {
 	return []approval.Request{{
 		ID:      "sudo-0123456789ab",
 		Summary: "a sudo command in the Setup Script, to run on desk",
+		Title:   "shop's Setup Script wants to run sudo",
 		Detail:  "sudo apk add <nodejs> && echo \"done\"\n",
 		Grant:   grant("y"),
 		Also:    []approval.Choice{{Answer: "a", Means: "yes, on every Machine, later ones included", Grant: grant("a")}},
@@ -86,7 +87,7 @@ func TestTheApprovalsAPIGivesTheExactTextAndEveryAnswer(t *testing.T) {
 		t.Fatalf("/api/approvals gave %+v, want one request and no password asked", a)
 	}
 	r := a.Requests[0]
-	if r.ID != "sudo-0123456789ab" || r.Summary != "a sudo command in the Setup Script, to run on desk" || r.Machine != "desk" || r.Detail != "sudo apk add <nodejs> && echo \"done\"\n" {
+	if r.ID != "sudo-0123456789ab" || r.Title != "shop's Setup Script wants to run sudo" || r.Machine != "desk" || r.Detail != "sudo apk add <nodejs> && echo \"done\"\n" {
 		t.Errorf("the request is %+v, want the exact text", r)
 	}
 	want := []api.Choice{{Answer: "y", Label: "Approve"}, {Answer: "a", Label: "Approve on every Machine, later ones included"}}
@@ -134,7 +135,7 @@ func askedForThePassword(t *testing.T, w *waiting) session {
 	w.needs = true
 	s := open(t, w, fromTerminal())
 	status, body := s.act(t, "/api/approvals/approve", api.Approve{ID: "sudo-0123456789ab", Answer: "y"})
-	if status != http.StatusOK || strings.TrimSpace(body) != `{"notice":"Approved on desk."}` {
+	if status != http.StatusOK || strings.TrimSpace(body) != `{"notice":"Approved on desk. sudo needs a password there, so give it below."}` {
 		t.Fatalf("approving answered %d %q, want it to ask for the password", status, body)
 	}
 	if a := approvals(t, s); len(a.Passwords) != 1 || a.Passwords[0] != (api.PasswordStep{Machine: "desk", Intro: "ibx saves it in your keyring unless you say no."}) {
