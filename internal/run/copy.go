@@ -35,6 +35,13 @@ func stalled(e *checkoutsync.CopyError) bool {
 	return e.Took > helper.LostAfter/4
 }
 
+func stallOn(state string, m remote.Machine) (stalls.Stall, bool) {
+	if m.Here {
+		return stalls.Stall{}, false
+	}
+	return stalls.Current(state, m.Name)
+}
+
 func (r *remoteRun) rememberStall(m remote.Machine, uncopied *checkoutsync.CopyError) {
 	if !stalled(uncopied) {
 		return
@@ -47,8 +54,8 @@ func (r *remoteRun) rememberStall(m remote.Machine, uncopied *checkoutsync.CopyE
 func (r *remoteRun) nextTry(pool []remote.Machine) string {
 	var out []string
 	for _, m := range pool {
-		if s, found := stalls.Current(r.req.Dirs.State, m.Name); found && !m.Here {
-			out = append(out, m.Name+" until "+s.Until().Local().Format("15:04:05"))
+		if s, found := stallOn(r.req.Dirs.State, m); found {
+			out = append(out, m.Name+" until "+s.Until())
 		}
 	}
 	if len(out) == 0 {
@@ -74,6 +81,14 @@ func (r *remoteRun) copyFailed(pool []remote.Machine, m remote.Machine, cause er
 	r.leaveOut(chooser.Machine{Name: m.Name, Unreachable: "the copy to it failed: " + oneLine(cause)})
 	r.entry.Error = cause.Error()
 	return r.again(pool, m)
+}
+
+func (r *remoteRun) isLeftOut(m remote.Machine) (chooser.Machine, bool) {
+	if left, ok := r.leftOut[m.Name]; ok {
+		return left, true
+	}
+	s, found := stallOn(r.req.Dirs.State, m)
+	return chooser.Machine{Name: m.Name, Unreachable: s.Why()}, found
 }
 
 func (r *remoteRun) leaveOut(m chooser.Machine) {

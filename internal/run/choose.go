@@ -13,7 +13,6 @@ import (
 	"github.com/QuantumFF/ibx/internal/remote"
 	"github.com/QuantumFF/ibx/internal/runlog"
 	"github.com/QuantumFF/ibx/internal/setup"
-	"github.com/QuantumFF/ibx/internal/stalls"
 )
 
 const (
@@ -73,12 +72,8 @@ func (r *remoteRun) askAll(pool []remote.Machine) ([]chooser.Machine, []helper.H
 	states := make([]chooser.Machine, len(pool))
 	waiting := 0
 	for i, m := range pool {
-		if left, ok := r.leftOut[m.Name]; ok {
+		if left, ok := r.isLeftOut(m); ok {
 			states[i] = left
-			continue
-		}
-		if s, found := stalls.Current(r.req.Dirs.State, m.Name); found && !m.Here {
-			states[i] = chooser.Machine{Name: m.Name, Unreachable: s.Why()}
 			continue
 		}
 		states[i] = chooser.Machine{Name: m.Name, Unreachable: fmt.Sprintf("no answer within %s", answerWithin)}
@@ -104,6 +99,11 @@ func (r *remoteRun) askAll(pool []remote.Machine) ([]chooser.Machine, []helper.H
 
 func (r *remoteRun) reserve(pool []remote.Machine, states []chooser.Machine, helpers []helper.Helper, setups [][]setup.Script) (remote.Machine, helper.Helper, *reserved, chooser.Choice, error) {
 	for range maxChoices {
+		for i, m := range pool {
+			if left, ok := r.isLeftOut(m); ok {
+				states[i] = left
+			}
+		}
 		choice := chooser.Choose(r.needs, states)
 		r.entry.Reason = r.shortNote() + choice.Reason
 		if choice.Wait() {

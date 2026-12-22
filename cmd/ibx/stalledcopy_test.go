@@ -66,6 +66,12 @@ func TestAfterAStalledCopyLaterRunsSkipTheMachineUntilThePeriodEnds(t *testing.T
 		t.Errorf("ibx status says %q, want why ibx leaves it out", got)
 	}
 
+	p.sender.InstallProgram(t, "ssh", "#!/bin/sh\necho 'no route to host' >&2\nexit 255\n")
+	if got := p.status(t, stalling); !strings.Contains(got, "can't reach the Machine") || !strings.Contains(got, "a copy to it stalled") {
+		t.Errorf("without a connection ibx status says %q, want that and the stalled copy", got)
+	}
+	p.sender.RestoreCopies(t)
+
 	passTimeOnSender(t, p.sender, 6*time.Minute)
 
 	if got := p.status(t, stalling); !strings.Contains(got, "can take Runs") {
@@ -149,5 +155,40 @@ func TestAWaitForAnotherSyncDoesNotMakeAQuickFailureAStall(t *testing.T) {
 	entries := readLog(t, p.sender, p.ibx)
 	if failed := entries[len(entries)-2]; failed.Machine != flaky.Name || !strings.Contains(failed.Error, "second copy failed") {
 		t.Errorf("the attempt before it is %+v, want two quick failures on %s", failed, flaky.Name)
+	}
+}
+
+func TestAQueuedRunDoesNotTakeThePlaceOfAStalledCopy(t *testing.T) {
+	t.Parallel()
+	p := newLostPool(t, 1, map[string]string{"a.txt": "a\n"})
+	stalling := p.machines[0]
+	setLoad(t, stalling, 0)
+	lendSender(t, p.ibx, p.sender)
+	if exit, stdout, stderr := run(t, p.sender.Command(p.ibx, "machine", "set", stalling.Name, "run_limit", "1")); exit != 0 {
+		t.Fatalf("ibx machine set exited %d: %s%s", exit, stdout, stderr)
+	}
+	p.sender.SilenceCopiesTo(t, stalling)
+
+	first := startRun(t, p.ibx, p.sender, p.checkout, "echo first")
+	waitForProcess(t, stalling, "helper [h]old")
+	queued := startRun(t, p.ibx, p.sender, p.sender.NewCheckout(t, map[string]string{"a.txt": "a\n"}), "echo queued")
+	waitUntil(t, "the second Run to join the Queue", 8*time.Second, func() bool {
+		return strings.Contains(queued.stderr.String(), "in the Queue of "+stalling.Name)
+	})
+
+	if exit := first.wait(t, 40*time.Second); exit != 0 {
+		t.Errorf("the first Run exited %d with stderr %q", exit, first.stderr.String())
+	}
+	if exit := queued.wait(t, 40*time.Second); exit != 0 {
+		t.Errorf("the queued Run exited %d with stderr %q", exit, queued.stderr.String())
+	}
+	tried := 0
+	for _, e := range readLog(t, p.sender, p.ibx) {
+		if e.Machine == stalling.Name {
+			tried++
+		}
+	}
+	if tried != 1 {
+		t.Errorf("%d Runs copied to %s, want only the first", tried, stalling.Name)
 	}
 }

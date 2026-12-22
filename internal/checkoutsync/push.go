@@ -55,13 +55,19 @@ func (e *CopyError) Error() string { return e.Cause.Error() }
 
 func (e *CopyError) Unwrap() error { return e.Cause }
 
-func Push(t Target) (Pushed, error) {
-	var out Pushed
+func Push(t Target) (out Pushed, err error) {
 	b, unlock, err := lockBase(t)
 	if err != nil {
 		return out, err
 	}
 	defer unlock()
+	began := time.Now()
+	defer func() {
+		var uncopied *CopyError
+		if errors.As(err, &uncopied) {
+			uncopied.Took = time.Since(began)
+		}
+	}()
 	list, err := listCheckout(t.Checkout.Root, t.Withheld)
 	if err != nil {
 		return out, err
@@ -74,9 +80,8 @@ func Push(t Target) (Pushed, error) {
 				delete(b.Files, p)
 			}
 		}
-		began := time.Now()
 		if err := removeFromMirror(t.Machine, t.Helper, t.Mirror, sent); err != nil {
-			return out, &CopyError{Cause: err, Took: time.Since(began)}
+			return out, &CopyError{Cause: err}
 		}
 	}
 	listed := make(map[string]bool, len(list))
@@ -126,10 +131,9 @@ func Push(t Target) (Pushed, error) {
 	if err != nil {
 		return out, err
 	}
-	began := time.Now()
 	mirror, err := probeMirror(t, unchanged)
 	if err != nil {
-		return out, &CopyError{Cause: err, Took: time.Since(began)}
+		return out, &CopyError{Cause: err}
 	}
 	if senderGit == "" || mirror.Git != senderGit {
 		if err := pushGit(t); err != nil {
@@ -246,9 +250,7 @@ func silenceLimit() string {
 func copied(cmd *exec.Cmd, doing string) error {
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	began := time.Now()
 	err := cmd.Run()
-	took := time.Since(began)
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
@@ -261,5 +263,5 @@ func copied(cmd *exec.Cmd, doing string) error {
 	if exit == nil || !exit.Exited() || stoppedHere.MatchString(said) || exit.ExitCode() == rsyncPartial && strings.Contains(said, fromPushingSender) {
 		return failure
 	}
-	return &CopyError{Cause: failure, Took: took}
+	return &CopyError{Cause: failure}
 }

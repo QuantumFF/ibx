@@ -8,7 +8,7 @@ Before this, the failed copy ended `ibx run` with 125 and left the decision to t
 
 A copy that fails quickly is tried once more on the same Machine. If the second works, the Run's logged reason keeps the first one's error. A copy that stalled isn't tried again there: it takes minutes to fail, as all 8 above did, and a second try would double the wait.
 
-A copy counts as stalled when the step that failed took longer than a quarter of the limit after which a Machine counts as lost. The time decides, not rsync's exit code: the stalls in that log ended with 12 and 255, and none with rsync's own timeout code, 30. Only the step that talks to the Machine is timed, because a copy can first wait on the Sender for another sync of the same Mirror ([ADR 0019](0019-files-come-back-by-comparing-with-the-last-sync.md)), and that says nothing about the Machine.
+A copy counts as stalled when it failed after more than a quarter of the limit after which a Machine counts as lost. The time decides, not rsync's exit code: the stalls in that log ended with 12 and 255, and none with rsync's own timeout code, 30. The time starts once the copy has the lock on its Mirror's sync record, because waiting on the Sender for another sync of the same Mirror ([ADR 0019](0019-files-come-back-by-comparing-with-the-last-sync.md)) says nothing about the Machine.
 
 ibx then logs the attempt with its error, as for a lost one, and leaves that Machine out for the rest of the Run by handing the Chooser its state as unreachable, with the copy's error as the reason. The Machine stays in the list, so the log says why it was skipped. Only an error from talking to the Machine counts. One on the Sender's side, such as a file rsync can't read, no rsync at all, or Ctrl-C during the copy, ends the Run as before, since it would fail for every Machine or a person meant it. rsync exits 20 when a signal stops it on either side, so ibx reads its message: `at rsync.c` with `[sender=` comes from the Sender's own signal handler, and any other line means the Machine's rsync was stopped, such as by a shutdown.
 
@@ -17,9 +17,9 @@ ibx then logs the attempt with its error, as for a lost one, and leaves that Mac
 A Machine can answer the Chooser while every copy to it stalls, and each Run would then lose up to 2 minutes finding that out. So the Sender records a stalled copy in `stalls/` under its state folder, one file for each Machine, and for 5 minutes hands the Chooser that Machine as unreachable, with the copy's error as the reason. `ibx status` and the dashboard give the same reason. A copy that failed quickly leaves no record, since trying it again costs little.
 
 - The record is per Machine. In the log of one Sender, a copy for one Project stalled 5 seconds after a copy for another Project had, which a record per Checkout would not have prevented. The price is that a problem with one Mirror keeps every Project away for those minutes.
-- Replaying the 106 Runs of that log, 5 minutes avoids 5 of its 10 stalled copies and keeps 6 working Runs away. 3 minutes avoids 4 and keeps 2 away, and 10 minutes avoids 6 and keeps 7 away. A stall costs the agent at least 2 minutes, while a Run kept away only runs somewhere else.
+- Replaying the 106 Runs of that log, 5 minutes avoids 5 of its 10 stalled copies and keeps 6 working Runs away. 3 minutes avoids 4 and keeps 2 away, and 10 minutes avoids 6 and keeps 7 away. A stall costs the agent at least 2 minutes, while a Run kept away usually only runs somewhere else.
 - The Machine counts as unreachable for the next section too. In a Pool of the Sender and one other Machine, Runs would otherwise wait out the 5 minutes, longer than the stall that the record avoids.
-- The Sender writes the record before it gives up the Run's reservation, so a Run waiting for that place doesn't take it and stall as well. A waiting Run reads the record each time it asks the Pool, so it notices when the period ends.
+- The Sender writes the record before it gives up the Run's reservation, so a Run waiting for that place doesn't take it and stall as well. A waiting Run reads the record each time it asks the Pool, so it notices when the period ends, and once more when the answers are in, so an answer that shows the free place never counts without the record.
 - Nothing clears the record early except removing the Machine. A later copy that works doesn't, because one with nothing to send can work while larger ones stall.
 - The period is measured with the Sender's readings ([ADR 0020](0020-machine-readings-come-from-one-place.md)), so a test can pass the time. A record from the future, after the clock went back, doesn't count.
 
@@ -42,5 +42,6 @@ A Machine that misses the 4-second limit for an answer ([ADR 0035](0035-the-choo
 ## Consequences
 
 - A Machine that recovers right after a stalled copy gets no Runs from that Sender until the 5 minutes are over. Other Senders have their own records.
+- While the only Machine that could take a Run is left out, for example with the Sender Paused, every Run ends at once with 125 and says until when. Before, each one tried the copy again and ended the same way if it stalled.
 - A heavy Run can land on a computer in use. The Sender's default `low_priority` ([ADR 0040](0040-availability-rules-are-machine-settings-that-the-chooser-applies.md#the-senders-defaults)) keeps it at nice 19, unless the person changed that setting.
 - A Machine left out after a failed copy or lost contact isn't asked again while the same Run waits in another Machine's Queue.

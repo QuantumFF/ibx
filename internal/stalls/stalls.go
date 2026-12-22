@@ -18,12 +18,16 @@ type Stall struct {
 	Error string    `json:"error"`
 }
 
-func (s Stall) Until() time.Time {
+func (s Stall) Until() string {
+	return s.end().Local().Format("15:04:05")
+}
+
+func (s Stall) end() time.Time {
 	return s.At.Add(LeftOutFor)
 }
 
 func (s Stall) Why() string {
-	return "a copy to it stalled, so ibx leaves it out until " + s.Until().Local().Format("15:04:05") + ": " + s.Error
+	return "a copy to it stalled, so ibx leaves it out until " + s.Until() + ": " + s.Error
 }
 
 func folder(state string) string {
@@ -67,7 +71,7 @@ func Current(state, machine string) (Stall, bool) {
 		return Stall{}, false
 	}
 	now := readings.ForMachine(state).Now()
-	return s, !now.Before(s.At) && now.Before(s.Until())
+	return s, !now.Before(s.At) && now.Before(s.end())
 }
 
 func ForgetMachine(state, machine string) error {
