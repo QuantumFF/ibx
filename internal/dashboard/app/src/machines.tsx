@@ -94,7 +94,7 @@ function RemoveButton({
       <AlertDialogTrigger
         ref={trigger}
         id={`${forget ? "forget" : "remove"}-${machine}`}
-        className={forget ? button : destructive}
+        className={cn(forget ? button : destructive, "max-sm:w-full")}
         disabled={offline}
         focusableWhenDisabled
         onClick={() => {

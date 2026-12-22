@@ -192,11 +192,7 @@ export function LoggedRunRow({
     </code>
   )
   const place = run.checkout ? shortPath(run.checkout) : projectName(run.project)
-  const about = [
-    run.agent,
-    run.peak_memory > 0 ? `${size(run.peak_memory)} peak` : "",
-    ...marksOf(run),
-  ].filter(Boolean)
+  const peak = run.peak_memory > 0 ? `${size(run.peak_memory)} peak` : ""
   return (
     <li
       data-logged={run.run}
@@ -237,11 +233,20 @@ export function LoggedRunRow({
         )}
         <p
           title={[run.error, run.checkout].filter(Boolean).join("\n")}
-          className="truncate text-xs text-muted-foreground"
+          className="flex min-w-0 text-xs text-muted-foreground [&>span+span]:before:whitespace-pre [&>span+span]:before:content-['_·_']"
         >
-          {run.error && <span className="text-foreground">{ended(shortly(run))} </span>}
-          {[place, ...about].filter(Boolean).join(" · ")}
-          {look === "local" && <span className="@3xl:hidden"> · {started}</span>}
+          <span className="min-w-0 truncate">
+            {run.error && <span className="text-foreground">{ended(shortly(run))} </span>}
+            {place}
+          </span>
+          {run.agent && <span className="shrink-0">{run.agent}</span>}
+          {peak && <span className="hidden shrink-0 @md:inline">{peak}</span>}
+          {marksOf(run).map((mark) => (
+            <span key={String(mark)} className="shrink-0">
+              {mark}
+            </span>
+          ))}
+          {look === "local" && <span className="shrink-0 @3xl:hidden">{started}</span>}
         </p>
       </div>
       <div className="hidden text-sm @3xl:block">

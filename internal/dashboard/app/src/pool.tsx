@@ -20,9 +20,10 @@ import { InfoTip } from "./info"
 import { useLive } from "./live"
 import { LoggedRunRow, longestOf, newestFirst } from "./logged"
 import { Elapsed, MachineRow } from "./machine-row"
+import { fullness } from "./meter"
 import { useNow } from "./now"
 import { usePool } from "./pool-context"
-import { card, Empty, Loading, Moment, PageHead, Panel, Prose } from "./ui"
+import { card, Empty, fiveTiles, Loading, Moment, PageHead, Panel, Prose, strip } from "./ui"
 
 const route = getRouteApi("/")
 
@@ -59,17 +60,17 @@ function Stat({ name, title, info, value, of, children }: StatProps) {
   )
 }
 
-const strip = "grid gap-px overflow-hidden rounded-xl border bg-border"
+const inks = { fine: "", warn: "text-warn", bad: "text-destructive" }
 
 function storageOf(pool: PoolData) {
   const read = pool.machines.flatMap((m) =>
     m.report && m.report.disk_total > 0 ? [{ name: m.name, r: m.report }] : [],
   )
-  const fullest = read.toSorted((a, b) => b.r.disk_percent - a.r.disk_percent)[0]
   return {
     free: read.reduce((sum, m) => sum + m.r.disk_free, 0),
     total: read.reduce((sum, m) => sum + m.r.disk_total, 0),
-    fullest,
+    fullest: read.toSorted((a, b) => b.r.disk_percent - a.r.disk_percent)[0],
+    filling: read.filter((m) => fullness(m.r.disk_percent) !== "fine").length,
   }
 }
 
@@ -84,12 +85,7 @@ function RightNow({ pool }: { pool: PoolData }) {
       <h2 id="now-heading" className="sr-only">
         Right now
       </h2>
-      <ul
-        className={cn(
-          strip,
-          "grid-cols-6 md:grid-cols-5 [&>li]:max-md:col-span-2 [&>li:nth-child(n+4)]:max-md:col-span-3 [&_button]:max-md:hidden",
-        )}
-      >
+      <ul className={cn(strip, fiveTiles, "[&_button]:max-md:hidden")}>
         <Stat
           name="going"
           title="Running"
@@ -146,8 +142,10 @@ function RightNow({ pool }: { pool: PoolData }) {
           of={storage.total > 0 ? `of ${size(storage.total)}` : undefined}
         >
           {storage.fullest ? (
-            <span className={cn(storage.fullest.r.disk_percent >= 90 && "text-warn")}>
-              {storage.fullest.name} is {storage.fullest.r.disk_percent}% full
+            <span className={inks[fullness(storage.fullest.r.disk_percent)]}>
+              {storage.filling > 1
+                ? `${storage.filling} Machines are nearly full`
+                : `${storage.fullest.name} is ${storage.fullest.r.disk_percent}% full`}
             </span>
           ) : (
             "not reported"
@@ -183,7 +181,7 @@ function Totals({ stats }: { stats: Stats }) {
   const t = stats.totals
   const broken = [
     t.failed > 0 && `${t.failed} failed`,
-    t.broke > 0 && count(t.broke, "ibx error", "ibx errors"),
+    t.broke > t.lost && count(t.broke - t.lost, "ibx error", "ibx errors"),
     t.lost > 0 && `${t.lost} lost`,
   ].filter(Boolean)
   return (
@@ -252,7 +250,11 @@ function Charts({ stats }: { stats: Stats }) {
         <DurationRange activity={activity} period={period.name} />
       </Panel>
       <Panel id="machine-time" title={`Machine time per ${activity.every}`}>
-        <MachineTime activity={activity} period={period.name} machines={stats.by_machine} />
+        <MachineTime
+          activity={activity}
+          period={period.name}
+          machines={stats.by_machine.toSorted((a, b) => b.spent_ms - a.spent_ms)}
+        />
       </Panel>
       <Panel id="lengths" title="Runs by length" aside={<Legend items={outcomes} />}>
         <Lengths bands={stats.durations} />
@@ -399,7 +401,6 @@ function Commands({ stats, now }: { stats: Stats; now: number }) {
 }
 
 function KeptHere({ stats }: { stats: Stats }) {
-  const most = Math.max(1, ...stats.kept.map((k) => k.runs))
   return (
     <Panel
       id="kept"
@@ -411,16 +412,13 @@ function KeptHere({ stats }: { stats: Stats }) {
         </Link>
       }
     >
-      <ul className="grid gap-3">
+      <ul className="-my-2 divide-y">
         {stats.kept.map((k) => (
-          <li key={k.name} className="grid gap-1.5">
-            <div className="flex items-baseline justify-between gap-3">
-              <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]" title={k.name}>
-                <Prose text={k.name} />
-              </span>
-              <span className="shrink-0 font-medium tabular-nums">{k.runs}</span>
-            </div>
-            <ShareBar part={k.runs} most={most} />
+          <li key={k.name} className="flex items-baseline justify-between gap-3 py-2">
+            <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]" title={k.name}>
+              <Prose text={k.name} />
+            </span>
+            <span className="shrink-0 font-medium tabular-nums">{k.runs}</span>
           </li>
         ))}
       </ul>

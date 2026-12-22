@@ -6,6 +6,13 @@ import { named } from "./known-settings"
 
 export const card = "min-w-0 rounded-xl border bg-card text-card-foreground"
 
+export const strip = "grid gap-px overflow-hidden rounded-xl border bg-border"
+
+export const fiveTiles =
+  "grid-cols-6 md:grid-cols-5 [&>*]:max-md:col-span-2 [&>*:nth-child(n+4)]:max-md:col-span-3"
+
+const ghost = "block h-3 rounded-sm bg-secondary"
+
 export function PageHead({
   title,
   inside = false,
@@ -138,23 +145,27 @@ export function Loading({
   tiles?: number
   what: string
 }) {
-  const block = "block animate-pulse rounded-xl border bg-card motion-reduce:animate-none"
   return (
-    <div role="status" className="grid gap-3">
+    <div role="status" className="grid animate-pulse gap-4 motion-reduce:animate-none">
       <span className="sr-only">Loading {what}</span>
       {tiles > 0 && (
-        <span aria-hidden="true" className="grid grid-cols-6 gap-2 md:grid-cols-5 md:gap-3">
+        <span aria-hidden="true" className={cn(strip, fiveTiles)}>
           {Array.from({ length: tiles }, (_, i) => `tile-${i}`).map((tile) => (
-            <span
-              key={tile}
-              className={cn(block, "h-26 max-md:col-span-2 max-md:nth-[n+4]:col-span-3")}
-            />
+            <span key={tile} className="grid h-24 content-center gap-3 bg-card px-3 lg:px-5">
+              <span className={cn(ghost, "w-1/2")} />
+              <span className={cn(ghost, "h-5 w-3/4")} />
+            </span>
           ))}
         </span>
       )}
-      {Array.from({ length: rows }, (_, i) => `row-${i}`).map((row) => (
-        <span key={row} aria-hidden="true" className={cn(block, "h-20")} />
-      ))}
+      <span aria-hidden="true" className={cn(card, "block divide-y")}>
+        {Array.from({ length: rows }, (_, i) => `row-${i}`).map((row) => (
+          <span key={row} className="grid h-20 content-center gap-3 px-4 lg:px-5">
+            <span className={cn(ghost, "w-1/4")} />
+            <span className={cn(ghost, "w-3/5")} />
+          </span>
+        ))}
+      </span>
     </div>
   )
 }

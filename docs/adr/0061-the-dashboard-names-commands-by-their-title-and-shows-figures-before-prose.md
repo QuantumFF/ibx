@@ -12,7 +12,7 @@ Both are worked out on the Sender when the page asks, and the log keeps the comm
 
 ## Storage
 
-A Machine's report carries the disk that holds its Mirrors, from [ADR 0020](0020-machine-readings-come-from-one-place.md)'s readings, and the Mirrors from the helper's records with when each was last used ([ADR 0021](0021-the-helper-deletes-old-mirrors.md)). It doesn't say how large each Mirror is, because measuring one means walking a tree with `node_modules` in it, and the report is read every 2 seconds. The storage meter turns amber at 80% and red at 90%, where the helper begins deleting Mirrors. The memory meter turns at 90% and 97%, and the load meter never does, because a busy Machine is what the Pool is for.
+A Machine's report carries the disk that holds its Mirrors, from [ADR 0020](0020-machine-readings-come-from-one-place.md)'s readings, and the Mirrors from the helper's records with when each was last used ([ADR 0021](0021-the-helper-deletes-old-mirrors.md)). It doesn't say how large each Mirror is, because measuring one means walking a tree with `node_modules` in it, and the report is read every 2 seconds. The storage and memory meters turn amber at 90% and red at 97%, and the Pool's figure and the alert use the same two steps. The helper begins deleting Mirrors at 90%. The load meter never turns, because a busy Machine is what the Pool is for.
 
 ## Figures first
 
@@ -39,6 +39,8 @@ The first palette gave each Machine, phase and outcome a saturated hue on pure b
 - Machine time is a row of bars per Machine on one scale. Stacked, only the lowest Machine could be read, and each needed its own colour.
 - How long Runs take is a point for the median and a bar up to the slowest 5%, one per hour or day. A line joined hours that had no Runs in between.
 - The time of each step is a bar from a shared baseline instead of a slice of one bar.
+- A date under an axis marks that day's midnight, and the days between two marks are always the same number.
+- A failed or lost Run has its shape above its bar as well as its colour, because the two muted colours are close in a narrow bar.
 - A figure has no small chart beside it when a full chart of the same numbers follows.
 
 ## Considered options

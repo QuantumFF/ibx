@@ -139,7 +139,7 @@ function Installed({ state }: { state: State }) {
       )}
       <dl className="grid gap-x-6 gap-y-4 border-t p-4 max-sm:grid-cols-2 sm:grid-cols-3 lg:p-5">
         {!state.refusal && (
-          <Fact term="Last looked for a newer build">
+          <Fact term="Last checked">
             <Checked state={state} />
           </Fact>
         )}

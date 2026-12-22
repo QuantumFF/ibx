@@ -449,6 +449,31 @@ function DotTip({ payload }: { payload?: readonly { payload?: Dot }[] }) {
 
 const ticks = [1000, 10_000, minute, 10 * minute, hour, 10 * hour]
 
+const hourSteps = [1, 2, 3, 6, 12]
+
+function timeTicks(from: number, to: number, oneDay: boolean) {
+  const most = 5
+  const length = to - from
+  const step = oneDay
+    ? (hourSteps.find((h) => length / (h * hour) <= most) ?? 12)
+    : Math.ceil(length / (24 * hour) / most)
+  const at = (i: number) => {
+    const t = new Date(from)
+    t.setHours(oneDay ? i * step : 0, 0, 0, 0)
+    if (!oneDay) {
+      t.setDate(t.getDate() + 1 + i * step)
+    }
+    return t.getTime()
+  }
+  const found: number[] = []
+  for (let i = 0; at(i) <= to; i++) {
+    if (at(i) >= from) {
+      found.push(at(i))
+    }
+  }
+  return found
+}
+
 export function RunDots({ runs, open }: { runs: LoggedRun[]; open: (run: string) => void }) {
   const dots = runs
     .filter((r) => r.took_ms > 0)
@@ -460,7 +485,9 @@ export function RunDots({ runs, open }: { runs: LoggedRun[]; open: (run: string)
       outcome: r.outcome,
     }))
   const starts = dots.map((d) => d.at)
-  const oneDay = Math.max(...starts) - Math.min(...starts) < 36 * hour
+  const first = Math.min(...starts)
+  const last = Math.max(...starts)
+  const oneDay = last - first < 36 * hour
   const longest = Math.max(...dots.map((d) => d.took))
   const shortest = Math.min(...dots.map((d) => d.took))
   const above = ticks.find((t) => t >= longest) ?? longest
@@ -478,10 +505,11 @@ export function RunDots({ runs, open }: { runs: LoggedRun[]; open: (run: string)
             tickMargin={8}
             type="number"
             dataKey="at"
-            domain={["dataMin", "dataMax"]}
+            domain={[first, last]}
+            ticks={timeTicks(first, last, oneDay)}
+            interval={0}
             tickLine={false}
             axisLine={false}
-            minTickGap={48}
             tickFormatter={(t: number) => (oneDay ? clock(t) : date(t))}
           />
           <YAxis
@@ -522,11 +550,18 @@ export function RunDots({ runs, open }: { runs: LoggedRun[]; open: (run: string)
 
 const pastMarks: (LegendItem & { outcome: string; said: string })[] = [
   { outcome: "ok", label: "Succeeded", colour: "var(--data)", said: "succeeded" },
-  { outcome: "failed", label: "Failed", colour: "var(--destructive)", said: "failed" },
+  {
+    outcome: "failed",
+    label: "Failed",
+    colour: "var(--destructive)",
+    mark: "cross",
+    said: "failed",
+  },
   {
     outcome: "broke",
-    label: "Lost",
+    label: "Lost or ibx error",
     colour: "var(--warn)",
+    mark: "triangle",
     said: "lost or stopped by an ibx error",
   },
 ]
@@ -553,7 +588,7 @@ export function PastRuns({ past, shown }: { past: PastRun[]; shown: string }) {
       <ChartContainer config={{}} className="aspect-auto h-32 w-full">
         <BarChart
           data={data}
-          margin={{ left: 0, right: 4, top: 6, bottom: 0 }}
+          margin={{ left: 0, right: 4, top: 14, bottom: 0 }}
           barCategoryGap="16%"
           accessibilityLayer={false}
         >
@@ -590,19 +625,29 @@ export function PastRuns({ past, shown }: { past: PastRun[]; shown: string }) {
                 height: number
                 payload: PastRun
               }
-              const colour = pastMark(payload)?.colour ?? "var(--muted-foreground)"
-              const here = payload.run === shown
+              const mark = pastMark(payload)
+              const colour = mark?.colour ?? "var(--muted-foreground)"
+              const wide = Math.min(8, width)
               return (
-                <rect
-                  x={x}
-                  y={y}
-                  width={width}
-                  height={Math.max(1, height)}
-                  rx={1}
-                  fill={colour}
-                  fillOpacity={here ? 1 : 0.55}
-                  stroke={here ? "var(--foreground)" : "none"}
-                />
+                <g>
+                  <rect
+                    x={x}
+                    y={y}
+                    width={width}
+                    height={Math.max(1, height)}
+                    rx={1}
+                    fill={colour}
+                    stroke={payload.run === shown ? "var(--foreground)" : "none"}
+                    strokeWidth={1.5}
+                  />
+                  {mark?.mark && (
+                    <path
+                      d={drawn[mark.mark]}
+                      fill={colour}
+                      transform={`translate(${x + (width - wide) / 2} ${y - wide - 3}) scale(${wide / 10})`}
+                    />
+                  )}
+                </g>
               )
             }}
           />

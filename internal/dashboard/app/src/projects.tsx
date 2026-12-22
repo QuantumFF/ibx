@@ -20,13 +20,14 @@ import type {
 } from "./api.gen"
 import { cn } from "./cn"
 import {
+  action,
   button,
   control,
   field,
   footer,
   onward,
   primary,
-  quiet,
+  removal,
   Toggle,
   textLink,
 } from "./controls"
@@ -34,7 +35,7 @@ import { count, date, homePath, known, projectName, sentence } from "./format"
 import { useLive } from "./live"
 import { Roster } from "./machines"
 import { useTerminal } from "./terminal"
-import { card, Empty, Loading, PageHead, Panel } from "./ui"
+import { card, Empty, Loading, PageHead, Panel, Prose } from "./ui"
 
 export type ProjectsSearch = { project?: string }
 
@@ -105,7 +106,14 @@ function SettingsForm({ checkout, id }: { checkout: Checkout; id: string }) {
         />
         {refused && (
           <FieldError match role="alert" className="text-destructive [overflow-wrap:anywhere]">
-            Not saved. {sentence(refused.replace(`${checkout.root}/ibx.toml: `, ""))}
+            Not saved.{" "}
+            <Prose
+              text={sentence(
+                refused
+                  .replace(`${checkout.root}/ibx.toml: `, "")
+                  .replace(/unknown setting (\S+)/, "unknown setting `$1`"),
+              )}
+            />
           </FieldError>
         )}
       </Field>
@@ -167,9 +175,10 @@ function CheckoutRow({ checkout, id, only }: { checkout: Checkout; id: string; o
               {waits ? (
                 <Link
                   to="/approvals"
-                  className="relative rounded-sm underline underline-offset-4 outline-none max-sm:after:absolute max-sm:after:-inset-3 focus-visible:ring-[3px] focus-visible:ring-ring"
+                  className="relative inline-flex items-center gap-0.5 rounded-sm underline-offset-4 outline-none hover:underline max-sm:after:absolute max-sm:after:-inset-3 focus-visible:ring-[3px] focus-visible:ring-ring"
                 >
                   {standingOf(checkout)}
+                  <ChevronRight aria-hidden="true" className="size-4" />
                 </Link>
               ) : (
                 standingOf(checkout)
@@ -191,7 +200,7 @@ function CheckoutRow({ checkout, id, only }: { checkout: Checkout; id: string; o
           <CollapsibleTrigger
             id={`edit-settings-${id}`}
             className={cn(
-              quiet,
+              action,
               "group justify-self-end md:-mr-2.5 max-md:absolute max-md:top-3 max-md:right-2",
             )}
           >
@@ -252,7 +261,7 @@ function Checkouts({ project, index }: { project: Project; index: number }) {
       </ul>
       {hidden > 0 && (
         <p className="border-t px-2 py-1.5">
-          <Button id={`all-checkouts-${index}`} className={quiet} onClick={() => setAll(true)}>
+          <Button id={`all-checkouts-${index}`} className={action} onClick={() => setAll(true)}>
             Show {hidden} more
           </Button>
         </p>
@@ -469,7 +478,7 @@ function SecretItem({
         {secret.saved && (
           <Button
             id={`delete-secret-${project}-${secret.name}`}
-            className={cn(quiet, "-mr-2.5 hover:text-destructive")}
+            className={cn(removal, "-mr-2.5")}
             onClick={() => send("/api/projects/secrets/delete", request)}
           >
             Delete<span className="sr-only"> {secret.name}</span>
@@ -478,7 +487,7 @@ function SecretItem({
         {!secret.saved && give && (
           <Button
             id={`give-secret-${project}-${secret.name}`}
-            className={cn(quiet, "-mr-2.5 text-foreground")}
+            className={cn(action, "-mr-2.5")}
             onClick={give}
           >
             Set value<span className="sr-only"> of {secret.name}</span>
@@ -511,7 +520,7 @@ function Secrets({ project, index }: { project: Project; index: number }) {
         terminal && (
           <Button
             id={`add-secret-${index}`}
-            className={cn(quiet, "-my-2 -mr-2.5 text-foreground")}
+            className={cn(action, "-my-2 -mr-2.5")}
             onClick={() => setGiving("")}
           >
             <Plus aria-hidden="true" />
@@ -576,7 +585,7 @@ function Detail({ project, index, shown }: { project: Project; index: number; sh
         </Link>
       </div>
       <Checkouts project={project} index={index} />
-      <div className="grid items-start gap-4 xl:grid-cols-2">
+      <div className="grid gap-4 xl:grid-cols-2">
         <Permissions project={project} index={index} />
         <Secrets project={project} index={index} />
       </div>

@@ -8,7 +8,7 @@ import { named } from "./known-settings"
 import { OutcomeIcon } from "./logged"
 import { Gauges } from "./meter"
 import { useNow } from "./now"
-import { Badge } from "./ui"
+import { Badge, Words } from "./ui"
 
 export function Elapsed({ since }: { since: string }) {
   const now = useNow(1000)
@@ -77,8 +77,11 @@ function Going({ c }: { c: CurrentRun }) {
           title={c.title}
           className={wholeRow}
         >
-          <code data-command className="block truncate font-mono text-[0.8125rem] font-medium">
-            {c.title}
+          <code
+            data-command
+            className="line-clamp-2 font-mono text-[0.8125rem] leading-snug font-medium sm:block sm:truncate"
+          >
+            <Words text={c.title} />
           </code>
         </Link>
         <p
@@ -87,6 +90,12 @@ function Going({ c }: { c: CurrentRun }) {
           className="flex min-w-0 items-center text-xs text-muted-foreground"
         >
           <span className="truncate">{about}</span>
+          {known(c.started) && (
+            <span className="shrink-0 whitespace-pre tabular-nums sm:hidden">
+              {about && " · "}
+              <Elapsed since={c.started ?? ""} />
+            </span>
+          )}
           {c.reason && !c.setup_for && (
             <span className="relative z-10">
               <InfoTip id={`why-${c.run}`} name="why this Machine">
@@ -97,7 +106,11 @@ function Going({ c }: { c: CurrentRun }) {
         </p>
       </div>
       <span className="flex items-center gap-1 text-sm tabular-nums [&>svg]:size-4 [&>svg]:text-muted-foreground">
-        {known(c.started) && <Elapsed since={c.started ?? ""} />}
+        {known(c.started) && (
+          <span className="max-sm:hidden">
+            <Elapsed since={c.started ?? ""} />
+          </span>
+        )}
         <ChevronRight aria-hidden="true" />
       </span>
     </li>

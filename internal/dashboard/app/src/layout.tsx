@@ -108,7 +108,9 @@ function PoolState({ pool }: { pool: Live<Pool> }) {
         <p className="hidden text-xs text-muted-foreground lg:block">
           {count(p.going, "Run", "Runs")} going, {p.waiting} waiting
           <br />
-          {p.reached} of {count(p.machines.length, "Machine", "Machines")} answered
+          {p.machines.length > 0
+            ? `${p.reached} of ${count(p.machines.length, "Machine", "Machines")} answered`
+            : "No Machines yet"}
         </p>
       )}
       <LiveState pool={pool} />

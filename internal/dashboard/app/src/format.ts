@@ -109,8 +109,12 @@ export function ended(text: string) {
   return /[.!?]$/.test(text) ? text : `${text}.`
 }
 
-export function sentence(text: string) {
-  const program = /^[a-z]+: /.test(text)
+export function sentence(raw: string) {
+  const text = homePaths(raw).replace(
+    /\bopen (\S+): permission denied/,
+    "ibx isn't allowed to read `$1`",
+  )
+  const program = /^[a-z]+: |^ibx /.test(text)
   const said = program ? text : text.charAt(0).toUpperCase() + text.slice(1)
   return ended(said)
 }
@@ -130,6 +134,10 @@ export function projectName(id: string) {
 export function shortPath(path: string) {
   const parts = path.split("/").filter(Boolean)
   return parts.length <= 2 ? path : parts.slice(-2).join("/")
+}
+
+function homePaths(text: string) {
+  return text.replace(/(^|\s)\/(?:home|Users)\/[^/\s]+(?=\/)/g, "$1~")
 }
 
 export function homePath(path: string) {

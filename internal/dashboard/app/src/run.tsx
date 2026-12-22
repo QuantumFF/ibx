@@ -470,8 +470,8 @@ export function Run({ search }: { search: RunSearch }) {
       {shown && !head && (
         <section className={card}>
           <h1 className="sr-only">Run {shown.id}</h1>
-          <Empty icon={SearchX} title={`No Run ${shown.id}`}>
-            <p data-output-error>{sentence(shown.unread)}</p>
+          <Empty icon={SearchX} title="ibx can't find this Run">
+            <p data-output-error>{sentence(shown.unread.replace(` ${shown.id}`, ""))}</p>
             <Link to="/runs" className={cn(button, "mt-3")}>
               All Runs
             </Link>

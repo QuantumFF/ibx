@@ -37,7 +37,11 @@ export const control = `${field} ${tall}`
 
 export const iconButton = `${pressable} relative size-8 max-sm:after:absolute max-sm:after:-inset-1.5 text-muted-foreground hover:bg-accent hover:text-foreground`
 
-export const quiet = `${pressable} h-8 px-2.5 text-muted-foreground hover:bg-accent hover:text-foreground aria-expanded:text-foreground max-sm:h-11`
+const plain = `${pressable} h-8 px-2.5 max-sm:h-11`
+
+export const action = `${plain} hover:bg-accent`
+
+export const removal = `${plain} text-destructive hover:bg-destructive/15 focus-visible:ring-destructive`
 
 export const outlinedIconButton = `${outlined} size-9`
 

@@ -7,6 +7,7 @@ import { cn } from "./cn"
 import { iconButton } from "./controls"
 import { clock, count, sentence } from "./format"
 import type { Live } from "./live"
+import { fullness } from "./meter"
 import type { Notice } from "./notice"
 import { card, Empty, Reason } from "./ui"
 
@@ -74,7 +75,7 @@ export function poolAlerts({ data: pool, problem, connection }: Live<Pool>): Ale
     alerts.push({
       id: `silent-${m.name}`,
       tone: "bad",
-      title: `${m.name} doesn't answer`,
+      title: `${m.name} is unavailable`,
       detail: lineAbout(m.name, pool.queue_error),
       target: { to: "/machines", search: { machine: m.name } },
     })
@@ -91,10 +92,10 @@ export function poolAlerts({ data: pool, problem, connection }: Live<Pool>): Ale
     alerts.push({ id: "full", tone: "warn", title: "No Machine has room for a new Run" })
   }
   for (const { name, report } of pool.machines) {
-    if (report && report.disk_percent >= 90) {
+    if (report && fullness(report.disk_percent) !== "fine") {
       alerts.push({
         id: `storage-${name}`,
-        tone: "warn",
+        tone: fullness(report.disk_percent) === "bad" ? "bad" : "warn",
         title: `${name}'s storage is ${report.disk_percent}% full`,
         detail: "From 90%, ibx deletes the oldest Mirrors there.",
         target: { to: "/machines", search: { machine: name } },
@@ -132,7 +133,7 @@ export function Trouble({ what, live }: { what: string; live: Live<unknown> }) {
   return (
     <section role="alert" className={card}>
       <Empty icon={CloudOff} title={`ibx couldn't read ${what}`}>
-        <Reason text={problem} /> It keeps trying.
+        <Reason text={problem} /> This page keeps trying.
       </Empty>
     </section>
   )
