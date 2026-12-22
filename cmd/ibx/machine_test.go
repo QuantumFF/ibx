@@ -144,7 +144,7 @@ func TestRemovingAMachineLeavesNothingBehind(t *testing.T) {
 		t.Fatalf("ibx permission allow exited %d\n%s", exit, output)
 	}
 	s.mustRun(t, "true")
-	if exit, _, stderr := machineEnv(t, s.sender, s.ibx, s.checkout, s.machine.Name, "export A=1\n"); exit != 0 {
+	if exit, _, stderr := setMachineEnv(t, s.sender, s.ibx, s.checkout, s.machine.Name, "export A=1\n"); exit != 0 {
 		t.Fatalf("saving a Run Environment exited %d\n%s", exit, stderr)
 	}
 	if !hasMirror(t, s.machine, s.checkout) {

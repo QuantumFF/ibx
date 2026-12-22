@@ -89,6 +89,6 @@ func withRunEnv(state, machine, command string) (string, error) {
 		return "", err
 	}
 	before := "ibx: the Run Environment in " + path + " on " + machine + " failed with exit code "
-	after := fmt.Sprintf(", so the command didn't run; `ibx machine env %s` shows it, and `ibx machine env %[1]s < FILE` saves a fixed one", machine)
+	after := fmt.Sprintf(", so the command didn't run; `ibx machine env %s` shows it, and `ibx machine env set %[1]s < FILE` saves a fixed one", machine)
 	return ". " + remote.Quote(path) + " || { printf '%s%s%s\\n' " + remote.Quote(before) + ` "$?" ` + remote.Quote(after) + " >&2; exit 125; }; " + command, nil
 }
