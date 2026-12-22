@@ -72,7 +72,7 @@ func (r *remoteRun) askAll(pool []remote.Machine) ([]chooser.Machine, []helper.H
 	states := make([]chooser.Machine, len(pool))
 	waiting := 0
 	for i, m := range pool {
-		if left, ok := r.leftOut[m.Name]; ok {
+		if left, ok := r.isLeftOut(m); ok {
 			states[i] = left
 			continue
 		}
@@ -99,6 +99,11 @@ func (r *remoteRun) askAll(pool []remote.Machine) ([]chooser.Machine, []helper.H
 
 func (r *remoteRun) reserve(pool []remote.Machine, states []chooser.Machine, helpers []helper.Helper, setups [][]setup.Script) (remote.Machine, helper.Helper, *reserved, chooser.Choice, error) {
 	for range maxChoices {
+		for i, m := range pool {
+			if left, ok := r.isLeftOut(m); ok {
+				states[i] = left
+			}
+		}
 		choice := chooser.Choose(r.needs, states)
 		r.entry.Reason = r.shortNote() + choice.Reason
 		if choice.Wait() {
@@ -121,6 +126,11 @@ func (r *remoteRun) reserve(pool []remote.Machine, states []chooser.Machine, hel
 				states[i].Refused = reservation.Refused
 			}
 		default:
+			if _, ok := r.isLeftOut(pool[i]); ok {
+				id := r.entry.Run
+				releaseSoon(func() { _ = helpers[i].Release(id) })
+				continue
+			}
 			r.entry.Machine = pool[i].Name
 			r.needed = setups[i]
 			return pool[i], helpers[i], keepReserved(helpers[i], r.entry.Run, seen, r.needs.Short), choice, nil
