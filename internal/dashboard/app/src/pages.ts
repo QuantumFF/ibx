@@ -1,4 +1,5 @@
 import {
+  CircleFadingArrowUp,
   FolderGit2,
   History,
   LayoutDashboard,
@@ -72,5 +73,12 @@ export const pages: Page[] = [
     group: "Setup",
     icon: FolderGit2,
     lede: "Each Project's Checkouts, permissions, Project Secrets and settings.",
+  },
+  {
+    path: "/updates",
+    title: "Updates",
+    group: "Setup",
+    icon: CircleFadingArrowUp,
+    lede: "Which build of ibx this computer runs, and how it gets the next one.",
   },
 ]

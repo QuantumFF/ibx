@@ -16,6 +16,7 @@ import { Projects } from "./projects"
 import { Queue } from "./queue"
 import { Run, runSearch } from "./run"
 import { Runs, runsSearch } from "./runs"
+import { Updates } from "./updates"
 import "./index.css"
 
 const root = createRootRoute({ component: Layout })
@@ -61,8 +62,10 @@ const run = createRoute({
   },
 })
 
+const updates = createRoute({ getParentRoute: () => root, path: "/updates", component: Updates })
+
 const router = createRouter({
-  routeTree: root.addChildren([pool, queue, machines, approvals, runs, run, projects]),
+  routeTree: root.addChildren([pool, queue, machines, approvals, runs, run, projects, updates]),
   parseSearch: parseSearchWith((value) => value),
   stringifySearch: stringifySearchWith(String),
 })

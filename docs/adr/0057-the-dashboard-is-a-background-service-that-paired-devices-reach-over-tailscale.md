@@ -6,7 +6,7 @@ The person wants to approve a waiting `sudo` command from their phone when they'
 
 ## The service
 
-`ibx service install` writes a systemd user unit that restarts the server whenever it stops, enables it and starts it. The server keeps running with no page open. On Linux a user service stops at logout unless lingering is on, so the command checks `loginctl` and says how to turn it on. ibx doesn't update itself as T3 Code does: the AUR package ([ADR 0022](0022-the-aur-package-is-made-from-a-release.md)) leaves updates to pacman, and a second updater would fight it.
+`ibx service install` writes a systemd user unit that restarts the server whenever it stops, enables it and starts it. The server keeps running with no page open. On Linux a user service stops at logout unless lingering is on, so the command checks `loginctl` and says how to turn it on. ibx updates itself ([ADR 0059](0059-ibx-updates-itself-from-the-edge-build-on-a-timer.md)), and an update restarts the service so that it runs the new build.
 
 ## Reaching it
 

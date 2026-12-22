@@ -37,3 +37,52 @@ jobs:
       - uses: jdx/mise-action@v5
       - run: scripts/build-release 0.0.0 bin/release
       - run: docker run --rm -v "$PWD:/src:ro" archlinux:base-devel bash -c 'pacman -Syu --noconfirm --needed namcap && useradd -m builder && su builder -c "/src/scripts/check-aur 0.0.0 /src/bin/release"'
+
+  edge-build:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: jdx/mise-action@v5
+      - id: version
+        run: echo "version=$(git describe --tags --long --match 'v*')" >>"$GITHUB_OUTPUT"
+      - run: scripts/build-release "$VERSION" bin/edge
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: edge-files
+          path: bin/edge/
+          if-no-files-found: error
+
+  edge-publish:
+    if: github.event_name == 'push'
+    needs: [check, aur, edge-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: edge-files
+          path: bin/edge
+      - id: attest
+        uses: actions/attest@v4
+        with:
+          subject-path: bin/edge/ibx-linux-*
+      - run: cp "$BUNDLE" bin/edge/ibx.sigstore.json
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+      - run: scripts/publish-edge "$GITHUB_SHA" "$VERSION" bin/edge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.edge-build.outputs.version }}

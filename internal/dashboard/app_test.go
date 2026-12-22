@@ -104,7 +104,7 @@ func TestTheAppAnswersItsPagesWithItsShell(t *testing.T) {
 func TestEveryPagePathOpensTheAppsShell(t *testing.T) {
 	s := open(t, newWaitingPool(), defaults())
 	shell := s.page(t, "/")
-	for _, path := range []string{"/queue", "/approvals", "/runs", "/run?id=a1", "/machines", "/projects"} {
+	for _, path := range []string{"/queue", "/approvals", "/runs", "/run?id=a1", "/machines", "/projects", "/updates"} {
 		if body := s.page(t, path); body != shell {
 			t.Errorf("%s isn't the app's shell\n%s", path, body)
 		}

@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# -ne 3 ]]; then
+  echo "usage: scripts/publish-edge COMMIT VERSION FOLDER" >&2
+  exit 2
+fi
+
+commit=$1
+version=${2#v}
+folder=$3
+repo=${GITHUB_REPOSITORY:?}
+
+title="Edge Build $version"
+notes="The newest build of ibx from \`main\`, for \`ibx update\`. It was built from $commit; the \`edge\` tag stays at the first Edge Build."
+binaries=("$folder/ibx-linux-amd64" "$folder/ibx-linux-arm64" "$folder/ibx.sigstore.json")
+
+if ! published=$(gh release view edge --repo "$repo" --json body --jq '.body | capture("(?<commit>[0-9a-f]{40})").commit'); then
+  gh release create edge "${binaries[@]}" "$folder/SHA256SUMS" --repo "$repo" --target "$commit" --prerelease --title "$title" --notes "$notes"
+  exit
+fi
+
+order=$(gh api "repos/$repo/compare/$published...$commit" --jq .status)
+if [[ $order == behind ]]; then
+  echo "The Edge Build is from $published, which is newer than $commit, so it stays."
+  exit
+fi
+
+gh release upload edge "${binaries[@]}" --repo "$repo" --clobber
+gh release upload edge "$folder/SHA256SUMS" --repo "$repo" --clobber
+gh release edit edge --repo "$repo" --title "$title" --notes "$notes"

@@ -38,6 +38,12 @@ _Avoid_: Disabled, drained, off
 The Bash lines a Machine reads before each Run and Setup Script there, such as folders to put on `PATH`. Each Machine has its own.
 _Avoid_: Profile, env file, shell setup
 
+### Builds
+
+**Edge Build**:
+The newest build of ibx from `main`, published after each merge that passes its checks. `ibx update` installs it.
+_Avoid_: Nightly, canary, snapshot
+
 ### Work
 
 **Project**:
