@@ -57,6 +57,9 @@ export function StateBadge({ m }: { m: Machine }) {
   )
 }
 
+export const place =
+  "grid size-6 place-items-center rounded-full border text-xs text-muted-foreground tabular-nums"
+
 const work =
   "relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-2 py-2"
 const wholeRow =
@@ -120,15 +123,12 @@ function Going({ c }: { c: CurrentRun }) {
 function InQueue({ q }: { q: Queued }) {
   return (
     <li data-queued={q.run} className={work}>
-      <span
-        aria-hidden="true"
-        className="grid size-6 place-items-center rounded-full border text-xs text-muted-foreground tabular-nums"
-      >
+      <span aria-hidden="true" className={place}>
         {q.position}
       </span>
       <div className="min-w-0">
         <span className="sr-only">Number {q.position} in the Queue: </span>
-        <code className="block truncate font-mono text-[0.8125rem]" title={q.title}>
+        <code className="block truncate font-mono text-[0.8125rem] font-medium" title={q.title}>
           {q.title}
         </code>
       </div>
@@ -143,11 +143,11 @@ export function MachineRow({ m, queue }: { m: Machine; queue: Queued[] }) {
   const r = m.report
   const held = heldBack(m)
   return (
-    <li data-machine={m.name} className="px-4 py-4 lg:px-5">
+    <li data-machine={m.name} className="py-4 first:pt-0 last:pb-0">
       <div className="grid gap-x-8 gap-y-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:items-start">
         <div className="grid min-w-0 grid-cols-1 content-start gap-1">
           <div className="flex min-w-0 items-baseline gap-3">
-            <h3 className="min-w-0 text-base font-semibold">
+            <h3 className="min-w-0 text-[0.9375rem] font-semibold">
               <Link
                 id={`machine-${m.name}`}
                 to="/machines"

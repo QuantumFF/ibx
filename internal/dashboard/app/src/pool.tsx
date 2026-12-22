@@ -158,22 +158,22 @@ function RightNow({ pool }: { pool: PoolData }) {
 
 function Machines({ pool }: { pool: PoolData }) {
   return (
-    <section id="machines" aria-labelledby="machines-heading" className={card}>
-      <div className="flex items-center justify-between gap-3 border-b px-4 py-3 lg:px-5">
-        <h2 id="machines-heading" className="text-[0.9375rem] font-semibold">
-          Machines
-        </h2>
+    <Panel
+      id="machines"
+      title="Machines"
+      aside={
         <Link id="machine-settings" to="/machines" className={onward}>
           Machine settings
           <ChevronRight aria-hidden="true" />
         </Link>
-      </div>
+      }
+    >
       <ul className="divide-y">
         {pool.machines.map((m) => (
           <MachineRow key={m.name} m={m} queue={pool.queue.filter((q) => q.machine === m.name)} />
         ))}
       </ul>
-    </section>
+    </Panel>
   )
 }
 
@@ -337,7 +337,7 @@ function Commands({ stats, now }: { stats: Stats; now: number }) {
   const most = Math.max(1, ...stats.commands.map((c) => c.runs))
   return (
     <Panel id="commands" title="Commands run most">
-      <table className="w-full table-fixed">
+      <table className="-mb-2 w-full table-fixed">
         <thead className="border-b text-xs text-muted-foreground [&_th]:pb-2 [&_th]:font-normal">
           <tr>
             <th scope="col" className="text-left">
@@ -412,9 +412,12 @@ function KeptHere({ stats }: { stats: Stats }) {
         </Link>
       }
     >
-      <ul className="-my-2 divide-y">
+      <ul className="divide-y">
         {stats.kept.map((k) => (
-          <li key={k.name} className="flex items-baseline justify-between gap-3 py-2">
+          <li
+            key={k.name}
+            className="flex items-baseline justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+          >
             <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]" title={k.name}>
               <Prose text={k.name} />
             </span>

@@ -169,7 +169,7 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
       <form onSubmit={submit}>
         <Collapsible
           defaultOpen={typed || Boolean(search.until) || (Boolean(search.since) && !preset)}
-          className={cn(card, "grid gap-3 p-3")}
+          className={cn(card, "grid gap-4 lg:p-5 p-3")}
         >
           <div className="flex items-center gap-2">
             <div className="relative min-w-24 flex-1">
@@ -224,7 +224,7 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
                 id="clear-filters"
                 to="/runs"
                 search={runsSearch({ kind: search.kind })}
-                className="ml-auto inline-flex h-8 max-sm:h-11 items-center gap-1.5 rounded-md px-2 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring [&>svg]:size-3.5"
+                className="ml-auto inline-flex h-9 max-sm:h-11 items-center gap-1.5 rounded-md px-2 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring [&>svg]:size-3.5"
               >
                 <X aria-hidden="true" />
                 Clear

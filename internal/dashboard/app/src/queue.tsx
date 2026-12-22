@@ -5,13 +5,13 @@ import { useAct } from "./act"
 import { Trouble } from "./alerts"
 import type { Machine, Move, Queued } from "./api.gen"
 import { cn } from "./cn"
-import { outlinedIconButton, smallButton } from "./controls"
+import { button, outlinedIconButton } from "./controls"
 import { count, shortPath } from "./format"
 import { InfoTip } from "./info"
 import { useLive } from "./live"
-import { Elapsed, StateBadge } from "./machine-row"
+import { Elapsed, place, StateBadge } from "./machine-row"
 import { usePool } from "./pool-context"
-import { Aside, card, Empty, Loading, PageHead, Prose, Words } from "./ui"
+import { Aside, card, Empty, Loading, PageHead, Panel, Prose, Words } from "./ui"
 
 type MachineQueue = { machine: string; runs: Queued[] }
 
@@ -60,24 +60,24 @@ function MoveButton({ q, icon: Icon, label, name, to, stuck, className, children
   )
 }
 
-const step = cn(outlinedIconButton, "h-8 w-10 focus-visible:z-10 max-sm:h-11 max-sm:w-12")
+const step = cn(outlinedIconButton, "w-10 focus-visible:z-10 max-sm:h-11 max-sm:w-12")
 
 function QueuedRow({ q, first, last }: { q: Queued; first: boolean; last: boolean }) {
+  const about = [q.checkout && shortPath(q.checkout), q.from && `from ${q.from}`]
+    .filter(Boolean)
+    .join(" · ")
   return (
     <li
       data-queued={q.run}
-      className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-3 px-4 py-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center lg:px-5"
+      className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 py-3.5 first:pt-0 last:pb-0 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center"
     >
-      <span
-        data-position
-        className="grid size-8 place-items-center rounded-full border text-muted-foreground tabular-nums"
-      >
+      <span data-position className={place}>
         <span>
           <span className="sr-only">Number </span>
           {q.position}
         </span>
       </span>
-      <div className="grid min-w-0 grid-cols-1 gap-1">
+      <div className="grid min-w-0 grid-cols-1 gap-0.5">
         <code
           data-command
           title={q.title}
@@ -85,26 +85,18 @@ function QueuedRow({ q, first, last }: { q: Queued; first: boolean; last: boolea
         >
           <Words text={q.title} />
         </code>
-        <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-          <span data-reason title={q.reason} className="text-foreground tabular-nums">
-            waiting <Elapsed since={q.since} />
+        <p className="flex min-w-0 text-xs text-muted-foreground">
+          <span className="truncate" title={q.checkout}>
+            {about}
           </span>
-          {q.from && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span>from {q.from}</span>
-            </>
-          )}
-          {q.checkout && (
-            <>
-              <span aria-hidden="true" className="max-sm:hidden">
-                ·
-              </span>
-              <span className="max-w-full truncate max-sm:w-full" title={q.checkout}>
-                {shortPath(q.checkout)}
-              </span>
-            </>
-          )}
+          <span
+            data-reason
+            title={q.reason}
+            className="shrink-0 whitespace-pre text-foreground tabular-nums"
+          >
+            {about && <span className="text-muted-foreground"> · </span>}waiting{" "}
+            <Elapsed since={q.since} />
+          </span>
         </p>
         {!q.reason.startsWith(`${q.machine} is full`) && (
           <p className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
@@ -121,7 +113,7 @@ function QueuedRow({ q, first, last }: { q: Queued; first: boolean; last: boolea
           name="first"
           to={1}
           stuck={first}
-          className={cn(smallButton, "max-sm:h-11")}
+          className={button}
         >
           First
         </MoveButton>
@@ -163,24 +155,22 @@ function takenUp(m?: Machine) {
 function MachineQueueCard({ machine, runs }: MachineQueue) {
   const m = usePool().data?.machines.find((each) => each.name === machine)
   return (
-    <section aria-labelledby={`queue-${machine}`} data-queue={machine} className={card}>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 py-3 lg:px-5">
-        <div className="flex items-baseline gap-3">
-          <h2 id={`queue-${machine}`} className="text-[0.9375rem] font-semibold">
-            {machine}
-          </h2>
-          {m && <StateBadge m={m} />}
-        </div>
+    <Panel
+      id={`queue-${machine}`}
+      title={machine}
+      state={m && <StateBadge m={m} />}
+      aside={
         <p className="text-xs text-muted-foreground">
           {runs.length} waiting{takenUp(m)}
         </p>
-      </div>
+      }
+    >
       <ol className="divide-y">
         {runs.map((q, i) => (
           <QueuedRow key={q.run} q={q} first={i === 0} last={i === runs.length - 1} />
         ))}
       </ol>
-    </section>
+    </Panel>
   )
 }
 
@@ -227,8 +217,8 @@ export function Queue() {
         ))}
         {queued && silent.length > 0 && (
           <Aside>
-            {silent.join(" and ")} {silent.length === 1 ? "doesn't" : "don't"} answer, so Runs
-            waiting there aren't listed.
+            {silent.join(" and ")} {silent.length === 1 ? "is" : "are"} unavailable, so Runs waiting
+            there aren't listed.
           </Aside>
         )}
       </div>

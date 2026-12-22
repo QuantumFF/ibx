@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react"
-import { Fragment, type ReactNode } from "react"
+import { type ComponentProps, Fragment, type ReactNode } from "react"
 import { cn } from "./cn"
 import { ago, homePath, sentence, when } from "./format"
 import { named } from "./known-settings"
@@ -37,15 +37,55 @@ export function PageHead({
   )
 }
 
+export const headName = "text-lg leading-tight font-semibold [overflow-wrap:anywhere]"
+
+export const bar = "px-4 py-3 lg:px-5"
+
+export const code =
+  "bg-background px-4 py-3 font-mono text-[0.8125rem] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] lg:px-5"
+
+export function Head({
+  name,
+  state,
+  under,
+  action,
+  className,
+  children,
+  ...props
+}: ComponentProps<"section"> & {
+  name: ReactNode
+  state?: ReactNode
+  under?: ReactNode
+  action?: ReactNode
+}) {
+  return (
+    <section {...props} className={cn(card, "grid gap-5 p-4 lg:p-5", className)}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="grid min-w-0 flex-1 basis-44 gap-1.5">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            {name}
+            {state}
+          </div>
+          {under}
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
+  )
+}
+
 export function Panel({
   id,
   title,
+  state,
   aside,
   className,
   children,
 }: {
   id: string
   title: ReactNode
+  state?: ReactNode
   aside?: ReactNode
   className?: string
   children: ReactNode
@@ -57,9 +97,12 @@ export function Panel({
       className={cn(card, "p-4 lg:p-5", className)}
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h2 id={`${id}-heading`} className="text-[0.9375rem] font-semibold">
-          {title}
-        </h2>
+        <div className="flex min-w-0 items-baseline gap-3">
+          <h2 id={`${id}-heading`} className="text-[0.9375rem] font-semibold">
+            {title}
+          </h2>
+          {state}
+        </div>
         {aside}
       </div>
       {children}
@@ -167,6 +210,19 @@ export function Loading({
         ))}
       </span>
     </div>
+  )
+}
+
+export function Place({ path }: { path: string }) {
+  const short = homePath(path)
+  const cut = short.lastIndexOf("/")
+  return (
+    <>
+      <span className="block truncate font-medium">{short.slice(cut + 1)}</span>
+      <span className="block truncate text-xs font-normal text-muted-foreground">
+        {short.slice(0, cut) || "/"}
+      </span>
+    </>
   )
 }
 

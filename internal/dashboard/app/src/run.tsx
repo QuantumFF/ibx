@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router"
 import { Button } from "@ui-sdk/react/button"
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible"
 import { ScrollArea, ScrollAreaContent, ScrollAreaViewport } from "@ui-sdk/react/scroll-area"
-import { ChevronDown, ChevronRight, SearchX, Square } from "lucide-react"
+import { ChevronDown, ChevronLeft, ChevronRight, SearchX, Square } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { useAct } from "./act"
 import { Trouble } from "./alerts"
@@ -28,7 +28,7 @@ import { useLive } from "./live"
 import { lookOf, marksOf, OutcomeIcon, result } from "./logged"
 import { Elapsed } from "./machine-row"
 import { useNow } from "./now"
-import { card, Empty, Fact, Loading, Panel, Prose, Words } from "./ui"
+import { card, code, Empty, Fact, Head, headName, Loading, Panel, Prose, Words } from "./ui"
 
 export type RunSearch = { id: string }
 
@@ -78,7 +78,7 @@ function OutputPane({ id, o }: { id: string; o: Output }) {
   const mixed = errors && o.chunks.some((c) => !c.stderr)
   return (
     <section aria-labelledby="output-heading" className={cn(card, "overflow-hidden")}>
-      <div className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-1.5">
+      <div className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-1 border-b py-1.5 pr-2 pl-4 lg:pr-3 lg:pl-5">
         <h2 id="output-heading" className="text-[0.9375rem] font-semibold">
           Output
         </h2>
@@ -99,7 +99,7 @@ function OutputPane({ id, o }: { id: string; o: Output }) {
         )}
       </div>
       {o.skipped > 0 && (
-        <p className="border-b px-4 py-2 text-xs text-muted-foreground">
+        <p className="border-b px-4 py-2 text-xs text-muted-foreground lg:px-5">
           The first {size(o.skipped)} are left out.{" "}
           <code className="font-mono text-foreground">ibx output {id}</code> prints all of it.
         </p>
@@ -113,7 +113,10 @@ function OutputPane({ id, o }: { id: string; o: Output }) {
           <ScrollAreaViewport
             role="region"
             aria-label="Output of the Run"
-            className="max-h-[calc(round(down,min(38rem,65dvh),1lh)+0.75rem)] overflow-auto bg-background px-4 py-3 font-mono text-[0.8125rem] leading-relaxed outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
+            className={cn(
+              code,
+              "max-h-[calc(round(down,min(38rem,65dvh),1lh)+0.75rem)] overflow-auto outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset",
+            )}
           >
             <ScrollAreaContent>
               <pre
@@ -163,27 +166,24 @@ function Command({ command, title }: { command: string; title: string }) {
   const lines = command.trimEnd().split("\n").length
   return (
     <Collapsible className={cn(card, "overflow-hidden")}>
-      <div className="flex items-center gap-2 pr-3">
+      <div className="flex min-h-12 items-center gap-2 pr-2 lg:pr-3">
         <CollapsibleTrigger
           id="show-command"
-          className="group flex min-w-0 flex-1 items-center gap-2 px-4 py-3 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
+          className="group flex min-w-0 flex-1 items-center gap-2 py-3 pl-4 text-left lg:pl-5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
         >
           <ChevronDown
             aria-hidden="true"
             className="size-4 shrink-0 -rotate-90 text-muted-foreground transition-transform group-aria-expanded:rotate-0 motion-reduce:transition-none"
           />
-          <span className="font-semibold">Full command</span>
+          <span className="text-[0.9375rem] font-semibold">Full command</span>
           <span className="truncate text-xs text-muted-foreground">
             {lines > 1 ? `${lines} lines` : `${command.length} characters`}
           </span>
         </CollapsibleTrigger>
         <CopyButton id="copy-command" name="the command" text={() => command} />
       </div>
-      <CollapsiblePanel className="border-t bg-background">
-        <pre
-          id="full-command"
-          className="max-h-96 overflow-auto px-4 py-3 font-mono text-[0.8125rem] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]"
-        >
+      <CollapsiblePanel className="border-t">
+        <pre id="full-command" className={cn(code, "max-h-96 overflow-auto")}>
           {command}
         </pre>
       </CollapsiblePanel>
@@ -216,7 +216,7 @@ function Waterfall({ segments }: { segments: Segment[] }) {
   )
 }
 
-type Head = {
+type Summary = {
   look: string
   said: string
   title: string
@@ -225,7 +225,7 @@ type Head = {
   took?: number
 }
 
-function headOf(shown: Shown): Head | undefined {
+function headOf(shown: Shown): Summary | undefined {
   const { output: o, logged: l } = shown
   if (l) {
     const said = o?.finished && o.ending ? `${result(l)} (${o.ending})` : result(l)
@@ -257,7 +257,7 @@ const said: Record<string, string> = {
   going: "text-brand",
 }
 
-function Facts({ head, shown }: { head: Head; shown: Shown }) {
+function Facts({ head, shown }: { head: Summary; shown: Shown }) {
   const now = useNow()
   const [open, setOpen] = useState(false)
   const { output: o, logged: l } = shown
@@ -266,10 +266,10 @@ function Facts({ head, shown }: { head: Head; shown: Shown }) {
   const more = open ? "" : "max-sm:hidden"
   const today = head.started !== undefined && dayOf(head.started, now) === "Today"
   return (
-    <div className="relative border-t">
+    <div className="grid gap-4">
       <dl
         id="facts"
-        className="grid grid-cols-3 gap-x-4 gap-y-4 p-4 max-sm:pb-3 lg:gap-x-6 lg:p-5 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none"
+        className="grid grid-cols-3 gap-x-4 gap-y-4 lg:gap-x-6 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none"
       >
         {head.machine && (
           <Fact term="Machine">
@@ -334,7 +334,7 @@ function Facts({ head, shown }: { head: Head; shown: Shown }) {
           aria-expanded={open}
           aria-controls="facts"
           onClick={() => setOpen(!open)}
-          className="flex min-h-11 w-full items-center justify-center gap-1.5 border-t text-xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset sm:hidden"
+          className="-mx-4 -mb-4 flex min-h-11 items-center justify-center gap-1.5 border-t text-xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset sm:hidden"
         >
           {open ? "Fewer details" : l ? "Checkout, Sender and memory" : "Checkout and Sender"}
           <ChevronDown aria-hidden="true" className={cn("size-3.5", open && "rotate-180")} />
@@ -344,47 +344,46 @@ function Facts({ head, shown }: { head: Head; shown: Shown }) {
   )
 }
 
-function Header({ shown, head }: { shown: Shown; head: Head }) {
+function Header({ shown, head }: { shown: Shown; head: Summary }) {
   const { output: o, logged: l } = shown
   return (
-    <section
+    <Head
       id="run"
       aria-labelledby="run-heading"
       data-logged={l?.run}
-      className={cn(card, "overflow-hidden")}
-    >
-      <div className="flex flex-wrap items-start gap-4 p-4 lg:p-5">
-        <OutcomeIcon look={head.look} large />
-        <div className="grid min-w-0 flex-1 basis-60 gap-1">
-          <h1
-            id="run-heading"
-            data-command
-            title={head.title}
-            className="line-clamp-3 font-mono text-base leading-snug font-semibold [overflow-wrap:anywhere] lg:text-lg"
-          >
-            <Words text={head.title} />
-          </h1>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={said[head.look] ?? "text-muted-foreground"}>
-              {[head.said, ...(l ? marksOf(l) : [])].join(", ")}
+      name={
+        <h1
+          id="run-heading"
+          data-command
+          title={head.title}
+          className={cn(headName, "line-clamp-3 font-mono leading-snug max-lg:text-base")}
+        >
+          <Words text={head.title} />
+        </h1>
+      }
+      under={
+        <div className="flex items-center gap-2">
+          <OutcomeIcon look={head.look} />
+          <span className={said[head.look] ?? "text-muted-foreground"}>
+            {[head.said, ...(l ? marksOf(l) : [])].join(", ")}
+          </span>
+          {o && (
+            <span data-state className="sr-only">
+              On {o.machine}, {state(o)}
             </span>
-            {o && (
-              <span data-state className="sr-only">
-                On {o.machine}, {state(o)}
-              </span>
-            )}
-          </div>
+          )}
         </div>
-        {o && !o.finished && <StopButton id={shown.id} />}
-      </div>
+      }
+      action={o && !o.finished && <StopButton id={shown.id} />}
+    >
       {l?.error && (
-        <p className="border-t px-4 py-3 [overflow-wrap:anywhere] lg:px-5">
+        <p className="[overflow-wrap:anywhere]">
           <strong className="font-semibold">ibx couldn't finish this Run.</strong>{" "}
           <Prose text={ended(l.error)} />
         </p>
       )}
       <Facts head={head} shown={shown} />
-    </section>
+    </Head>
   )
 }
 
@@ -458,13 +457,13 @@ export function Run({ search }: { search: RunSearch }) {
   const command = shown?.logged?.command ?? o?.command
   return (
     <div className="grid gap-4">
-      <nav aria-label="Breadcrumb" className="flex min-h-9 items-center gap-1.5">
-        <Link to="/runs" className={textLink}>
-          Runs
+      <div className="flex min-h-9 items-center justify-between gap-4">
+        <Link to="/runs" className={cn(textLink, "inline-flex items-center gap-1")}>
+          <ChevronLeft aria-hidden="true" className="size-4" />
+          All Runs
         </Link>
-        <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
-        <span className="truncate font-mono text-xs">{search.id}</span>
-      </nav>
+        <span className="truncate font-mono text-xs text-muted-foreground">{search.id}</span>
+      </div>
       <Trouble what="the Run" live={live} />
       {!shown && !live.problem && <Loading what="the Run" />}
       {shown && !head && (

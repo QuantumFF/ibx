@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/react-router"
 import { Button } from "@ui-sdk/react/button"
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible"
-import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field"
+import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
 import { Textarea } from "@ui-sdk/react/textarea"
-import { ChevronLeft, ChevronRight, FolderGit2, Plus } from "lucide-react"
+import { ChevronLeft, ChevronRight, FolderGit2, History, Plus } from "lucide-react"
 import { type FormEvent, useEffect, useRef, useState } from "react"
 import { useAct, useFormAct } from "./act"
 import { Trouble } from "./alerts"
@@ -19,23 +19,14 @@ import type {
   SetSecret,
 } from "./api.gen"
 import { cn } from "./cn"
-import {
-  action,
-  button,
-  control,
-  field,
-  footer,
-  onward,
-  primary,
-  removal,
-  Toggle,
-  textLink,
-} from "./controls"
-import { count, date, homePath, known, projectName, sentence } from "./format"
+import { button, control, destructive, field, footer, primary, Toggle, textLink } from "./controls"
+import { count, date, known, projectName, sentence, share } from "./format"
 import { useLive } from "./live"
 import { Roster } from "./machines"
+import { Gauge } from "./meter"
+import { controlRow, Group, SettingRow, smallRow } from "./rows"
 import { useTerminal } from "./terminal"
-import { card, Empty, Loading, PageHead, Panel, Prose } from "./ui"
+import { Badge, card, Empty, Head, headName, Loading, PageHead, Panel, Place, Prose } from "./ui"
 
 export type ProjectsSearch = { project?: string }
 
@@ -47,11 +38,6 @@ const standings: Record<string, string> = {
   saved: "Saved by ibx",
   approved: "Approved",
   waiting: "Waits for approval",
-  none: "None",
-}
-
-function standingOf(c: Checkout) {
-  return c.exists ? (standings[c.standing] ?? "Can't be read") : "None"
 }
 
 function SettingsForm({ checkout, id }: { checkout: Checkout; id: string }) {
@@ -141,54 +127,39 @@ function SettingsForm({ checkout, id }: { checkout: Checkout; id: string }) {
 }
 
 const columns =
-  "md:grid md:grid-cols-[minmax(0,1.4fr)_9.5rem_minmax(0,1fr)_5rem] md:items-center md:gap-x-4"
+  "md:grid md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_9.5rem_5rem] md:items-center md:gap-x-4"
 
-function Place({ path }: { path: string }) {
-  const short = homePath(path)
-  const cut = short.lastIndexOf("/")
-  return (
-    <>
-      <span className="block truncate font-medium">{short.slice(cut + 1)}</span>
-      <span className="block truncate text-xs font-normal text-muted-foreground">
-        {short.slice(0, cut) || "/"}
-      </span>
-    </>
-  )
+function Standing({ checkout }: { checkout: Checkout }) {
+  if (!checkout.exists) {
+    return <span className="text-xs text-muted-foreground">None</span>
+  }
+  if (checkout.standing === "waiting") {
+    return (
+      <Link
+        to="/approvals"
+        className="relative inline-flex items-center gap-0.5 rounded-sm text-warn underline-offset-4 outline-none hover:underline max-sm:after:absolute max-sm:after:-inset-3 focus-visible:ring-[3px] focus-visible:ring-ring"
+      >
+        <Badge tone="warn">{standings.waiting}</Badge>
+        <ChevronRight aria-hidden="true" className="size-3.5" />
+      </Link>
+    )
+  }
+  const said = standings[checkout.standing]
+  return <Badge tone={said ? "ok" : "bad"}>{said ?? "Can't be read"}</Badge>
 }
 
 function CheckoutRow({ checkout, id, only }: { checkout: Checkout; id: string; only: boolean }) {
-  const waits = checkout.standing === "waiting"
   return (
     <li>
       <Collapsible defaultOpen={only}>
-        <div className={cn("relative grid gap-1 px-4 py-3 max-md:pr-20 lg:px-5", columns)}>
-          <h4 className="min-w-0" title={checkout.root}>
+        <div className={cn("relative grid gap-1.5 py-3.5 max-md:pr-24", columns)}>
+          <h3 className="min-w-0" title={checkout.root}>
             <Place path={checkout.root} />
-          </h4>
-          <p className="flex flex-wrap gap-x-2 max-md:text-xs">
-            <span className="text-muted-foreground md:hidden">ibx.toml</span>
-            <span
-              data-trust
-              title={checkout.trust}
-              className={waits ? "text-warn" : "text-muted-foreground"}
-            >
-              {waits ? (
-                <Link
-                  to="/approvals"
-                  className="relative inline-flex items-center gap-0.5 rounded-sm underline-offset-4 outline-none hover:underline max-sm:after:absolute max-sm:after:-inset-3 focus-visible:ring-[3px] focus-visible:ring-ring"
-                >
-                  {standingOf(checkout)}
-                  <ChevronRight aria-hidden="true" className="size-4" />
-                </Link>
-              ) : (
-                standingOf(checkout)
-              )}
-            </span>
-          </p>
+          </h3>
           <p
             data-withheld
             title={checkout.withheld.join(", ")}
-            className="flex min-w-0 gap-2 text-xs text-muted-foreground"
+            className="flex min-w-0 gap-2 text-xs text-muted-foreground max-md:order-last"
           >
             {checkout.withheld.length > 0 && (
               <>
@@ -197,11 +168,15 @@ function CheckoutRow({ checkout, id, only }: { checkout: Checkout; id: string; o
               </>
             )}
           </p>
+          <p data-trust title={checkout.trust} className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground md:hidden">ibx.toml</span>
+            <Standing checkout={checkout} />
+          </p>
           <CollapsibleTrigger
             id={`edit-settings-${id}`}
             className={cn(
-              action,
-              "group justify-self-end md:-mr-2.5 max-md:absolute max-md:top-3 max-md:right-2",
+              button,
+              "group w-full max-md:absolute max-md:top-3.5 max-md:right-0 max-md:w-auto",
             )}
           >
             <span className="group-aria-expanded:hidden">Edit</span>
@@ -214,7 +189,7 @@ function CheckoutRow({ checkout, id, only }: { checkout: Checkout; id: string; o
             </p>
           )}
         </div>
-        <CollapsiblePanel keepMounted className="px-4 pb-4 not-data-open:hidden lg:px-5">
+        <CollapsiblePanel keepMounted className="pb-4 not-data-open:hidden">
           <SettingsForm checkout={checkout} id={id} />
         </CollapsiblePanel>
       </Collapsible>
@@ -234,22 +209,16 @@ function Checkouts({ project, index }: { project: Project; index: number }) {
     )
   const hidden = all ? 0 : Math.max(0, waitingFirst.length - folded)
   return (
-    <section aria-labelledby={`checkouts-${index}`} className={card}>
-      <h3
-        id={`checkouts-${index}`}
-        className="px-4 pt-4 pb-1 text-[0.9375rem] font-semibold md:pb-3 lg:px-5"
-      >
-        Checkouts
-      </h3>
+    <Panel id={`checkouts-${index}`} title="Checkouts">
       <div
         aria-hidden="true"
-        className={cn("hidden border-b px-4 pb-2 text-xs text-muted-foreground lg:px-5", columns)}
+        className={cn("hidden border-b pb-2 text-xs text-muted-foreground", columns)}
       >
         <span>Folder</span>
-        <span>ibx.toml</span>
         <span>Withheld Files</span>
+        <span>ibx.toml</span>
       </div>
-      <ul className="divide-y">
+      <ul className="-mb-2 divide-y max-md:-mt-3">
         {waitingFirst.slice(0, waitingFirst.length - hidden).map(({ checkout, at }) => (
           <CheckoutRow
             key={checkout.root}
@@ -260,13 +229,13 @@ function Checkouts({ project, index }: { project: Project; index: number }) {
         ))}
       </ul>
       {hidden > 0 && (
-        <p className="border-t px-2 py-1.5">
-          <Button id={`all-checkouts-${index}`} className={action} onClick={() => setAll(true)}>
+        <p className="mt-2 border-t pt-3">
+          <Button id={`all-checkouts-${index}`} className={button} onClick={() => setAll(true)}>
             Show {hidden} more
           </Button>
         </p>
       )}
-    </section>
+    </Panel>
   )
 }
 
@@ -314,15 +283,12 @@ function SecretForm({
       onInput={check}
       onSubmit={save}
       aria-label={named ? `Set the value of ${named}` : "Add a Project Secret"}
-      className="grid gap-3 py-3"
+      className="py-1"
     >
       {named ? (
         <input type="hidden" name="name" value={named} />
       ) : (
-        <Field className="grid gap-1.5">
-          <FieldLabel htmlFor={`secret-name-${id}`} className="text-xs text-muted-foreground">
-            Name
-          </FieldLabel>
+        <SettingRow label="Name" help="As ibx.toml names it.">
           <Input
             ref={first}
             id={`secret-name-${id}`}
@@ -332,20 +298,14 @@ function SecretForm({
             placeholder="API_TOKEN"
             autoCapitalize="off"
             spellCheck={false}
-            className={cn(control, "font-mono")}
+            className={cn(control, "font-mono sm:w-64")}
           />
-        </Field>
+        </SettingRow>
       )}
-      <Field className="grid gap-1.5">
-        <FieldLabel htmlFor={`secret-value-${id}`} className="text-xs text-muted-foreground">
-          {named ? (
-            <>
-              Value of <span className="font-mono">{named}</span>
-            </>
-          ) : (
-            "Value"
-          )}
-        </FieldLabel>
+      <SettingRow
+        label={named ? <span className="font-mono text-[0.8125rem]">{named}</span> : "Value"}
+        help="Goes to your keyring. ibx never shows it again."
+      >
         <Input
           ref={named ? first : undefined}
           id={`secret-value-${id}`}
@@ -353,13 +313,10 @@ function SecretForm({
           type="password"
           required
           autoComplete="new-password"
-          className={control}
+          className={cn(control, "sm:w-64")}
         />
-        <FieldDescription className="text-xs text-muted-foreground">
-          Goes to your keyring. ibx never shows it again.
-        </FieldDescription>
-      </Field>
-      <div className={footer}>
+      </SettingRow>
+      <div className={cn(footer, "pb-3")}>
         <Button id={`cancel-secret-${id}`} className={button} onClick={done}>
           Cancel
         </Button>
@@ -398,22 +355,19 @@ function PermissionItem({
   }
   return (
     <li data-permission={machine}>
-      <Field className="flex min-h-12 items-center justify-between gap-3 py-2">
-        <FieldLabel className="min-w-0 truncate font-medium">{machine}</FieldLabel>
-        <span className="flex shrink-0 items-center gap-3">
-          <span data-allowed={allowed} className="text-xs text-muted-foreground">
+      <SettingRow
+        small
+        label={machine}
+        help={
+          <span data-allowed={allowed}>
             {allowed ? `Allowed${known(given) ? ` ${date(given ?? "")}` : ""}` : "Not allowed"}
           </span>
-          {(allowed || terminal) && (
-            <Toggle
-              id={id}
-              on={allowed}
-              readOnly={busy}
-              onChange={(wanted) => void change(wanted)}
-            />
-          )}
-        </span>
-      </Field>
+        }
+      >
+        {(allowed || terminal) && (
+          <Toggle id={id} on={allowed} readOnly={busy} onChange={(wanted) => void change(wanted)} />
+        )}
+      </SettingRow>
     </li>
   )
 }
@@ -421,15 +375,17 @@ function PermissionItem({
 function Permissions({ project, index }: { project: Project; index: number }) {
   const terminal = useTerminal()
   return (
-    <Panel id={`permissions-${index}`} title="Permissions">
-      <p className="-mt-3 mb-2 text-xs text-muted-foreground">
-        Machines that may get this Project's Withheld Files and Project Secrets. Turning one off
-        deletes the copies there.
-      </p>
+    <Group
+      id={`permissions-${index}`}
+      title="Permissions"
+      about="Machines that may get this Project's Withheld Files and Project Secrets. Turning one off deletes the copies there."
+    >
       {project.machines.length === 0 ? (
-        <p className="text-muted-foreground">The Pool has no Machines besides this computer.</p>
+        <p className="py-3.5 text-muted-foreground">
+          The Pool has no Machines besides this computer.
+        </p>
       ) : (
-        <ul className="-mb-2 divide-y">
+        <ul className="divide-y">
           {project.machines.map((m) => (
             <PermissionItem
               key={m.machine}
@@ -441,13 +397,13 @@ function Permissions({ project, index }: { project: Project; index: number }) {
         </ul>
       )}
       {terminal === false && project.machines.length > 0 && (
-        <p className="mt-3 text-xs text-muted-foreground">
+        <p className="border-t py-3.5 text-xs text-muted-foreground">
           To allow one, run{" "}
           <code className="font-mono text-foreground">ibx permission allow MACHINE</code> in a
           Checkout.
         </p>
       )}
-    </Panel>
+    </Group>
   )
 }
 
@@ -464,36 +420,30 @@ function SecretItem({
   const request: DeleteSecret = { project, name: secret.name }
   const commands = secret.commands.join(", ")
   return (
-    <div className="flex min-h-12 items-center justify-between gap-3 py-2">
+    <div className={cn(controlRow, smallRow)}>
       <div className="grid min-w-0 gap-0.5">
         <code className="truncate font-mono text-[0.8125rem] font-medium">{secret.name}</code>
         <span className="truncate text-xs text-muted-foreground" title={commands}>
-          for <span className="font-mono">{commands}</span>
+          <span className={cn(!secret.saved && "text-warn")}>
+            {secret.saved ? "Saved" : "Not saved"}
+          </span>
+          , for <span className="font-mono">{commands}</span>
         </span>
       </div>
-      <span className="flex shrink-0 items-center gap-1">
-        <span className={cn("text-xs", secret.saved ? "text-muted-foreground" : "text-warn")}>
-          {secret.saved ? "Saved" : "Not saved"}
-        </span>
-        {secret.saved && (
-          <Button
-            id={`delete-secret-${project}-${secret.name}`}
-            className={cn(removal, "-mr-2.5")}
-            onClick={() => send("/api/projects/secrets/delete", request)}
-          >
-            Delete<span className="sr-only"> {secret.name}</span>
-          </Button>
-        )}
-        {!secret.saved && give && (
-          <Button
-            id={`give-secret-${project}-${secret.name}`}
-            className={cn(action, "-mr-2.5")}
-            onClick={give}
-          >
-            Set value<span className="sr-only"> of {secret.name}</span>
-          </Button>
-        )}
-      </span>
+      {secret.saved && (
+        <Button
+          id={`delete-secret-${project}-${secret.name}`}
+          className={destructive}
+          onClick={() => send("/api/projects/secrets/delete", request)}
+        >
+          Delete<span className="sr-only"> {secret.name}</span>
+        </Button>
+      )}
+      {!secret.saved && give && (
+        <Button id={`give-secret-${project}-${secret.name}`} className={button} onClick={give}>
+          Set value<span className="sr-only"> of {secret.name}</span>
+        </Button>
+      )}
     </div>
   )
 }
@@ -513,33 +463,27 @@ function Secrets({ project, index }: { project: Project; index: number }) {
     />
   )
   return (
-    <Panel
+    <Group
       id={`secrets-${index}`}
       title="Project Secrets"
+      about="Kept in your keyring, and given only to the commands ibx.toml names."
       aside={
         terminal && (
-          <Button
-            id={`add-secret-${index}`}
-            className={cn(action, "-my-2 -mr-2.5")}
-            onClick={() => setGiving("")}
-          >
+          <Button id={`add-secret-${index}`} className={button} onClick={() => setGiving("")}>
             <Plus aria-hidden="true" />
             Add<span className="sr-only"> a Project Secret</span>
           </Button>
         )
       }
     >
-      <p className="-mt-3 mb-2 text-xs text-muted-foreground">
-        Kept in your keyring, and given only to the commands ibx.toml names.
-      </p>
       {project.secrets_problem && (
-        <p role="alert" className="text-destructive">
+        <p role="alert" className="py-3.5 text-destructive">
           {sentence(project.secrets_problem)}
         </p>
       )}
       {giving === "" && form("")}
       {project.secrets.length > 0 ? (
-        <ul className="-mb-2 divide-y">
+        <ul className="divide-y">
           {project.secrets.map((s) => (
             <li key={s.name} data-secret={s.name}>
               {giving === s.name ? (
@@ -556,36 +500,79 @@ function Secrets({ project, index }: { project: Project; index: number }) {
         </ul>
       ) : (
         !project.secrets_problem &&
-        giving === undefined && <p className="text-muted-foreground">ibx.toml names none.</p>
+        giving === undefined && <p className="py-3.5 text-muted-foreground">ibx.toml names none.</p>
       )}
       {terminal === false && (
-        <p className="mt-3 text-xs text-muted-foreground">
+        <p className="border-t py-3.5 text-xs text-muted-foreground">
           To save one, run <code className="font-mono text-foreground">ibx secret set NAME</code> in
           a Checkout.
         </p>
       )}
-    </Panel>
+    </Group>
   )
 }
 
+function Done({ label, part, whole }: { label: string; part: number; whole: number }) {
+  return whole > 0 ? (
+    <Gauge label={label} percent={share(part, whole)} value={String(part)} of={`of ${whole}`} />
+  ) : (
+    <div className="grid content-start gap-1.5 text-xs text-muted-foreground">
+      <span>{label}</span>
+      <span aria-hidden="true" className="h-1" />
+      <span className="leading-tight sm:text-sm">none</span>
+    </div>
+  )
+}
+
+function waiting(project: Project) {
+  return project.checkouts.filter((c) => c.standing === "waiting").length
+}
+
 function Detail({ project, index, shown }: { project: Project; index: number; shown: boolean }) {
+  const waits = waiting(project)
+  const settings = project.checkouts.filter((c) => c.exists)
   return (
     <section
       aria-labelledby={`project-${index}`}
       data-project={project.id}
       className={shown ? "grid gap-4" : "hidden"}
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h2 id={`project-${index}`} className="text-lg font-semibold" title={project.id}>
-          {projectName(project.id)}
-        </h2>
-        <Link to="/runs" search={{ checkout: project.checkouts[0]?.root }} className={onward}>
-          Runs<span className="sr-only"> of {projectName(project.id)}</span>
-          <ChevronRight aria-hidden="true" />
-        </Link>
-      </div>
+      <Head
+        name={
+          <h2 id={`project-${index}`} className={headName} title={project.id}>
+            {projectName(project.id)}
+          </h2>
+        }
+        state={waits > 0 && <Badge tone="warn">{waits} to approve</Badge>}
+        action={
+          <Link to="/runs" search={{ checkout: project.checkouts[0]?.root }} className={button}>
+            <History aria-hidden="true" />
+            Runs<span className="sr-only"> of {projectName(project.id)}</span>
+          </Link>
+        }
+      >
+        <div className="grid grid-cols-2 gap-x-6 gap-y-4 max-sm:[&>:last-child]:col-span-2 sm:grid-cols-3">
+          <Done
+            label="Settings approved"
+            part={
+              settings.filter((c) => c.standing === "saved" || c.standing === "approved").length
+            }
+            whole={settings.length}
+          />
+          <Done
+            label="Machines allowed"
+            part={project.machines.filter((m) => m.allowed).length}
+            whole={project.machines.length}
+          />
+          <Done
+            label="Project Secrets saved"
+            part={project.secrets.filter((each) => each.saved).length}
+            whole={project.secrets.length}
+          />
+        </div>
+      </Head>
       <Checkouts project={project} index={index} />
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className={cn(card, "divide-y")}>
         <Permissions project={project} index={index} />
         <Secrets project={project} index={index} />
       </div>
@@ -613,12 +600,12 @@ export function Projects({ search }: { search: ProjectsSearch }) {
         </section>
       )}
       {projects.length > 0 && (
-        <div className={cn("grid gap-4", !only && "lg:grid-cols-[12.5rem_minmax(0,1fr)] lg:gap-8")}>
+        <div className={cn("grid gap-4", !only && "lg:grid-cols-[15rem_minmax(0,1fr)]")}>
           {!only && (
             <Roster chosen={asked} label="Projects">
               <ul className="grid gap-0.5">
                 {projects.map((p) => {
-                  const waits = p.checkouts.filter((c) => c.standing === "waiting").length
+                  const waits = waiting(p)
                   return (
                     <li key={p.id}>
                       <Link
@@ -631,10 +618,10 @@ export function Projects({ search }: { search: ProjectsSearch }) {
                       >
                         <span className="grid min-w-0 flex-1 gap-0.5">
                           <span className="truncate font-medium">{projectName(p.id)}</span>
-                          <span className="truncate text-xs text-muted-foreground">
+                          <Badge tone={waits > 0 ? "warn" : "ok"}>
                             {count(p.checkouts.length, "Checkout", "Checkouts")}
-                            {waits > 0 && <span className="text-warn">, {waits} to approve</span>}
-                          </span>
+                            {waits > 0 && `, ${waits} to approve`}
+                          </Badge>
                         </span>
                         <ChevronRight
                           aria-hidden="true"

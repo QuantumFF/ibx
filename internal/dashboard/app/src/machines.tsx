@@ -23,14 +23,27 @@ import type {
 } from "./api.gen"
 import { cn } from "./cn"
 import { button, destructive, footer, primary, textLink } from "./controls"
-import { count, homePath, size } from "./format"
+import { count, size } from "./format"
 import { useLive } from "./live"
 import { Conditions, heldBack, StateBadge } from "./machine-row"
 import { Gauge, Gauges } from "./meter"
 import { useNow } from "./now"
 import { usePool } from "./pool-context"
+import { controlRow } from "./rows"
 import { SettingsForm } from "./settings"
-import { Badge, card, Empty, Loading, Moment, PageHead, Panel, Reason } from "./ui"
+import {
+  Badge,
+  card,
+  Empty,
+  Head,
+  headName,
+  Loading,
+  Moment,
+  PageHead,
+  Panel,
+  Place,
+  Reason,
+} from "./ui"
 
 export type MachinesSearch = { machine?: string; add?: string }
 
@@ -149,26 +162,13 @@ function Leaving({
   children: ReactNode
 }) {
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 p-4 lg:px-5">
+    <li className={controlRow}>
       <div className="grid gap-0.5">
         <p className="font-medium">{does}</p>
         <p className="text-xs text-muted-foreground">{effect}</p>
       </div>
       {children}
     </li>
-  )
-}
-
-function MirrorPlace({ checkout }: { checkout: string }) {
-  const path = homePath(checkout)
-  const cut = path.lastIndexOf("/")
-  return (
-    <>
-      <span className="block truncate font-medium">{path.slice(cut + 1)}</span>
-      <span className="block truncate text-xs text-muted-foreground">
-        {path.slice(0, cut) || "/"}
-      </span>
-    </>
   )
 }
 
@@ -180,7 +180,7 @@ function Mirrors({ machine, r }: { machine: string; r: Readings }) {
       title="Storage"
       aside={
         r.disk_total > 0 && (
-          <span className="text-muted-foreground">
+          <span className="text-xs text-muted-foreground">
             {size(r.disk_free)} free of {size(r.disk_total)}
           </span>
         )
@@ -189,7 +189,7 @@ function Mirrors({ machine, r }: { machine: string; r: Readings }) {
       {r.mirrors.length === 0 ? (
         <p className="text-muted-foreground">No Mirrors yet. ibx makes one at the first Run.</p>
       ) : (
-        <table className="w-full table-fixed">
+        <table className="-mb-2 w-full table-fixed">
           <thead className="border-b text-xs text-muted-foreground [&_th]:pb-2 [&_th]:font-normal">
             <tr>
               <th scope="col" className="text-left">
@@ -203,10 +203,10 @@ function Mirrors({ machine, r }: { machine: string; r: Readings }) {
           <tbody className="divide-y">
             {r.mirrors.map((m) => (
               <tr key={m.checkout}>
-                <td className="py-2 pr-4" title={m.checkout}>
-                  <MirrorPlace checkout={m.checkout} />
+                <td className="py-2.5 pr-4" title={m.checkout}>
+                  <Place path={m.checkout} />
                 </td>
-                <td className="py-2 text-right text-muted-foreground tabular-nums">
+                <td className="py-2.5 text-right text-muted-foreground tabular-nums">
                   <Moment time={m.last_used} now={now} />
                 </td>
               </tr>
@@ -244,18 +244,17 @@ function Detail({
       aria-label={machine.name}
       className={shown ? "grid gap-4" : "hidden"}
     >
-      <div className={cn(card, "grid gap-5 p-4 lg:p-5")}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="grid min-w-0 gap-1.5">
-            <div className="flex flex-wrap items-baseline gap-3">
-              <h2 className="text-lg leading-tight font-semibold">{machine.name}</h2>
-              {read && <StateBadge m={read} />}
-            </div>
+      <Head
+        name={<h2 className={headName}>{machine.name}</h2>}
+        state={read && <StateBadge m={read} />}
+        under={
+          <>
             {why && <p className="text-xs [overflow-wrap:anywhere] text-muted-foreground">{why}</p>}
             <Conditions r={r} sender={machine.sender} />
-          </div>
-          {!machine.unchangeable && <PauseButton machine={machine} />}
-        </div>
+          </>
+        }
+        action={!machine.unchangeable && <PauseButton machine={machine} />}
+      >
         {r && (
           <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
             <Gauges r={r} />
@@ -270,7 +269,9 @@ function Detail({
               <div className="grid content-start gap-1.5 text-xs">
                 <span className="text-muted-foreground">Runs</span>
                 <span aria-hidden="true" className="h-1" />
-                <span className="font-medium tabular-nums">{r.going} going, no limit</span>
+                <span className="leading-tight font-medium tabular-nums sm:text-sm">
+                  {r.going} going, no limit
+                </span>
               </div>
             )}
           </div>
@@ -280,11 +281,11 @@ function Detail({
             <Reason text={machine.unchangeable} />
           </p>
         )}
-      </div>
+      </Head>
       {!machine.unchangeable && <SettingsForm machine={machine} />}
       {r && <Mirrors machine={machine.name} r={r} />}
       {!machine.sender && (
-        <ul className={cn(card, "divide-y")}>
+        <ul className={cn(card, "divide-y px-4 lg:px-5")}>
           {machine.unchangeable && (
             <Leaving
               does="Forget it on this computer"
@@ -330,10 +331,7 @@ export function Roster({
   return (
     <nav
       aria-label={label}
-      className={cn(
-        "h-fit max-lg:rounded-xl max-lg:border max-lg:bg-card max-lg:p-1.5 lg:sticky lg:top-6",
-        chosen && "hidden lg:block",
-      )}
+      className={cn(card, "h-fit p-1.5 lg:sticky lg:top-6", chosen && "hidden lg:block")}
     >
       {children}
     </nav>
@@ -385,9 +383,7 @@ export function Machines({ search }: { search: MachinesSearch }) {
         </section>
       )}
       {live.data && (!empty || adding) && (
-        <div
-          className={cn("grid gap-4", !empty && "lg:grid-cols-[12.5rem_minmax(0,1fr)] lg:gap-8")}
-        >
+        <div className={cn("grid gap-4", !empty && "lg:grid-cols-[15rem_minmax(0,1fr)]")}>
           {!empty && (
             <Roster chosen={asked || adding} label="Machines in the Pool">
               <ul className="grid gap-0.5">

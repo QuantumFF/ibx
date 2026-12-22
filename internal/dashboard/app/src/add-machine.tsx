@@ -1,15 +1,15 @@
 import { Button } from "@ui-sdk/react/button"
-import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
 import { Check, X } from "lucide-react"
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react"
 import { ask, useAct } from "./act"
 import type { Install, MachineCheck, NamedMachine, Suggestions } from "./api.gen"
 import { cn } from "./cn"
-import { button, control, footer, primary, smallButton } from "./controls"
+import { button, control, footer, primary } from "./controls"
 import { size } from "./format"
+import { controlRow, Group, SettingRow, smallRow } from "./rows"
 import { useTerminal } from "./terminal"
-import { Aside, Breakable, card, Panel, Reason } from "./ui"
+import { Aside, Breakable, bar, card, Reason } from "./ui"
 
 function useSuggestions() {
   const [suggestions, setSuggestions] = useState<Suggestions>()
@@ -32,7 +32,7 @@ function verdict(check: MachineCheck) {
 
 function Row({ term, children }: { term: string; children: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 py-2 first:pt-0">
+    <div className="flex items-baseline justify-between gap-4 py-2.5 first:pt-0">
       <dt className="shrink-0">{term}</dt>
       <dd className="flex flex-wrap justify-end gap-x-3 gap-y-1 text-right text-muted-foreground tabular-nums [overflow-wrap:anywhere]">
         {children}
@@ -56,7 +56,7 @@ function InstallPlan({ install }: { install: Install }) {
       <h3 className="text-xs text-muted-foreground">What ibx will install</h3>
       <ul className="grid divide-y">
         {parts.map((p) => (
-          <li key={p.what} className="grid gap-0.5 py-2 first:pt-0">
+          <li key={p.what} className="grid gap-0.5 py-2.5 first:pt-0">
             <span className="flex items-baseline justify-between gap-4">
               {p.what}
               <span className="text-xs text-muted-foreground">{p.note}</span>
@@ -88,7 +88,7 @@ function CheckReport({
     }
   }
   return (
-    <section aria-labelledby="check-heading" className={cn(card, "overflow-hidden")}>
+    <section aria-labelledby="check-heading" className={card}>
       <h2 id="check-heading" className="px-4 pt-4 text-[0.9375rem] font-semibold lg:px-5">
         {verdict(check)}
       </h2>
@@ -126,7 +126,7 @@ function CheckReport({
         </div>
         {check.install && <InstallPlan install={check.install} />}
       </div>
-      <div className="grid gap-3 border-t px-4 py-3 lg:px-5">
+      <div className={cn(bar, "grid gap-3 border-t")}>
         {check.problem && <p className="text-destructive">{check.problem}</p>}
         {check.approvable && terminal && (
           <p className={footer}>
@@ -199,62 +199,59 @@ export function AddMachine({ added }: { added: (machine: string) => void }) {
           add them. Use <code className="font-mono">ibx machine add NAME</code> in a terminal.
         </Aside>
       )}
-      <Panel id="add" title="Add a Machine">
-        <form onSubmit={submit}>
-          <Field invalid={refused !== ""} className="grid gap-1.5">
-            <FieldLabel className="font-medium">SSH name</FieldLabel>
-            <div className="flex gap-2">
-              <Input
-                ref={name}
-                id="add-name"
-                name="machine"
-                required
-                autoComplete="off"
-                autoCapitalize="off"
-                spellCheck={false}
-                placeholder="tower"
-                className={cn(control, "sm:max-w-xs")}
-              />
-              <Button
-                type="submit"
-                id="check-add"
-                className={primary}
-                disabled={checking !== ""}
-                focusableWhenDisabled
-              >
-                {checking ? "Checking…" : "Check"}
-              </Button>
-            </div>
-            {refused && (
-              <FieldError match role="alert" className="text-xs text-destructive">
-                <Reason text={refused} />
-              </FieldError>
-            )}
-            <FieldDescription className="text-xs text-muted-foreground">
-              A check installs nothing. You see what ibx would install first.
-            </FieldDescription>
-          </Field>
-        </form>
+      <div className={cn(card, "divide-y")}>
+        <Group id="add-heading" title="Add a Machine">
+          <form onSubmit={submit}>
+            <SettingRow
+              label="SSH name"
+              help="A check installs nothing. You see what ibx would install first."
+              problem={refused && <Reason text={refused} />}
+            >
+              <div className="flex gap-2">
+                <Input
+                  ref={name}
+                  id="add-name"
+                  name="machine"
+                  required
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  placeholder="tower"
+                  className={cn(control, "sm:w-64")}
+                />
+                <Button
+                  type="submit"
+                  id="check-add"
+                  className={primary}
+                  disabled={checking !== ""}
+                  focusableWhenDisabled
+                >
+                  {checking ? "Checking…" : "Check"}
+                </Button>
+              </div>
+            </SettingRow>
+          </form>
+          {notes.map((note) => (
+            <p key={note} className="pb-3.5 text-xs text-muted-foreground">
+              {note}
+            </p>
+          ))}
+        </Group>
         {suggested.length > 0 && !check && (
-          <div className="mt-5 grid gap-1">
-            <h3 className="text-xs text-muted-foreground">Found on this computer</h3>
+          <Group id="found-heading" title="Found on this computer">
             <ul className="divide-y">
               {suggested.map((s) => (
-                <li
-                  key={s.name}
-                  data-suggested={s.name}
-                  className="flex items-center justify-between gap-3 py-2.5"
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{s.name}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
+                <li key={s.name} data-suggested={s.name} className={cn(controlRow, smallRow)}>
+                  <span className="grid min-w-0 gap-0.5">
+                    <span className="truncate font-medium">{s.name}</span>
+                    <span className="truncate text-xs text-muted-foreground">
                       {s.from.join(", ")}
                       {s.offline && ", offline"}
                     </span>
                   </span>
                   <Button
                     id={`check-${s.name}`}
-                    className={smallButton}
+                    className={button}
                     disabled={checking !== ""}
                     focusableWhenDisabled
                     onClick={() => checkMachine(s.name)}
@@ -265,14 +262,9 @@ export function AddMachine({ added }: { added: (machine: string) => void }) {
                 </li>
               ))}
             </ul>
-          </div>
+          </Group>
         )}
-        {notes.map((note) => (
-          <p key={note} className="mt-3 text-xs text-muted-foreground">
-            {note}
-          </p>
-        ))}
-      </Panel>
+      </div>
       <p role="status" className="sr-only">
         {check && verdict(check)}
       </p>

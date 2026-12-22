@@ -24,11 +24,9 @@ const tall = "h-9 max-sm:h-11"
 
 export const button = `${outlined} ${tall} px-4`
 
-export const smallButton = `${outlined} h-8 px-3 max-sm:h-11`
-
 export const primary = `${pressable} ${tall} bg-primary px-4 text-primary-foreground hover:bg-primary/85 aria-disabled:bg-secondary aria-disabled:text-muted-foreground aria-disabled:hover:bg-secondary`
 
-export const destructive = `${pressable} disabled:opacity-50 aria-disabled:opacity-50 ${tall} border border-destructive/70 px-4 text-destructive hover:bg-destructive/15 focus-visible:ring-destructive aria-disabled:text-destructive/60 aria-disabled:hover:bg-transparent`
+export const destructive = `${pressable} ${tall} border border-destructive/70 px-4 text-destructive hover:bg-destructive/15 focus-visible:ring-destructive aria-disabled:border-input aria-disabled:text-muted-foreground aria-disabled:hover:bg-transparent`
 
 export const field =
   "w-full min-w-0 rounded-md border border-input bg-control/30 px-3 py-1 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring aria-invalid:border-destructive md:text-sm"
@@ -36,12 +34,6 @@ export const field =
 export const control = `${field} ${tall}`
 
 export const iconButton = `${pressable} relative size-8 max-sm:after:absolute max-sm:after:-inset-1.5 text-muted-foreground hover:bg-accent hover:text-foreground`
-
-const plain = `${pressable} h-8 px-2.5 max-sm:h-11`
-
-export const action = `${plain} hover:bg-accent`
-
-export const removal = `${plain} text-destructive hover:bg-destructive/15 focus-visible:ring-destructive`
 
 export const outlinedIconButton = `${outlined} size-9`
 
@@ -53,7 +45,7 @@ export const textLink =
 export const onward =
   "relative max-sm:after:absolute max-sm:after:-inset-3 inline-flex shrink-0 items-center gap-0.5 rounded-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring [&>svg]:size-4 [&>svg]:text-muted-foreground"
 
-const tabs = "flex w-fit gap-0.5 rounded-lg border bg-card p-0.5"
+const tabs = "flex h-9 w-fit rounded-md border border-input bg-control/30 p-0.5 max-sm:h-11"
 
 export function Tabs({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -64,7 +56,7 @@ export function Tabs({ label, children }: { label: string; children: ReactNode }
 }
 
 export const tabLink =
-  "inline-flex items-center rounded-md px-3 py-1.5 text-muted-foreground outline-none max-sm:min-h-11 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring aria-[current]:bg-secondary aria-[current]:font-medium aria-[current]:text-foreground"
+  "inline-flex items-center rounded-[5px] px-3 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring aria-[current]:bg-secondary aria-[current]:font-medium aria-[current]:text-foreground"
 
 export type Item = { value: string; label: string }
 

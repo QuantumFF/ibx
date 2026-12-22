@@ -19,6 +19,7 @@ export function Gauge({
   of,
   fills: full = false,
   short = false,
+  small = short,
 }: {
   label: string
   percent: number
@@ -26,6 +27,7 @@ export function Gauge({
   of?: string
   fills?: boolean
   short?: boolean
+  small?: boolean
 }) {
   return (
     <Meter
@@ -39,7 +41,10 @@ export function Gauge({
           className={cn("h-full rounded-full", fills[full ? fullness(percent) : "fine"])}
         />
       </MeterTrack>
-      <span aria-hidden="true" className="text-xs leading-tight tabular-nums">
+      <span
+        aria-hidden="true"
+        className={cn("text-xs leading-tight tabular-nums", !small && "sm:text-sm")}
+      >
         <span className="font-medium">{value}</span>
         {of && <span className={cn("text-muted-foreground", short && "max-sm:hidden")}> {of}</span>}
       </span>
@@ -81,6 +86,7 @@ export function Gauges({ r, short = false }: { r: Readings; short?: boolean }) {
         percent={r.load_percent}
         value={r.load.toFixed(1)}
         of={`of ${r.cores} cores`}
+        small={short}
       />
       <Gauge
         label="Memory"

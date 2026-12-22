@@ -27,16 +27,12 @@ export function lookOf(run: LoggedRun) {
   return run.kind === "local" ? "local" : run.outcome
 }
 
-export function OutcomeIcon({ look, large = false }: { look: string; large?: boolean }) {
+export function OutcomeIcon({ look }: { look: string }) {
   const { icon: Icon, tone } = looks[look] ?? (looks.failed as Look)
   return (
     <span
       aria-hidden="true"
-      className={cn(
-        "grid shrink-0 place-items-center rounded-full",
-        large ? "size-9 [&>svg]:size-5" : "size-6 [&>svg]:size-4",
-        tone,
-      )}
+      className={cn("grid size-6 shrink-0 place-items-center rounded-full [&>svg]:size-4", tone)}
     >
       <Icon />
     </span>

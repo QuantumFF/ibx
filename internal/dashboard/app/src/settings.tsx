@@ -1,5 +1,4 @@
 import { Button } from "@ui-sdk/react/button"
-import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
 import {
   NumberInput,
@@ -9,14 +8,15 @@ import {
   NumberInputIncrement,
 } from "@ui-sdk/react/number-input"
 import { Minus, Plus } from "lucide-react"
-import { type FormEvent, type ReactNode, useEffect, useState } from "react"
+import { type FormEvent, useEffect, useState } from "react"
 import { useFormAct } from "./act"
 import type { ChangeSettings, MachineSettings, Setting } from "./api.gen"
 import { cn } from "./cn"
 import { button, Choice, control, footer, primary, Segments, Toggle } from "./controls"
 import { count, sentence } from "./format"
 import { groups } from "./known-settings"
-import { card, Reason } from "./ui"
+import { groupBox, SettingRow } from "./rows"
+import { bar, card, Reason } from "./ui"
 
 type Sent = { value: string; was: string }
 
@@ -206,52 +206,6 @@ function Control({ s, ...props }: ControlProps & { s: Setting }) {
   )
 }
 
-function SettingRow({
-  label,
-  help,
-  changed,
-  problem,
-  small,
-  children,
-}: {
-  label: string
-  help: string
-  changed: boolean
-  problem: string
-  small: boolean
-  children: ReactNode
-}) {
-  return (
-    <Field
-      invalid={problem !== ""}
-      className={cn(
-        "grid gap-x-6 gap-y-2.5 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center",
-        small && "grid-cols-[minmax(0,1fr)_auto] items-center",
-      )}
-    >
-      <div className="grid gap-0.5">
-        <span className="flex items-center gap-2">
-          <FieldLabel className="font-medium">{label}</FieldLabel>
-          {changed && (
-            <span className="size-1.5 rounded-full bg-brand" title="Not saved yet">
-              <span className="sr-only">Not saved yet</span>
-            </span>
-          )}
-        </span>
-        {help && (
-          <FieldDescription className="text-xs text-muted-foreground">{help}</FieldDescription>
-        )}
-        {problem && (
-          <FieldError match role="alert" className="text-xs text-destructive">
-            Not saved. {sentence(problem)}
-          </FieldError>
-        )}
-      </div>
-      <div className="min-w-0 sm:justify-self-end">{children}</div>
-    </Field>
-  )
-}
-
 export function SettingsForm({ machine }: { machine: MachineSettings }) {
   const act = useFormAct()
   const [form, setForm] = useState<Form>({ edited: {}, saved: {} })
@@ -313,7 +267,11 @@ export function SettingsForm({ machine }: { machine: MachineSettings }) {
       help={help}
       changed={s.name in form.edited}
       small={onOff(s)}
-      problem={s.name in form.edited && refused.includes(s.name) ? refused : ""}
+      problem={
+        s.name in form.edited && refused.includes(s.name)
+          ? `Not saved. ${sentence(refused)}`
+          : undefined
+      }
     >
       <Control
         s={s}
@@ -340,7 +298,7 @@ export function SettingsForm({ machine }: { machine: MachineSettings }) {
           return s ? [{ s, k }] : []
         })
         return (
-          <fieldset key={group.title} className="border-b px-4 pt-4 pb-1 lg:px-5">
+          <fieldset key={group.title} className={cn(groupBox, "border-b")}>
             <legend className="float-left w-full text-[0.9375rem] font-semibold">
               {group.title}
             </legend>
@@ -351,7 +309,7 @@ export function SettingsForm({ machine }: { machine: MachineSettings }) {
         )
       })}
       {others.length > 0 && (
-        <fieldset className="border-b px-4 pt-4 pb-1 lg:px-5">
+        <fieldset className={cn(groupBox, "border-b")}>
           <legend className="float-left w-full text-[0.9375rem] font-semibold">Other</legend>
           <div className="clear-both divide-y">{others.map((s) => row(s, s.name, s.hint))}</div>
         </fieldset>
@@ -359,7 +317,8 @@ export function SettingsForm({ machine }: { machine: MachineSettings }) {
       <div
         className={cn(
           footer,
-          "rounded-b-xl bg-card px-4 py-3 lg:px-5",
+          bar,
+          "rounded-b-xl bg-card",
           unsaved > 0 && "sticky bottom-16 z-10 border-t lg:bottom-0",
         )}
       >

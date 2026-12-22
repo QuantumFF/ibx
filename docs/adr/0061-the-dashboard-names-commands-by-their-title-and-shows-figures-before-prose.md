@@ -22,7 +22,7 @@ A Machine's report carries the disk that holds its Mirrors, from [ADR 0020](0020
 - A setting named in a sentence shows its label, such as "Only when plugged in", though `ibx` prints its name.
 - A link that leads on is white with an arrow, and grey is for text that does nothing.
 - Charts answer a question a person has: whether Runs fail more than before, which Machine does the work and when, how long Runs take, where the time goes, and what stays on the Sender and why.
-- A list and the thing chosen from it sit side by side on Machines and Projects, with the choice in the address, instead of every form on one long page.
+- A list and the thing chosen from it sit side by side on Machines and Projects, with the choice in the address, instead of every form on one long page. The list is a card like the ones beside it.
 
 ## Colour
 
@@ -42,6 +42,17 @@ The first palette gave each Machine, phase and outcome a saturated hue on pure b
 - A date under an axis marks that day's midnight, and the days between two marks are always the same number.
 - A failed or lost Run has its shape above its bar as well as its colour, because the two muted colours are close in a narrow bar.
 - A figure has no small chart beside it when a full chart of the same numbers follows.
+
+## One set of parts
+
+Each page had grown its own card headings, form layouts and button sizes, so the same thing looked different from page to page. The Machines page is the pattern, and `ui.tsx`, `rows.tsx` and `controls.tsx` hold the parts:
+
+- A Machine, a Project, a Run and the installed build open with `Head`: the name, its state, the main button on the right, and the figures below.
+- Something a person sets is a `SettingRow`: the label and its help on the left, the control on the right, whether it is a setting, a Permission, a password or an SSH name.
+- Lines between rows stop at the card's padding. A line from edge to edge divides groups, a block of code or the row of buttons at the end.
+- Text that ibx shows as it is, such as output, a command or a file, sits in a black `code` block.
+- Buttons and fields have one height, and a disabled button is grey whatever its colour was.
+- A Machine that ibx didn't reach is "unavailable" everywhere, as its badge says.
 
 ## Considered options
 

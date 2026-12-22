@@ -1,6 +1,5 @@
 import { Button } from "@ui-sdk/react/button"
-import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field"
-import { CircleFadingArrowUp, RotateCcw } from "lucide-react"
+import { RotateCcw } from "lucide-react"
 import { useState } from "react"
 import { useAct } from "./act"
 import { Trouble } from "./alerts"
@@ -11,7 +10,8 @@ import { sentence } from "./format"
 import { InfoTip } from "./info"
 import { useLive } from "./live"
 import { useNow } from "./now"
-import { Badge, card, Fact, Loading, Moment, PageHead, Path } from "./ui"
+import { SettingRow } from "./rows"
+import { Badge, card, Fact, Head, headName, Loading, Moment, PageHead, Path } from "./ui"
 
 function AutomaticSwitch({ on }: { on: boolean }) {
   const act = useAct()
@@ -31,20 +31,18 @@ function AutomaticSwitch({ on }: { on: boolean }) {
     }
   }
   return (
-    <Field className="flex items-center justify-between gap-4 border-t p-4 lg:px-5">
-      <div className="grid gap-0.5">
-        <FieldLabel className="font-medium">Automatic updates</FieldLabel>
-        <FieldDescription className="text-xs text-muted-foreground">
-          Installs a newer build within 10 minutes. Runs that are going carry on.
-        </FieldDescription>
-      </div>
+    <SettingRow
+      small
+      label="Automatic updates"
+      help="Installs a newer build within 10 minutes. Runs that are going carry on."
+    >
       <Toggle
         id="automatic-updates"
         on={asked?.on ?? on}
         readOnly={changing}
         onChange={(wanted) => void change(wanted)}
       />
-    </Field>
+    </SettingRow>
   )
 }
 
@@ -70,22 +68,17 @@ function Installed({ state }: { state: State }) {
   const stale = state.installed !== state.running
   const newest = Boolean(state.checked) && !state.problem && !state.skipping && !state.refusal
   return (
-    <section aria-labelledby="installed-heading" className={cn(card, "overflow-hidden")}>
-      <div className="flex flex-wrap items-center gap-4 p-4 lg:p-5">
-        <span className="grid size-10 shrink-0 place-items-center rounded-full border text-muted-foreground">
-          <CircleFadingArrowUp aria-hidden="true" className="size-5" />
-        </span>
-        <div className="grid min-w-0 flex-1 basis-52 gap-1">
-          <p className="text-xs text-muted-foreground">Installed</p>
-          <h2
-            id="installed-heading"
-            className="font-mono text-lg leading-tight font-semibold [overflow-wrap:anywhere]"
-          >
-            <span data-installed>{state.installed}</span>
-          </h2>
-          {newest && <Badge tone="ok">Newest build</Badge>}
-        </div>
-        {!state.refusal && (
+    <Head
+      aria-labelledby="installed-heading"
+      name={
+        <h2 id="installed-heading" className={cn(headName, "font-mono")}>
+          <span data-installed>{state.installed}</span>
+        </h2>
+      }
+      state={newest && <Badge tone="ok">Newest build</Badge>}
+      under={<p className="text-xs text-muted-foreground">Installed</p>}
+      action={
+        !state.refusal && (
           <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:w-full">
             <Button
               id="update-now"
@@ -109,10 +102,11 @@ function Installed({ state }: { state: State }) {
               </Button>
             )}
           </div>
-        )}
-      </div>
+        )
+      }
+    >
       {(stale || state.problem || state.skipping || state.refusal) && (
-        <div className="grid gap-2 px-4 pb-4 lg:px-5">
+        <div className="grid gap-2">
           {stale && (
             <p data-restart>
               This dashboard still runs <Build id={state.running} />. Start{" "}
@@ -137,7 +131,7 @@ function Installed({ state }: { state: State }) {
           )}
         </div>
       )}
-      <dl className="grid gap-x-6 gap-y-4 border-t p-4 max-sm:grid-cols-2 sm:grid-cols-3 lg:p-5">
+      <dl className="grid gap-x-6 gap-y-4 max-sm:grid-cols-2 sm:grid-cols-3">
         {!state.refusal && (
           <Fact term="Last checked">
             <Checked state={state} />
@@ -164,8 +158,7 @@ function Installed({ state }: { state: State }) {
           </Fact>
         )}
       </dl>
-      {!state.refusal && <AutomaticSwitch on={state.automatic} />}
-    </section>
+    </Head>
   )
 }
 
@@ -191,6 +184,11 @@ export function Updates() {
         <Trouble what="its updates" live={live} />
         {!state && !live.problem && <Loading what="the updates" rows={1} />}
         {state && <Installed state={state} />}
+        {state && !state.refusal && (
+          <section aria-label="Settings" className={cn(card, "px-4 lg:px-5")}>
+            <AutomaticSwitch on={state.automatic} />
+          </section>
+        )}
       </div>
     </>
   )
