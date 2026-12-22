@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -118,5 +119,47 @@ func TestARunsTimingBecomesSegments(t *testing.T) {
 	got := logged(e).Segments
 	if len(got) != 3 || got[0].at != 0 || got[1].at != 10 || got[2].width != 80 || got[2].Tone != "command" {
 		t.Errorf("segments %+v", got)
+	}
+}
+
+func TestTheChartSplitsAMachinesTimeOverTheHoursItWasBusy(t *testing.T) {
+	now := time.Date(2026, 12, 18, 15, 30, 0, 0, time.Local)
+	runs := []runlog.Entry{
+		entry(time.Date(2026, 12, 18, 13, 40, 0, 0, time.Local), 90*time.Minute, "desk", "make", 0),
+		entry(time.Date(2026, 12, 18, 14, 0, 0, 0, time.Local), 10*time.Minute, "tower", "make", 0),
+	}
+
+	columns := gather(runs, periodNamed("24h"), now).Activity.Columns
+
+	if got := []time.Duration{columns[22].Busy["desk"], columns[23].Busy["desk"], columns[24].Busy["desk"], columns[23].Busy["tower"]}; !slices.Equal(got, []time.Duration{20 * time.Minute, time.Hour, 10 * time.Minute, 10 * time.Minute}) {
+		t.Errorf("desk was busy %v, %v and %v from 13:00, and tower %v at 14:00; want 20m, 1h, 10m and 10m", got[0], got[1], got[2], got[3])
+	}
+}
+
+func TestGatherSortsRunsByLengthAndNamesWhatStayedHere(t *testing.T) {
+	now := time.Date(2026, 12, 18, 15, 30, 0, 0, time.Local)
+	kept := runlog.Entry{Kind: runlog.KindLocal, Start: now.Add(-time.Hour), End: now.Add(-time.Hour), Command: "adb devices", Reason: "adb needs the phone on this computer"}
+	runs := []runlog.Entry{kept, kept}
+	for i := range 20 {
+		runs = append(runs, entry(now.Add(-time.Hour), time.Duration(i+1)*time.Second, "desk", "cd app && go test ./... -run "+string(rune('A'+i)), 0))
+	}
+	runs = append(runs, entry(now.Add(-time.Hour), 20*time.Minute, "desk", "go test -race ./...", 1))
+
+	s := gather(runs, periodNamed("24h"), now)
+
+	if first, second, last := s.Durations[0], s.Durations[1], s.Durations[len(s.Durations)-1]; first.Succeeded != 9 || second.Succeeded != 11 || last.Failed != 1 {
+		t.Errorf("the lengths are %+v, want 9 below 10 s, 11 below 30 s and 1 failed above 15 min", s.Durations)
+	}
+	if s.Totals.P95 != 20*time.Second || s.Totals.Spent != 210*time.Second+20*time.Minute {
+		t.Errorf("95%% of the Runs took %v or less and all of them %v, want 20s and 23m30s", s.Totals.P95, s.Totals.Spent)
+	}
+	if len(s.Commands) != 1 || s.Commands[0].Name != "go test" || s.Commands[0].Runs != 21 {
+		t.Errorf("the commands are %+v, want go test with every Run", s.Commands)
+	}
+	if len(s.Kept) != 1 || s.Kept[0].Name != kept.Reason || s.Kept[0].Runs != 2 {
+		t.Errorf("the reasons to stay here are %+v, want %q twice", s.Kept, kept.Reason)
+	}
+	if hour := s.Activity.Columns[23]; hour.KeptHere != 2 || hour.Median != 11*time.Second || hour.P95 != 20*time.Second {
+		t.Errorf("the hour is %+v, want 2 kept here, a median of 11s and 20s at 95%%", hour)
 	}
 }

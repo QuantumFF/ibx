@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/QuantumFF/ibx/internal/commandline"
 	"github.com/QuantumFF/ibx/internal/dashboard/api"
 	"github.com/QuantumFF/ibx/internal/runlog"
 )
@@ -31,13 +32,15 @@ func statsJSON(p period, st stats) api.Stats {
 		Period: periodJSON(p),
 		Totals: api.Totals{
 			Runs: t.Runs, Change: t.Change(), Succeeded: t.Succeeded(), SuccessRate: t.SuccessRate(), Failed: t.Failed, Broke: t.Broke, Lost: t.Lost, KeptHere: t.KeptHere,
-			MedianMs: ms(t.Median), SlowestMs: ms(t.Slowest), Timed: t.Timed, OverheadShare: t.OverheadShare(), OverheadEachMs: ms(t.OverheadEach()), WaitedMs: ms(t.Waited),
+			MedianMs: ms(t.Median), SlowestMs: ms(t.Slowest), P95Ms: ms(t.P95), SpentMs: ms(t.Spent), Timed: t.Timed, OverheadShare: t.OverheadShare(), OverheadEachMs: ms(t.OverheadEach()), WaitedMs: ms(t.Waited),
 		},
 		Activity:  api.Activity{Every: st.Activity.Every, Since: st.Activity.Since, Busiest: st.Activity.Busiest, Columns: make([]api.Column, len(st.Activity.Columns))},
 		ByMachine: sharesJSON(st.ByMachine),
 		ByProject: sharesJSON(st.ByProject),
 		ByAgent:   sharesJSON(st.ByAgent),
 		Commands:  sharesJSON(st.Commands),
+		Kept:      sharesJSON(st.Kept),
+		Durations: make([]api.Band, len(st.Durations)),
 		Phases:    make([]api.Phase, len(st.Phases)),
 		Recent:    loggedJSON(st.Recent),
 		Failures:  loggedJSON(st.Failures),
@@ -46,7 +49,13 @@ func statsJSON(p period, st stats) api.Stats {
 		v.Periods = append(v.Periods, periodJSON(each))
 	}
 	for i, c := range st.Activity.Columns {
-		v.Activity.Columns[i] = api.Column{Start: c.Start, Succeeded: c.Succeeded, Failed: c.Failed}
+		v.Activity.Columns[i] = api.Column{Start: c.Start, Succeeded: c.Succeeded, Failed: c.Failed, KeptHere: c.KeptHere, MedianMs: ms(c.Median), P95Ms: ms(c.P95), BusyMs: map[string]float64{}}
+		for name, busy := range c.Busy {
+			v.Activity.Columns[i].BusyMs[name] = ms(busy)
+		}
+	}
+	for i, b := range st.Durations {
+		v.Durations[i] = api.Band{Label: b.Label, Succeeded: b.Succeeded, Failed: b.Failed}
 	}
 	for i, ph := range st.Phases {
 		v.Phases[i] = api.Phase{Name: ph.Name, Tone: ph.Tone, TookMs: ms(ph.Took), Percent: ph.Percent}
@@ -57,7 +66,7 @@ func statsJSON(p period, st stats) api.Stats {
 func sharesJSON(shares []share) []api.Share {
 	all := make([]api.Share, len(shares))
 	for i, s := range shares {
-		all[i] = api.Share{Name: s.Name, Runs: s.Runs, Failed: s.Failed, FailedPercent: s.FailedPercent(), Percent: s.Percent, MedianMs: ms(s.Median), Last: s.Last}
+		all[i] = api.Share{Name: s.Name, Runs: s.Runs, Failed: s.Failed, FailedPercent: s.FailedPercent(), Percent: s.Percent, MedianMs: ms(s.Median), SpentMs: ms(s.Spent), Last: s.Last}
 	}
 	return all
 }
@@ -67,7 +76,7 @@ func loggedJSON(runs []loggedRun) []api.LoggedRun {
 	for i, r := range runs {
 		e := r.Entry
 		all[i] = api.LoggedRun{
-			Run: e.Run, Kind: string(e.Kind), Start: e.Start, TookMs: ms(e.Duration()), Command: e.Command, Checkout: e.Checkout, Project: e.Project,
+			Run: e.Run, Kind: string(e.Kind), Start: e.Start, TookMs: ms(e.Duration()), Command: e.Command, Title: commandline.Title(e.Command), Checkout: e.Checkout, Project: e.Project,
 			Agent: e.Agent, Sender: e.Sender, Machine: e.Machine, Reason: e.Reason, Error: e.Error, ExitCode: e.ExitCode, Outcome: string(r.Outcome),
 			PeakMemory: e.Memory, Rejoined: e.Rejoined, Lost: e.Lost, Moved: e.Moved, Repeats: e.Repeats, Segments: make([]api.Segment, len(r.Segments)),
 		}
@@ -112,7 +121,7 @@ func machineJSON(m machineCard) api.Machine {
 	b := m.Badge()
 	v := api.Machine{Name: m.Name, Sender: m.Sender, Reached: m.Reached, State: m.State, Load: m.Load(), Badge: api.Badge{Label: b.Label, Tone: b.Tone}, Current: []api.CurrentRun{}}
 	for _, r := range m.Current() {
-		v.Current = append(v.Current, api.CurrentRun{Run: r.Run, Command: r.Command, From: r.From, Reason: r.Reason, SetupFor: r.SetupFor})
+		v.Current = append(v.Current, api.CurrentRun{Run: r.Run, Command: r.Command, Title: commandline.Title(r.Command), Checkout: r.Dir, Started: r.Started, From: r.From, Reason: r.Reason, SetupFor: r.SetupFor})
 	}
 	if r := m.Report; r != nil {
 		v.Report = &api.Readings{
@@ -121,6 +130,11 @@ func machineJSON(m machineCard) api.Machine {
 			Going: m.Going(), Slots: m.Slots(), RunLimit: r.Settings.RunLimit, SlotsPercent: m.SlotsPercent(),
 			Battery: r.Power.Battery, Plugged: r.Power.Plugged, InUse: r.InUse, Paused: r.Settings.Paused,
 			Rules: append([]string{}, m.Rules()...), Running: append([]string{}, r.Running...),
+			DiskUsed: r.Disk.Total - min(r.Disk.Free, r.Disk.Total), DiskFree: r.Disk.Free, DiskTotal: r.Disk.Total, DiskPercent: percent(int((r.Disk.Total-min(r.Disk.Free, r.Disk.Total))>>20), int(r.Disk.Total>>20)),
+			Mirrors: make([]api.Mirror, len(r.Mirrors)),
+		}
+		for i, held := range r.Mirrors {
+			v.Report.Mirrors[i] = api.Mirror{Checkout: held.Mirror, LastUsed: held.LastUsed}
 		}
 	}
 	return v

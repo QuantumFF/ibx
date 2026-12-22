@@ -24,10 +24,14 @@ export interface Approvals {
 export interface PasswordStep {
   machine: string;
   intro: string;
+  title: string;
+  command: string;
 }
 export interface Approval {
   id: string;
-  summary: string;
+  title: string;
+  file: string;
+  machine: string;
   detail: string;
   choices: Choice[];
 }
@@ -99,9 +103,26 @@ export interface NamedMachine {
 }
 export interface MachineCheck {
   machine: string;
-  report: string;
+  system: string;
+  tools: Tool[];
+  disk_free: number /* uint64 */;
+  disk_total: number /* uint64 */;
+  memory_free: number /* uint64 */;
+  memory_all: number /* uint64 */;
+  install?: Install;
   problem: string;
   approvable: boolean;
+}
+export interface Tool {
+  name: string;
+  found: boolean;
+}
+export interface Install {
+  helper: string;
+  size: number /* int64 */;
+  present: boolean;
+  mirrors: string;
+  records: string;
 }
 export interface RemoveMachine {
   machine: string;
@@ -160,13 +181,25 @@ export interface Readings {
   paused: boolean;
   rules: string[];
   running: string[];
+  disk_used: number /* uint64 */;
+  disk_free: number /* uint64 */;
+  disk_total: number /* uint64 */;
+  disk_percent: number /* int */;
+  mirrors: Mirror[];
+}
+export interface Mirror {
+  checkout: string;
+  last_used: string;
 }
 export interface CurrentRun {
   run: string;
   command: string;
+  title: string;
   from: string;
   reason: string;
   setup_for: string;
+  checkout: string;
+  started?: string;
 }
 
 //////////
@@ -184,6 +217,7 @@ export interface Checkout {
   settings: string;
   exists: boolean;
   trust: string;
+  standing: string;
   problem?: string;
   withheld: string[];
 }
@@ -224,6 +258,7 @@ export interface Queued {
   reason: string;
   run: string;
   command: string;
+  title: string;
   checkout: string;
   from: string;
   since: string;
@@ -235,9 +270,18 @@ export interface Queued {
 
 export interface Runs {
   found: LoggedRun[];
+  matched: Matched;
   problem: string;
   machines: string[];
   checkouts: string[];
+}
+export interface Matched {
+  entries: number /* int */;
+  runs: number /* int */;
+  kept_here: number /* int */;
+  failed: number /* int */;
+  median_ms: number /* float64 */;
+  spent_ms: number /* float64 */;
 }
 export interface Chunk {
   stderr: boolean;
@@ -246,17 +290,30 @@ export interface Chunk {
 export interface Output {
   machine: string;
   command: string;
+  title: string;
+  checkout: string;
+  from: string;
+  reason: string;
+  started?: string;
   finished: boolean;
   exit?: number /* int */;
   ending: string;
   skipped: number /* int64 */;
   chunks: Chunk[];
 }
+export interface PastRun {
+  run: string;
+  start: string;
+  took_ms: number /* float64 */;
+  machine: string;
+  outcome: string;
+}
 export interface Run {
   id: string;
   output?: Output;
   unread: string;
   logged?: LoggedRun;
+  history: PastRun[];
 }
 
 //////////
@@ -276,6 +333,8 @@ export interface Stats {
   by_project: Share[];
   by_agent: Share[];
   commands: Share[];
+  kept: Share[];
+  durations: Band[];
   phases: Phase[];
   recent: LoggedRun[];
   failures: LoggedRun[];
@@ -290,7 +349,9 @@ export interface Totals {
   lost: number /* int */;
   kept_here: number /* int */;
   median_ms: number /* float64 */;
+  p95_ms: number /* float64 */;
   slowest_ms: number /* float64 */;
+  spent_ms: number /* float64 */;
   timed: number /* int */;
   overhead_share: number /* int */;
   overhead_each_ms: number /* float64 */;
@@ -306,6 +367,15 @@ export interface Column {
   start: string;
   succeeded: number /* int */;
   failed: number /* int */;
+  kept_here: number /* int */;
+  median_ms: number /* float64 */;
+  p95_ms: number /* float64 */;
+  busy_ms: { [key: string]: number /* float64 */};
+}
+export interface Band {
+  label: string;
+  succeeded: number /* int */;
+  failed: number /* int */;
 }
 export interface Share {
   name: string;
@@ -314,6 +384,7 @@ export interface Share {
   failed_percent: number /* int */;
   percent: number /* int */;
   median_ms: number /* float64 */;
+  spent_ms: number /* float64 */;
   last: string;
 }
 export interface Phase {
@@ -335,6 +406,7 @@ export interface LoggedRun {
   start: string;
   took_ms: number /* float64 */;
   command: string;
+  title: string;
   checkout: string;
   project: string;
   agent: string;

@@ -1,10 +1,9 @@
 import { Button } from "@ui-sdk/react/button"
-import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox"
-import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
-import { CheckIcon } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
-import { act, useAct } from "./act"
+import { ShieldCheck } from "lucide-react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
+import { useAct, useFormAct } from "./act"
+import { Trouble } from "./alerts"
 import type {
   Approval,
   Approve,
@@ -13,15 +12,31 @@ import type {
   SudoPassword,
   Approvals as Waiting,
 } from "./api.gen"
-import { button, control, primary } from "./controls"
-import { LiveState, useLive } from "./live"
-import { useNotice } from "./notice"
+import { cn } from "./cn"
+import { button, control, footer, primary, Toggle } from "./controls"
+import { sentence } from "./format"
+import { InfoTip } from "./info"
+import { useLive } from "./live"
+import { SettingRow } from "./rows"
 import { useTerminal } from "./terminal"
+import { Aside, bar, card, code, Empty, Loading, PageHead, Path } from "./ui"
+
+function Ask({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
+  return (
+    <div className={cn(bar, "grid gap-0.5 [overflow-wrap:anywhere]")}>
+      <h2 id={id} className="text-[0.9375rem] font-semibold">
+        {title}
+      </h2>
+      <p className="text-xs text-muted-foreground">{children}</p>
+    </div>
+  )
+}
 
 function PasswordForm({ step }: { step: PasswordStep }) {
-  const say = useNotice()
+  const act = useFormAct()
   const password = useRef<HTMLInputElement>(null)
   const [save, setSave] = useState(true)
+  const [refused, setRefused] = useState("")
   useEffect(() => {
     password.current?.focus()
   }, [])
@@ -32,7 +47,7 @@ function PasswordForm({ step }: { step: PasswordStep }) {
       save,
     }
     const notice = await act("/api/approvals/password", request)
-    say(notice)
+    setRefused(notice.problem ? notice.text : "")
     if (notice.problem && password.current) {
       password.current.value = ""
       password.current.focus()
@@ -40,52 +55,43 @@ function PasswordForm({ step }: { step: PasswordStep }) {
   }
   const skip = async () => {
     const request: NoSudoPassword = { machine: step.machine }
-    say(await act("/api/approvals/password/skip", request))
+    await act("/api/approvals/password/skip", request)
   }
   const heading = `password-${step.machine}-heading`
   return (
-    <section
-      data-password
-      aria-labelledby={heading}
-      className="grid gap-4 rounded-xl border bg-card p-4 lg:p-6"
-    >
-      <h2 id={heading} className="text-lg font-semibold">
-        sudo password on {step.machine}
-      </h2>
-      <form className="grid gap-4" onSubmit={(e) => e.preventDefault()}>
-        <Field className="grid gap-2">
-          <FieldLabel className="font-medium">sudo password on {step.machine}</FieldLabel>
-          <Input
-            ref={password}
-            id={`password-${step.machine}`}
-            type="password"
-            autoComplete="off"
-            required
-            className={control}
-          />
-          <FieldDescription className="text-sm text-muted-foreground">
-            {step.intro}
-          </FieldDescription>
-        </Field>
-        <Field className="flex w-fit items-center gap-3">
-          <Checkbox
-            id={`save-${step.machine}`}
-            checked={save}
-            onCheckedChange={(checked) => setSave(checked === true)}
-            className="grid size-4 shrink-0 place-items-center rounded-[4px] border border-input bg-control/30 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring data-[checked]:border-primary data-[checked]:bg-primary data-[checked]:text-primary-foreground"
+    <section data-password aria-labelledby={heading} className={cn(card, "overflow-hidden")}>
+      <Ask id={heading} title={`sudo password on ${step.machine}`}>
+        {step.title}
+      </Ask>
+      <pre className={cn(code, "border-y")}>
+        <code>{step.command.trimEnd()}</code>
+      </pre>
+      <form onSubmit={(e) => e.preventDefault()}>
+        <div className="divide-y px-4 lg:px-5">
+          <SettingRow label="Password" problem={refused && sentence(refused)}>
+            <Input
+              ref={password}
+              id={`password-${step.machine}`}
+              type="password"
+              autoComplete="off"
+              required
+              className={cn(control, "sm:w-64")}
+            />
+          </SettingRow>
+          <SettingRow
+            small
+            label="Save it in my keyring"
+            help={step.intro.replace(/^sudo on \S+ needs a password\. /, "")}
           >
-            <CheckboxIndicator>
-              <CheckIcon aria-hidden="true" className="size-3.5" />
-            </CheckboxIndicator>
-          </Checkbox>
-          <FieldLabel>Save it in my keyring</FieldLabel>
-        </Field>
-        <p className="flex flex-wrap gap-2">
-          <Button id={`use-${step.machine}`} type="submit" className={primary} onClick={use}>
-            Use this password
-          </Button>
+            <Toggle id={`save-${step.machine}`} on={save} onChange={setSave} />
+          </SettingRow>
+        </div>
+        <p className={cn(footer, bar, "border-t")}>
           <Button id={`skip-${step.machine}`} className={button} onClick={skip}>
             Not now
+          </Button>
+          <Button id={`use-${step.machine}`} type="submit" className={primary} onClick={use}>
+            Use this password
           </Button>
         </p>
       </form>
@@ -96,31 +102,40 @@ function PasswordForm({ step }: { step: PasswordStep }) {
 function ApprovalCard({ approval, give }: { approval: Approval; give: boolean }) {
   const run = useAct()
   return (
-    <li
-      data-approval={approval.id}
-      className="grid gap-2 rounded-lg border px-4 py-3 [overflow-wrap:anywhere]"
-    >
-      <h3 className="font-semibold">{approval.summary}</h3>
-      <p className="font-mono text-sm text-muted-foreground">{approval.id}</p>
-      <pre
-        data-detail
-        className="overflow-x-auto rounded-md border bg-control/30 p-3 font-mono text-sm whitespace-pre-wrap"
-      >
+    <li data-approval={approval.id} className={cn(card, "overflow-hidden")}>
+      <Ask title={approval.title}>
+        {approval.file ? (
+          <span title={approval.file}>
+            <Path path={approval.file} />
+          </span>
+        ) : (
+          approval.machine && `on ${approval.machine}`
+        )}
+      </Ask>
+      <pre data-detail className={cn(code, "max-h-96 overflow-auto border-y")}>
         <code>{approval.detail}</code>
       </pre>
+      {!give && (
+        <p className={cn(bar, "text-muted-foreground")}>
+          In a terminal, run{" "}
+          <code className="font-mono text-foreground">ibx approve {approval.id}</code>
+        </p>
+      )}
       {give && (
-        <p className="mt-2 flex flex-wrap gap-2">
-          {approval.choices.map((c) => {
+        <p className={cn(bar, "flex flex-wrap gap-2 sm:flex-row-reverse")}>
+          {approval.choices.map((c, i) => {
             const request: Approve = { id: approval.id, answer: c.answer }
             return (
               <Button
                 key={c.answer}
                 id={`approve-${approval.id}-${c.answer}`}
-                className={button}
+                className={cn(i === 0 ? primary : button, "max-sm:w-full")}
                 onClick={() => run("/api/approvals/approve", request)}
               >
-                {c.label}
-                <span className="sr-only">: {approval.summary}</span>
+                {i === 0 && approval.machine && approval.choices.length > 1
+                  ? `Approve on ${approval.machine}`
+                  : c.label}
+                <span className="sr-only">: {approval.title}</span>
               </Button>
             )
           })}
@@ -134,38 +149,47 @@ export function Approvals() {
   const live = useLive<Waiting>("/api/approvals")
   const terminal = useTerminal()
   const requests = live.data?.requests ?? []
+  const agents = terminal === false
   return (
-    <div className="grid gap-5">
-      <LiveState connection={live.connection} />
-      {terminal === false && (
-        <p>
-          This dashboard started without an interactive terminal, so it only lists what waits. To
-          approve here, start <code>ibx dashboard</code> in an interactive terminal, or approve with{" "}
-          <code>ibx approve NAME</code> in one.
-        </p>
-      )}
-      {live.problem && <p role="alert">ibx couldn't list what waits: {live.problem}</p>}
-      {terminal &&
-        live.data?.passwords.map((step) => <PasswordForm key={step.machine} step={step} />)}
-      <section aria-labelledby="waiting-heading" className="grid gap-3">
-        <h2 id="waiting-heading" className="text-lg font-semibold">
-          Waiting for approval
-        </h2>
-        {live.data && requests.length === 0 && <p>Nothing waits for approval.</p>}
-        {requests.length > 0 && (
-          <>
-            <p>
-              Each shows the exact text that runs once you approve it. To refuse one, leave it: it
-              keeps waiting, and nothing that needs it runs.
-            </p>
-            <ul className="grid gap-3">
-              {requests.map((a) => (
-                <ApprovalCard key={a.id} approval={a} give={terminal === true} />
-              ))}
-            </ul>
-          </>
+    <>
+      <PageHead
+        title={
+          <span id="waiting-heading" className="inline-flex items-center gap-2">
+            Approvals
+            {!agents && (
+              <InfoTip id="about-approvals" name="Approvals">
+                What you approve is exactly the text shown. To refuse one, leave it: it keeps
+                waiting, and nothing that needs it runs.
+              </InfoTip>
+            )}
+          </span>
+        }
+      />
+      <div className="grid gap-4">
+        {agents && (
+          <Aside>
+            This dashboard started without an interactive terminal, so it only lists what waits.
+          </Aside>
         )}
-      </section>
-    </div>
+        <Trouble what="the approvals" live={live} />
+        {!live.data && !live.problem && <Loading what="the approvals" />}
+        {terminal &&
+          live.data?.passwords.map((step) => <PasswordForm key={step.machine} step={step} />)}
+        {live.data && requests.length === 0 && (
+          <section aria-label="Waiting for approval" className={card}>
+            <Empty icon={ShieldCheck} title="Nothing waits for approval">
+              sudo commands and changed Project settings show up here.
+            </Empty>
+          </section>
+        )}
+        {requests.length > 0 && (
+          <ul className="grid gap-4">
+            {requests.map((a) => (
+              <ApprovalCard key={a.id} approval={a} give={terminal === true} />
+            ))}
+          </ul>
+        )}
+      </div>
+    </>
   )
 }

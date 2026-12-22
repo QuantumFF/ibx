@@ -52,13 +52,20 @@ func checkFromPage(t *testing.T, ctx context.Context, name string) string {
 
 func choose(t *testing.T, ctx context.Context, id, value string) {
 	t.Helper()
-	err := chromedp.Do(ctx,
-		chromedp.Click(chromedp.ID(id)),
-		chromedp.Click(chromedp.CSS(`[data-slot="select-content"][data-open] [data-choice="`+value+`"]`)),
-		chromedp.WaitNotPresent(chromedp.CSS(`[data-slot="select-content"][data-open]`)),
-	)
-	if err != nil {
-		t.Fatalf("choosing %q for %s: %v", value, id, err)
+	toggle := value == "true" || value == "false"
+	if toggle {
+		if on, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.getElementById("`+id+`").getAttribute("aria-checked")`)); err != nil || on == value {
+			if err != nil {
+				t.Fatalf("reading %s: %v", id, err)
+			}
+			return
+		}
+	} else {
+		id += "-" + strings.ReplaceAll(value, " ", "-")
+		value = "true"
+	}
+	if err := chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](`document.getElementById("`+id+`").scrollIntoView({block: "center"})`), chromedp.Click(chromedp.ID(id)), chromedp.WaitVisible(chromedp.CSS(`[id="`+id+`"][aria-checked="`+value+`"]`))); err != nil {
+		t.Fatalf("choosing %s: %v", id, err)
 	}
 }
 
@@ -97,12 +104,14 @@ func holdSaving(t *testing.T, ctx context.Context, stage string) {
 	}
 }
 
-func releaseSaving(t *testing.T, ctx context.Context, save string) {
+const saving = `form[data-saving="true"]`
+
+func releaseSaving(t *testing.T, ctx context.Context) {
 	t.Helper()
 	if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(window.releaseSaving(), true)`)); err != nil {
 		t.Fatal(err)
 	}
-	if err := chromedp.Do(ctx, chromedp.WaitNotPresent(chromedp.CSS(`#`+save+`[aria-disabled="true"]`))); err != nil {
+	if err := chromedp.Do(ctx, chromedp.WaitNotPresent(chromedp.CSS(saving))); err != nil {
 		t.Fatalf("waiting for the save to answer: %v", err)
 	}
 }
@@ -112,7 +121,7 @@ const typeAndSaveOnAnswer = `((field, save, value) => {
 	const button = document.getElementById(save)
 	window.savedAgain = false
 	const type = () => {
-		if (input.readOnly || button.getAttribute("aria-disabled") === "true") {
+		if (input.readOnly || button.form.dataset.saving === "true") {
 			return setTimeout(type, 0)
 		}
 		Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value)
@@ -134,12 +143,12 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 	s.sender.NoticeCutsWithin(t, 3*time.Second)
 	s.sender.Pause(t, s.ibx)
 	d := startDashboardInTerminal(t, s.sender, s.ibx)
-	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/machines")), chromedp.WaitVisible(chromedp.ID("add-name"))); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/machines?add=true")), chromedp.WaitVisible(chromedp.ID("add-name"))); err != nil {
 		t.Fatalf("opening the Machines page: %v", err)
 	}
 
 	check := checkFromPage(t, ctx, m.Name)
-	for _, want := range []string{"Connected to " + m.Name + " over SSH", "Tools: bash found, rsync found, base64 found", "ibx will install:", "the helper"} {
+	for _, want := range []string{"SSH works", "bash", "rsync", "base64", "What ibx will install", "Helper", "Mirrors", "Run records"} {
 		if !strings.Contains(check, want) {
 			t.Errorf("the check says %q, want it to say %q", check, want)
 		}
@@ -165,7 +174,7 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 	checkAccessibility(t, ctx, 360, 740)
 	typedSettings := map[string]string{
 		"run_limit":         "3",
-		"unattended_limit":  "7m0s",
+		"unattended_limit":  "7",
 		"not_while_running": "steam, cs2",
 	}
 	chosenSettings := map[string]string{
@@ -173,7 +182,6 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 		"only_when_plugged_in":      "false",
 		"only_when_others_are_full": "always",
 		"low_priority":              "while in use",
-		"paused":                    "true",
 	}
 	for name, value := range typedSettings {
 		field := chromedp.ID("setting-" + m.Name + "-" + name)
@@ -198,6 +206,7 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 		return out
 	}
 	shown := settings()
+	typedSettings["unattended_limit"] = "7m0s"
 	for _, changes := range []map[string]string{typedSettings, chosenSettings} {
 		for name, value := range changes {
 			if !strings.Contains(shown, name+" "+value+"\n") {
@@ -206,6 +215,10 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 		}
 	}
 
+	press(t, ctx, "pause-"+m.Name, "Paused "+m.Name+".")
+	if !strings.Contains(settings(), "paused true\n") {
+		t.Errorf("after pausing, ibx machine settings printed\n%s", settings())
+	}
 	if err := chromedp.Do(ctx, chromedp.WaitVisible(chromedp.ID("resume-"+m.Name))); err != nil {
 		t.Fatalf("waiting for the page to show the Machine Paused: %v", err)
 	}
@@ -217,11 +230,8 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 		t.Fatalf("waiting for the page to show the Machine resumed: %v", err)
 	}
 	press(t, ctx, "pause-"+m.Name, "Paused "+m.Name+".")
-	if !strings.Contains(settings(), "paused true\n") {
-		t.Errorf("after pausing, ibx machine settings printed\n%s", settings())
-	}
 	if err := chromedp.Do(ctx, chromedp.WaitVisible(chromedp.ID("resume-"+m.Name))); err != nil {
-		t.Fatalf("waiting for the page to show the Machine Paused: %v", err)
+		t.Fatalf("waiting for the page to show the Machine Paused again: %v", err)
 	}
 
 	typed := chromedp.ID("setting-" + m.Name + "-not_while_running")
@@ -273,7 +283,7 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 		t.Fatal(err)
 	}
 	holdSaving(t, ctx, "request")
-	if err := chromedp.Do(ctx, chromedp.Click(chromedp.ID(save)), chromedp.WaitVisible(chromedp.CSS(`#`+save+`[aria-disabled="true"]`))); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Click(chromedp.ID(save)), chromedp.WaitVisible(chromedp.CSS(saving))); err != nil {
 		t.Fatalf("starting a save: %v", err)
 	}
 	changeable, err := chromedp.Run(ctx, chromedp.Evaluate[[]string](`[...document.querySelectorAll('`+card+` [id^="setting-"]')].filter((f) => f.tagName === "INPUT" ? !f.readOnly : !f.hasAttribute("data-readonly")).map((f) => f.id)`))
@@ -300,7 +310,7 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 		again, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`window.savedAgain`))
 		return err == nil && again
 	})
-	if err := chromedp.Do(ctx, chromedp.WaitNotPresent(chromedp.CSS(`#`+save+`[aria-disabled="true"]`))); err != nil {
+	if err := chromedp.Do(ctx, chromedp.WaitNotPresent(chromedp.CSS(saving))); err != nil {
 		t.Fatalf("waiting for the second save to answer: %v", err)
 	}
 	if said, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.getElementById("notice").textContent`)); err != nil || said != "Saved the settings of "+m.Name+"." {
@@ -329,7 +339,7 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 	if err := chromedp.Do(ctx, chromedp.WaitVisible(chromedp.ID("resume-"+m.Name))); err != nil {
 		t.Fatalf("waiting for the stream to report run_limit 7 and the Pause: %v", err)
 	}
-	releaseSaving(t, ctx, save)
+	releaseSaving(t, ctx)
 	if shown, err := chromedp.Run(ctx, chromedp.Value(limit)); err != nil || shown != "7" {
 		t.Errorf("after ibx machine set run_limit 7 during a save of 6, the field shows %q, want the newer 7: %v", shown, err)
 	}
@@ -344,7 +354,7 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 	}
 
 	unattended := chromedp.ID("setting-" + m.Name + "-unattended_limit")
-	if err := chromedp.Do(ctx, chromedp.SetValue(unattended, ""), chromedp.SendKeys(unattended, "10m")); err != nil {
+	if err := chromedp.Do(ctx, chromedp.SetValue(unattended, ""), chromedp.SendKeys(unattended, "10")); err != nil {
 		t.Fatal(err)
 	}
 	saveAgain("unattended_limit 10m0s")
@@ -353,7 +363,7 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 	}
 	waitUntil(t, "the page to show the unattended_limit set by ibx machine set", 10*time.Second, func() bool {
 		value, err := chromedp.Run(ctx, chromedp.Value(unattended))
-		return err == nil && value == "20m0s"
+		return err == nil && value == "20"
 	})
 	if err := chromedp.Do(ctx, chromedp.SetValue(typed, ""), chromedp.SendKeys(typed, "cs2")); err != nil {
 		t.Fatal(err)
@@ -408,9 +418,9 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 
 	if err := chromedp.Do(ctx,
 		chromedp.Click(chromedp.CSS(`nav a[href="/"]`)),
-		chromedp.WaitVisible(chromedp.ID("stats")),
+		chromedp.WaitVisible(chromedp.ID("machines")),
 		chromedp.Click(chromedp.CSS(`nav a[href="/machines"]`)),
-		chromedp.WaitVisible(chromedp.ID("add-name")),
+		chromedp.WaitVisible(chromedp.ID("add-machine")),
 	); err != nil {
 		t.Fatalf("leaving the Machines page and coming back: %v", err)
 	}
@@ -425,10 +435,10 @@ func TestADashboardWithoutATerminalChecksAMachineButDoesntAddIt(t *testing.T) {
 	m := harness.StartMachines(t, 1)[0]
 	s := &senderOnly{ibx: harness.BuildIBX(t, ""), sender: harness.NewSender(t, m)}
 	d := startDashboard(t, s.sender, s.ibx)
-	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/machines")), chromedp.WaitVisible(chromedp.ID("add-name"))); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/machines?add=true")), chromedp.WaitVisible(chromedp.ID("add-name"))); err != nil {
 		t.Fatalf("opening the Machines page: %v", err)
 	}
-	if check := checkFromPage(t, ctx, m.Name); !strings.Contains(check, "ibx will install:") {
+	if check := checkFromPage(t, ctx, m.Name); !strings.Contains(check, "What ibx will install") {
 		t.Errorf("the check says %q, want what ibx would install", check)
 	}
 	page, err := chromedp.Run(ctx, chromedp.Text(chromedp.ID("content")))

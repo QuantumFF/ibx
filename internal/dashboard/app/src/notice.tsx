@@ -1,23 +1,45 @@
-import { createContext, useContext } from "react"
+import { Button } from "@ui-sdk/react/button"
+import { X } from "lucide-react"
+import { createContext, useContext, useEffect } from "react"
+import { iconButton } from "./controls"
 
 export type Notice = { text: string; problem: boolean }
 
-export const NoticeContext = createContext<(notice: Notice) => void>(() => {})
+export const NoticeContext = createContext<(notice?: Notice) => void>(() => {})
 
 export function useNotice() {
   return useContext(NoticeContext)
 }
 
-export function StatusLine({ notice }: { notice?: Notice }) {
+const shownFor = 12_000
+
+export function StatusLine({ notice, dismiss }: { notice?: Notice; dismiss: () => void }) {
+  useEffect(() => {
+    if (!notice || notice.problem) {
+      return
+    }
+    const timer = setTimeout(dismiss, shownFor)
+    return () => clearTimeout(timer)
+  }, [notice, dismiss])
   return (
-    <p
-      id="notice"
-      role={notice?.problem ? "alert" : "status"}
-      tabIndex={-1}
+    <div
+      data-shown={notice !== undefined}
       data-problem={notice?.problem ?? false}
-      className="mb-5 rounded-xl border border-busy/35 bg-busy/8 px-4 py-3 empty:m-0 empty:border-0 empty:p-0 data-[problem=true]:border-destructive/45 data-[problem=true]:bg-destructive/10"
+      className="fixed inset-x-3 top-1 z-50 mx-auto flex w-fit max-w-xl items-center gap-2 lg:top-3 rounded-xl [overflow-wrap:anywhere] data-[shown=true]:border data-[shown=true]:bg-popover data-[shown=true]:py-0.5 lg:data-[shown=true]:py-2 data-[shown=true]:pr-2 data-[shown=true]:pl-4 data-[shown=true]:shadow-2xl data-[problem=true]:border-destructive/70"
     >
-      {notice?.text}
-    </p>
+      <p
+        id="notice"
+        role={notice?.problem ? "alert" : "status"}
+        tabIndex={-1}
+        className="max-h-60 overflow-y-auto py-1 outline-none empty:p-0"
+      >
+        {notice?.text}
+      </p>
+      {notice && (
+        <Button id="dismiss-notice" aria-label="Dismiss" className={iconButton} onClick={dismiss}>
+          <X aria-hidden="true" />
+        </Button>
+      )}
+    </div>
   )
 }

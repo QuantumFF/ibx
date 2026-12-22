@@ -3,10 +3,12 @@ package sudo
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/QuantumFF/ibx/internal/approval"
 	"github.com/QuantumFF/ibx/internal/keyring"
+	"github.com/QuantumFF/ibx/internal/project"
 	"github.com/QuantumFF/ibx/internal/remote"
 	"github.com/QuantumFF/ibx/internal/terminal"
 )
@@ -22,6 +24,7 @@ func WaitingApprovals(state string, kr keyring.Keyring, pool func() ([]remote.Ma
 			requests[i] = approval.Request{
 				ID:      w.ID(),
 				Summary: fmt.Sprintf("a sudo command in %s, to run on %s", w.Script, w.Machine),
+				Title:   w.title(),
 				Detail:  w.Command + "\n",
 				Grant:   func() error { return Open(state).Approve(w.Machine, w.Command, time.Now()) },
 				Also: []approval.Choice{{
@@ -35,6 +38,20 @@ func WaitingApprovals(state string, kr keyring.Keyring, pool func() ([]remote.Ma
 		}
 		return requests, nil
 	}
+}
+
+func (w Waiting) title() string {
+	switch {
+	case w.Project == "":
+		return capitalised(w.Script) + " wants to run sudo"
+	case w.Script == ProjectScript:
+		return project.Name(w.Project) + "'s Setup Script wants to run sudo"
+	}
+	return capitalised(w.Script) + " wants to run sudo for " + project.Name(w.Project)
+}
+
+func capitalised(s string) string {
+	return strings.ToUpper(s[:1]) + s[1:]
 }
 
 func askIfNeeded(p *terminal.Prompt, kr keyring.Keyring, pool func() ([]remote.Machine, error), name string) error {

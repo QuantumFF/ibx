@@ -17,6 +17,8 @@ type Stats struct {
 	ByProject []Share     `json:"by_project"`
 	ByAgent   []Share     `json:"by_agent"`
 	Commands  []Share     `json:"commands"`
+	Kept      []Share     `json:"kept"`
+	Durations []Band      `json:"durations"`
 	Phases    []Phase     `json:"phases"`
 	Recent    []LoggedRun `json:"recent"`
 	Failures  []LoggedRun `json:"failures"`
@@ -32,7 +34,9 @@ type Totals struct {
 	Lost           int     `json:"lost"`
 	KeptHere       int     `json:"kept_here"`
 	MedianMs       float64 `json:"median_ms"`
+	P95Ms          float64 `json:"p95_ms"`
 	SlowestMs      float64 `json:"slowest_ms"`
+	SpentMs        float64 `json:"spent_ms"`
 	Timed          int     `json:"timed"`
 	OverheadShare  int     `json:"overhead_share"`
 	OverheadEachMs float64 `json:"overhead_each_ms"`
@@ -47,9 +51,19 @@ type Activity struct {
 }
 
 type Column struct {
-	Start     time.Time `json:"start"`
-	Succeeded int       `json:"succeeded"`
-	Failed    int       `json:"failed"`
+	Start     time.Time          `json:"start"`
+	Succeeded int                `json:"succeeded"`
+	Failed    int                `json:"failed"`
+	KeptHere  int                `json:"kept_here"`
+	MedianMs  float64            `json:"median_ms"`
+	P95Ms     float64            `json:"p95_ms"`
+	BusyMs    map[string]float64 `json:"busy_ms"`
+}
+
+type Band struct {
+	Label     string `json:"label"`
+	Succeeded int    `json:"succeeded"`
+	Failed    int    `json:"failed"`
 }
 
 type Share struct {
@@ -59,6 +73,7 @@ type Share struct {
 	FailedPercent int       `json:"failed_percent"`
 	Percent       int       `json:"percent"`
 	MedianMs      float64   `json:"median_ms"`
+	SpentMs       float64   `json:"spent_ms"`
 	Last          time.Time `json:"last"`
 }
 
@@ -83,6 +98,7 @@ type LoggedRun struct {
 	Start      time.Time `json:"start"`
 	TookMs     float64   `json:"took_ms"`
 	Command    string    `json:"command"`
+	Title      string    `json:"title"`
 	Checkout   string    `json:"checkout"`
 	Project    string    `json:"project"`
 	Agent      string    `json:"agent"`

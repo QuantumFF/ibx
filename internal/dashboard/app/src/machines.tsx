@@ -1,3 +1,4 @@
+import { Link, useNavigate } from "@tanstack/react-router"
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -8,186 +9,139 @@ import {
   AlertDialogTrigger,
 } from "@ui-sdk/react/alert-dialog"
 import { Button } from "@ui-sdk/react/button"
-import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field"
-import { Input } from "@ui-sdk/react/input"
-import { type FormEvent, useEffect, useRef, useState } from "react"
-import { ask, useAct } from "./act"
+import { ChevronLeft, ChevronRight, Pause, Play, Plus, Server, Trash2 } from "lucide-react"
+import { type ReactNode, useRef } from "react"
+import { useAct } from "./act"
+import { AddMachine } from "./add-machine"
+import { Trouble } from "./alerts"
 import type {
-  ChangeSettings,
-  MachineCheck,
   MachineSettings,
-  NamedMachine,
-  Pause,
+  Pause as PauseRequest,
+  Machine as Read,
+  Readings,
   RemoveMachine,
-  Setting,
-  Suggestions,
 } from "./api.gen"
-import { button, Choice, control, destructive, primary, section } from "./controls"
-import { LiveState, useLive } from "./live"
-import { useNotice } from "./notice"
-import { useTerminal } from "./terminal"
+import { cn } from "./cn"
+import { button, destructive, footer, primary, textLink } from "./controls"
+import { count, size } from "./format"
+import { useLive } from "./live"
+import { Conditions, heldBack, StateBadge } from "./machine-row"
+import { Gauge, Gauges } from "./meter"
+import { useNow } from "./now"
+import { usePool } from "./pool-context"
+import { controlRow } from "./rows"
+import { SettingsForm } from "./settings"
+import {
+  Badge,
+  card,
+  Empty,
+  Head,
+  headName,
+  Loading,
+  Moment,
+  PageHead,
+  Panel,
+  Place,
+  Reason,
+} from "./ui"
+
+export type MachinesSearch = { machine?: string; add?: string }
+
+export function machinesSearch(search: Record<string, unknown>): MachinesSearch {
+  return {
+    ...(search.machine === undefined ? {} : { machine: String(search.machine) }),
+    ...(search.add === undefined ? {} : { add: String(search.add) }),
+  }
+}
 
 function PauseButton({ machine }: { machine: MachineSettings }) {
   const act = useAct()
-  const request: Pause = { machine: machine.name, paused: !machine.paused }
+  const request: PauseRequest = { machine: machine.name, paused: !machine.paused }
+  const Icon = machine.paused ? Play : Pause
   return (
     <Button
       id={`${machine.paused ? "resume" : "pause"}-${machine.name}`}
       className={button}
       onClick={() => act("/api/machines/pause", request)}
     >
-      {machine.paused ? "Resume" : "Pause"} {machine.name}
+      <Icon aria-hidden="true" />
+      {machine.paused ? "Resume" : "Pause"}
+      <span className="sr-only"> {machine.name}</span>
     </Button>
   )
 }
 
-type Sent = { value: string; was: string }
+type Held = { going: number; waiting: number; mirrors: number }
 
-type Form = { edited: Record<string, string>; saved: Record<string, Sent> }
-
-function keep<T>(record: Record<string, T>, wanted: (name: string, value: T) => boolean) {
-  return Object.fromEntries(Object.entries(record).filter(([name, value]) => wanted(name, value)))
-}
-
-function SettingsForm({ machine }: { machine: MachineSettings }) {
-  const act = useAct()
-  const [form, setForm] = useState<Form>({ edited: {}, saved: {} })
-  const [saving, setSaving] = useState(false)
-  useEffect(() => {
-    const live = new Map(machine.settings.map((s) => [s.name, s.value]))
-    setForm(({ edited, saved }) => {
-      const kept = keep(saved, (name, sent) => live.get(name) === sent.was)
-      return {
-        saved: kept,
-        edited: keep(
-          edited,
-          (name, value) => live.has(name) && (name in kept || live.get(name) !== value),
-        ),
-      }
-    })
-  }, [machine.settings])
-  const acknowledged = (s: Setting) => form.saved[s.name]?.value ?? s.value
-  const shown = (s: Setting) => form.edited[s.name] ?? acknowledged(s)
-  const edit = (s: Setting, value: string) =>
-    setForm(({ edited: { [s.name]: _, ...others }, saved }) => ({
-      saved,
-      edited: value === (saved[s.name]?.value ?? s.value) ? others : { ...others, [s.name]: value },
-    }))
-  const save = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const sent = form.edited
-    const request: ChangeSettings = {
-      machine: machine.name,
-      settings: machine.settings.map((s) => ({
-        name: s.name,
-        value: shown(s),
-        was: acknowledged(s),
-      })),
-    }
-    const sending = request.settings.filter((s) => s.name in sent)
-    setForm(({ edited, saved }) => ({
-      edited,
-      saved: { ...saved, ...Object.fromEntries(sending.map(({ name, ...s }) => [name, s])) },
-    }))
-    setSaving(true)
-    const notice = await act("/api/machines/settings", request)
-    setSaving(false)
-    setForm(({ edited, saved }) =>
-      notice.problem
-        ? { edited, saved: keep(saved, (name) => !(name in sent)) }
-        : { edited: keep(edited, (name, value) => sent[name] !== value), saved },
-    )
-  }
-  return (
-    <form onSubmit={save} className="grid gap-4">
-      <fieldset className="grid gap-4 sm:grid-cols-2">
-        <legend className="mb-3 font-medium">Settings of {machine.name}</legend>
-        {machine.settings.map((s) => {
-          const id = `setting-${machine.name}-${s.name}`
-          return (
-            <Field key={s.name} className="grid content-start gap-1.5">
-              <FieldLabel className="font-mono text-sm">{s.name}</FieldLabel>
-              {s.choices.length ? (
-                <Choice
-                  id={id}
-                  items={s.choices.map((choice) => ({ value: choice, label: choice }))}
-                  value={shown(s)}
-                  readOnly={saving}
-                  onChange={(value) => edit(s, value)}
-                />
-              ) : (
-                <Input
-                  id={id}
-                  name={s.name}
-                  value={shown(s)}
-                  readOnly={saving}
-                  onValueChange={(value) => edit(s, value)}
-                  autoComplete="off"
-                  spellCheck={false}
-                  className={control}
-                />
-              )}
-              {s.hint && (
-                <FieldDescription className="text-sm text-muted-foreground">
-                  {s.hint}
-                </FieldDescription>
-              )}
-            </Field>
-          )
-        })}
-      </fieldset>
-      <Button
-        type="submit"
-        id={`save-${machine.name}`}
-        className={button}
-        disabled={saving}
-        focusableWhenDisabled
-      >
-        Save the settings of {machine.name}
-      </Button>
-    </form>
-  )
-}
-
-function RemoveButton({ machine, forget }: { machine: string; forget: boolean }) {
+function RemoveButton({
+  machine,
+  forget,
+  held,
+  offline = false,
+  gone,
+}: {
+  machine: string
+  forget: boolean
+  held: Held
+  offline?: boolean
+  gone: () => void
+}) {
+  const going = !forget && held.going > 0
+  const active = [
+    held.going > 0 && `${count(held.going, "Run is", "Runs are")} going there`,
+    held.waiting > 0 && `${count(held.waiting, "Run waits", "Runs wait")} for it`,
+  ].filter(Boolean)
   const run = useAct()
   const trigger = useRef<HTMLButtonElement>(null)
   const removed = useRef(false)
   const remove = async () => {
     const request: RemoveMachine = { machine, forget }
     removed.current = !(await run("/api/machines/remove", request)).problem
+    if (removed.current) {
+      gone()
+    }
   }
-  const question = forget ? `Take ${machine} out of the Pool?` : `Remove ${machine}?`
-  const answer = forget ? `Take ${machine} out of the Pool` : `Remove ${machine}`
+  const answer = forget ? `Forget ${machine}` : `Remove ${machine}`
   return (
     <AlertDialog pendingAnnouncement={`Removing ${machine}`}>
       <AlertDialogTrigger
         ref={trigger}
         id={`${forget ? "forget" : "remove"}-${machine}`}
-        className={button}
+        className={cn(forget ? button : destructive, "max-sm:w-full")}
+        disabled={offline}
+        focusableWhenDisabled
         onClick={() => {
           removed.current = false
         }}
       >
+        {!forget && <Trash2 aria-hidden="true" />}
         {answer}
       </AlertDialogTrigger>
-      <AlertDialogBackdrop className="fixed inset-0 bg-black/70" />
+      <AlertDialogBackdrop className="fixed inset-0 z-40 bg-black/70" />
       <AlertDialogContent
         finalFocus={() => (removed.current ? document.getElementById("notice") : trigger.current)}
-        className="fixed inset-0 m-auto grid h-fit w-[calc(100%-2rem)] max-w-md gap-4 rounded-xl border bg-card p-6 text-card-foreground shadow-lg [overflow-wrap:anywhere]"
+        className="fixed inset-0 z-50 m-auto grid h-fit w-[calc(100%-2rem)] max-w-md gap-4 rounded-xl border bg-popover p-6 text-popover-foreground shadow-2xl outline-none [overflow-wrap:anywhere]"
       >
-        <AlertDialogTitle className="text-lg font-semibold">{question}</AlertDialogTitle>
+        <AlertDialogTitle className="text-lg font-semibold">{answer}?</AlertDialogTitle>
         <AlertDialogDescription className="text-muted-foreground">
           {forget
             ? `ibx forgets ${machine} on this computer and leaves its Mirrors and helper on it.`
-            : `ibx deletes its Mirrors and helper on ${machine} and forgets it on this computer.`}
+            : `ibx deletes ${held.mirrors > 0 ? `${count(held.mirrors, "Mirror", "Mirrors")} and its helper` : "its helper"} on ${machine}, and forgets the Machine on this computer.`}
         </AlertDialogDescription>
-        <p className="flex flex-wrap gap-2">
+        {active.length > 0 && (
+          <p id="active-runs">
+            <strong className="font-semibold text-warn">{active.join(" and ")}.</strong>
+            {going && ` ibx removes ${machine} once no Run is going: wait, or stop them first.`}
+          </p>
+        )}
+        <p className={footer}>
           <AlertDialogClose className={button}>Keep {machine}</AlertDialogClose>
           <AlertDialogClose
             id="confirm-remove"
             value="confirm"
             action={remove}
+            disabled={going}
+            aria-describedby={going ? "active-runs" : undefined}
             className={destructive}
           >
             {answer}
@@ -198,242 +152,311 @@ function RemoveButton({ machine, forget }: { machine: string; forget: boolean })
   )
 }
 
-function MachineCard({ machine }: { machine: MachineSettings }) {
+function Leaving({
+  does,
+  effect,
+  children,
+}: {
+  does: string
+  effect: string
+  children: ReactNode
+}) {
   return (
-    <li data-machine={machine.name} className={section}>
-      <h2 className="text-lg font-semibold">
-        {machine.name}
-        {machine.sender && (
-          <span className="ml-2 rounded-full border px-2 py-0.5 text-xs font-normal text-muted-foreground">
-            this computer
-          </span>
-        )}
-      </h2>
-      {machine.unchangeable ? (
-        <p data-unchangeable>
-          These settings can't be shown or changed now: {machine.unchangeable}
-        </p>
-      ) : (
-        <>
-          <p data-paused>{machine.paused ? "Paused: takes no new Runs." : "Takes Runs."}</p>
-          <PauseButton machine={machine} />
-          <SettingsForm machine={machine} />
-        </>
-      )}
-      {!machine.sender && (
-        <p className="flex flex-wrap gap-2">
-          {machine.unchangeable && <RemoveButton machine={machine.name} forget />}
-          <RemoveButton machine={machine.name} forget={false} />
-        </p>
-      )}
+    <li className={controlRow}>
+      <div className="grid gap-0.5">
+        <p className="font-medium">{does}</p>
+        <p className="text-xs text-muted-foreground">{effect}</p>
+      </div>
+      {children}
     </li>
   )
 }
 
-function useSuggestions() {
-  const [suggestions, setSuggestions] = useState<Suggestions>()
-  useEffect(() => {
-    let current = true
-    fetch("/api/machines/suggestions")
-      .then((response) => (response.ok ? (response.json() as Promise<Suggestions>) : undefined))
-      .then((found) => current && found && setSuggestions(found))
-      .catch(() => {})
-    return () => {
-      current = false
-    }
-  }, [])
-  return suggestions
+function Mirrors({ machine, r }: { machine: string; r: Readings }) {
+  const now = useNow()
+  return (
+    <Panel
+      id={`storage-${machine}`}
+      title="Storage"
+      aside={
+        r.disk_total > 0 && (
+          <span className="text-xs text-muted-foreground">
+            {size(r.disk_free)} free of {size(r.disk_total)}
+          </span>
+        )
+      }
+    >
+      {r.mirrors.length === 0 ? (
+        <p className="text-muted-foreground">No Mirrors yet. ibx makes one at the first Run.</p>
+      ) : (
+        <table className="-mb-2 w-full table-fixed">
+          <thead className="border-b text-xs text-muted-foreground [&_th]:pb-2 [&_th]:font-normal">
+            <tr>
+              <th scope="col" className="text-left">
+                {count(r.mirrors.length, "Mirror", "Mirrors")}
+              </th>
+              <th scope="col" className="w-20 text-right">
+                Last used
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {r.mirrors.map((m) => (
+              <tr key={m.checkout}>
+                <td className="py-2.5 pr-4" title={m.checkout}>
+                  <Place path={m.checkout} />
+                </td>
+                <td className="py-2.5 text-right text-muted-foreground tabular-nums">
+                  <Moment time={m.last_used} now={now} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Panel>
+  )
 }
 
-function CheckReport({
-  check,
-  terminal,
-  done,
+function Detail({
+  machine,
+  read,
+  waiting,
+  shown,
+  gone,
 }: {
-  check: MachineCheck
-  terminal?: boolean
-  done: () => void
+  machine: MachineSettings
+  read?: Read
+  waiting: number
+  shown: boolean
+  gone: () => void
 }) {
-  const run = useAct()
-  const request: NamedMachine = { machine: check.machine }
-  const answer = async (path: string) => {
-    if (!(await run(path, request)).problem) {
-      done()
-    }
+  const r = read?.report
+  const held = {
+    going: read?.current.length ?? 0,
+    waiting,
+    mirrors: r?.mirrors.length ?? 0,
   }
+  const why = read && !machine.unchangeable && read.badge.label !== "Full" ? heldBack(read) : ""
   return (
-    <section aria-labelledby="check-heading" className="grid gap-3">
-      <h3 id="check-heading" className="font-semibold">
-        Check of {check.machine}
-      </h3>
-      <pre
-        data-check
-        className="overflow-x-auto rounded-md border bg-control/30 p-3 font-mono text-sm whitespace-pre-wrap"
+    <section
+      data-machine={machine.name}
+      aria-label={machine.name}
+      className={shown ? "grid gap-4" : "hidden"}
+    >
+      <Head
+        name={<h2 className={headName}>{machine.name}</h2>}
+        state={read && <StateBadge m={read} />}
+        under={
+          <>
+            {why && <p className="text-xs [overflow-wrap:anywhere] text-muted-foreground">{why}</p>}
+            <Conditions r={r} sender={machine.sender} />
+          </>
+        }
+        action={!machine.unchangeable && <PauseButton machine={machine} />}
       >
-        {check.report}
-      </pre>
-      {check.approvable && terminal && (
-        <p className="flex flex-wrap gap-2">
-          <Button id="approve-add" className={primary} onClick={() => answer("/api/machines/add")}>
-            Install and add {check.machine}
-          </Button>
-          <Button
-            id="decline-add"
-            className={button}
-            onClick={() => answer("/api/machines/decline")}
-          >
-            Don't add {check.machine}
-          </Button>
-        </p>
-      )}
-      {!check.problem && terminal === false && (
-        <p>
-          To add {check.machine}, start <code>ibx dashboard</code> in an interactive terminal, or
-          run <code>ibx machine add {check.machine}</code> in one.
-        </p>
-      )}
-    </section>
-  )
-}
-
-function AddMachine() {
-  const say = useNotice()
-  const terminal = useTerminal()
-  const suggestions = useSuggestions()
-  const name = useRef<HTMLInputElement>(null)
-  const [check, setCheck] = useState<MachineCheck>()
-  const [checking, setChecking] = useState(false)
-  const checkMachine = async (machine: string) => {
-    const request: NamedMachine = { machine }
-    setChecking(true)
-    const checked = await ask<MachineCheck>("/api/machines/check", request)
-    setChecking(false)
-    setCheck(checked.answer)
-    if (checked.problem) {
-      say(checked.problem)
-    } else if (checked.answer.problem) {
-      say({ text: checked.answer.problem, problem: true })
-    } else {
-      say({ text: `Checked ${machine}.`, problem: false })
-    }
-  }
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    void checkMachine(name.current?.value.trim() ?? "")
-  }
-  const done = () => {
-    setCheck(undefined)
-    if (name.current) {
-      name.current.value = ""
-      name.current.focus()
-    }
-  }
-  const suggested = suggestions?.machines ?? []
-  return (
-    <section id="add" aria-labelledby="add-heading" className={section}>
-      <h2 id="add-heading" className="text-lg font-semibold">
-        Add a Machine
-      </h2>
-      {terminal === false && (
-        <p className="text-muted-foreground">
-          This dashboard started without an interactive terminal, so it checks Machines but doesn't
-          add them. To add one, start <code>ibx dashboard</code> in an interactive terminal, or run{" "}
-          <code>ibx machine add NAME</code> in one.
-        </p>
-      )}
-      <form onSubmit={submit} className="grid gap-2">
-        <Field className="grid gap-1.5">
-          <FieldLabel className="font-medium">SSH name</FieldLabel>
-          <div className="flex flex-wrap gap-2">
-            <Input
-              ref={name}
-              id="add-name"
-              name="machine"
-              required
-              autoComplete="off"
-              spellCheck={false}
-              list={suggested.length ? "suggested" : undefined}
-              className={`${control} sm:max-w-xs`}
-            />
-            <Button
-              type="submit"
-              id="check-add"
-              className={primary}
-              disabled={checking}
-              focusableWhenDisabled
-            >
-              Check it
-            </Button>
-          </div>
-          <FieldDescription className="text-sm text-muted-foreground">
-            ibx connects over SSH, checks the Machine and shows what it will install. Nothing is
-            installed until you agree.
-          </FieldDescription>
-        </Field>
-      </form>
-      {check && <CheckReport check={check} terminal={terminal} done={done} />}
-      {suggested.length > 0 && (
-        <>
-          <datalist id="suggested">
-            {suggested.map((s) => (
-              <option key={s.name} value={s.name} />
-            ))}
-          </datalist>
-          <h3 className="font-semibold">Suggested</h3>
-          <ul className="grid gap-2">
-            {suggested.map((s) => (
-              <li
-                key={s.name}
-                data-suggested={s.name}
-                className="flex flex-wrap items-center gap-3"
-              >
-                <Button
-                  id={`check-${s.name}`}
-                  className={button}
-                  disabled={checking}
-                  focusableWhenDisabled
-                  onClick={() => checkMachine(s.name)}
-                >
-                  Check {s.name}
-                </Button>
-                <span className="text-sm text-muted-foreground">
-                  from {s.from.join(", ")}
-                  {s.offline && ", offline"}
+        {r && (
+          <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
+            <Gauges r={r} />
+            {r.run_limit ? (
+              <Gauge
+                label="Runs"
+                percent={r.slots_percent}
+                value={String(r.going)}
+                of={`of ${r.run_limit} allowed`}
+              />
+            ) : (
+              <div className="grid content-start gap-1.5 text-xs">
+                <span className="text-muted-foreground">Runs</span>
+                <span aria-hidden="true" className="h-1" />
+                <span className="leading-tight font-medium tabular-nums sm:text-sm">
+                  {r.going} going, no limit
                 </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {suggestions?.notes.map((note) => (
-        <p key={note} className="text-sm text-muted-foreground">
-          {note}
-        </p>
-      ))}
-      {suggestions?.problem && (
-        <p className="text-sm text-muted-foreground">{suggestions.problem}</p>
+              </div>
+            )}
+          </div>
+        )}
+        {machine.unchangeable && (
+          <p data-unchangeable className="max-w-prose text-muted-foreground">
+            <Reason text={machine.unchangeable} />
+          </p>
+        )}
+      </Head>
+      {!machine.unchangeable && <SettingsForm machine={machine} />}
+      {r && <Mirrors machine={machine.name} r={r} />}
+      {!machine.sender && (
+        <ul className={cn(card, "divide-y px-4 lg:px-5")}>
+          {machine.unchangeable && (
+            <Leaving
+              does="Forget it on this computer"
+              effect="Works now. Its Mirrors and helper stay on it."
+            >
+              <RemoveButton machine={machine.name} forget held={held} gone={gone} />
+            </Leaving>
+          )}
+          <Leaving
+            does="Remove it and delete its Mirrors"
+            effect={
+              machine.unchangeable
+                ? "Works once it answers again."
+                : "Also deletes its helper and forgets it on this computer."
+            }
+          >
+            <RemoveButton
+              machine={machine.name}
+              forget={false}
+              held={held}
+              offline={Boolean(machine.unchangeable)}
+              gone={gone}
+            />
+          </Leaving>
+        </ul>
       )}
     </section>
   )
 }
 
-export function Machines() {
-  const live = useLive<MachineSettings[]>("/api/machines/settings")
+const item =
+  "flex min-w-0 items-center gap-3 rounded-lg px-3 py-2.5 outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset data-[chosen=true]:lg:bg-accent"
+
+export function Roster({
+  chosen,
+  label,
+  children,
+}: {
+  chosen: boolean
+  label: string
+  children: ReactNode
+}) {
   return (
-    <div className="grid gap-5">
-      <LiveState connection={live.connection} />
-      <AddMachine />
-      <p>
-        Saving sends only the settings you changed, as <code>ibx machine set</code> does in a
-        terminal, so it keeps what another Sender changed meanwhile.
-      </p>
-      {live.problem && <p role="alert">ibx couldn't read the Pool: {live.problem}</p>}
-      {live.data?.length === 0 && <p>The Pool has no Machines.</p>}
-      <ul className="grid gap-4">
-        {live.data?.map((machine) => (
-          <MachineCard key={machine.name} machine={machine} />
-        ))}
-      </ul>
-    </div>
+    <nav
+      aria-label={label}
+      className={cn(card, "h-fit p-1.5 lg:sticky lg:top-6", chosen && "hidden lg:block")}
+    >
+      {children}
+    </nav>
+  )
+}
+
+export function Machines({ search }: { search: MachinesSearch }) {
+  const navigate = useNavigate()
+  const live = useLive<MachineSettings[]>("/api/machines/settings")
+  const pool = usePool().data
+  const machines = live.data ?? []
+  const adding = search.add !== undefined
+  const asked = search.machine !== undefined
+  const chosen =
+    machines.find((m) => m.name === search.machine) ?? (asked ? undefined : machines[0])
+  const gone = () => navigate({ to: "/machines", search: {} })
+  const readOf = (name: string) => pool?.machines.find((m) => m.name === name)
+  const empty = live.data?.length === 0
+  return (
+    <>
+      <PageHead title="Machines" inside={asked || adding}>
+        {!adding && !empty && (
+          <Link
+            id="add-machine"
+            to="/machines"
+            search={{ add: "true" }}
+            className={cn(button, asked && "max-lg:hidden")}
+          >
+            <Plus aria-hidden="true" />
+            Add a Machine
+          </Link>
+        )}
+      </PageHead>
+      <Trouble what="the Machines" live={live} />
+      {!live.data && !live.problem && <Loading what="the Machines" />}
+      {empty && !adding && (
+        <section aria-label="Machines" className={card}>
+          <Empty icon={Server} title="The Pool has no Machines">
+            <Link
+              id="add-machine"
+              to="/machines"
+              search={{ add: "true" }}
+              className={cn(primary, "mt-2")}
+            >
+              <Plus aria-hidden="true" />
+              Add a Machine
+            </Link>
+          </Empty>
+        </section>
+      )}
+      {live.data && (!empty || adding) && (
+        <div className={cn("grid gap-4", !empty && "lg:grid-cols-[15rem_minmax(0,1fr)]")}>
+          {!empty && (
+            <Roster chosen={asked || adding} label="Machines in the Pool">
+              <ul className="grid gap-0.5">
+                {machines.map((m) => {
+                  const read = readOf(m.name)
+                  const here = !adding && m === chosen
+                  return (
+                    <li key={m.name}>
+                      <Link
+                        id={`choose-${m.name}`}
+                        to="/machines"
+                        search={{ machine: m.name }}
+                        data-chosen={here}
+                        aria-current={here ? "true" : undefined}
+                        className={item}
+                      >
+                        <span className="grid min-w-0 flex-1 gap-0.5">
+                          <span className="truncate font-medium">{m.name}</span>
+                          <span className="flex min-w-0 text-xs text-muted-foreground">
+                            {read ? (
+                              <Badge tone={read.badge.tone}>
+                                {read.badge.label}
+                                {read.current.length > 0 &&
+                                  `, ${count(read.current.length, "Run", "Runs")}`}
+                              </Badge>
+                            ) : (
+                              m.paused && "Paused"
+                            )}
+                          </span>
+                        </span>
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-muted-foreground lg:hidden"
+                        />
+                      </Link>
+                    </li>
+                  )
+                })}
+              </ul>
+            </Roster>
+          )}
+          <div className={cn("min-w-0", !asked && !adding && "max-lg:hidden")}>
+            {!empty && (
+              <Link
+                to="/machines"
+                search={{}}
+                className={cn(textLink, "mb-3 inline-flex items-center gap-1 lg:hidden")}
+              >
+                <ChevronLeft aria-hidden="true" className="size-4" />
+                All Machines
+              </Link>
+            )}
+            {adding && (
+              <AddMachine added={(machine) => navigate({ to: "/machines", search: { machine } })} />
+            )}
+            {!adding && asked && !chosen && (
+              <section aria-label={search.machine} className={card}>
+                <Empty icon={Server} title={`The Pool has no Machine ${search.machine}`} />
+              </section>
+            )}
+            {machines.map((m) => (
+              <Detail
+                key={m.name}
+                machine={m}
+                read={readOf(m.name)}
+                waiting={pool?.queue.filter((q) => q.machine === m.name).length ?? 0}
+                shown={!adding && m === chosen}
+                gone={gone}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+    </>
   )
 }

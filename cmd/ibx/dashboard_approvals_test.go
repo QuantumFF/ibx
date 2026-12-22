@@ -47,7 +47,7 @@ func TestTheDashboardApprovesSettingsThatWaitInAnyProject(t *testing.T) {
 	if err := chromedp.Do(ctx, chromedp.Click(chromedp.CSS("#approve-"+id+"-y")), chromedp.WaitNotPresent(chromedp.CSS(card))); err != nil {
 		t.Fatalf("approving on the page: %v", err)
 	}
-	if notice := approvalNotice(t, ctx); !strings.Contains(notice, "Approved: ") {
+	if notice := approvalNotice(t, ctx); notice != "Approved the Project settings." {
 		t.Errorf("after approving the page says %q", notice)
 	}
 	if got := p.mustIBX(p.checkout, "approvals"); got != "Nothing waits for approval.\n" {
@@ -75,9 +75,19 @@ func TestADashboardAnAgentStartedOnlyListsApprovals(t *testing.T) {
 		t.Errorf("the page offers %d controls to approve with: %v", buttons, err)
 	}
 	text, err := chromedp.Run(ctx, chromedp.Text(chromedp.CSS("#content")))
-	if err != nil || !strings.Contains(text, "started without an interactive terminal") || !strings.Contains(text, "ibx approve NAME") {
+	if err != nil || !strings.Contains(text, "started without an interactive terminal") || !strings.Contains(text, "ibx approve "+id) {
 		t.Errorf("the page says %q, want how to approve in a terminal: %v", text, err)
 	}
+
+	alert := chromedp.CSS(`[data-alert] a[href="/approvals"]`)
+	if err := chromedp.Do(ctx, chromedp.Click(chromedp.ID("alerts")), chromedp.WaitVisible(alert)); err != nil {
+		t.Fatalf("opening the alerts: %v", err)
+	}
+	if said, err := chromedp.Run(ctx, chromedp.Text(alert)); err != nil || !strings.Contains(said, "1 approval waits for you") {
+		t.Errorf("the alert says %q, want the waiting approval: %v", said, err)
+	}
+	checkAccessibility(t, ctx, 1280, 900)
+	checkAccessibility(t, ctx, 360, 740)
 
 	jar, _ := cookiejar.New(nil)
 	c := &http.Client{Jar: jar}
@@ -138,11 +148,11 @@ func TestTheDashboardApprovesASudoCommandAndKeepsThePassword(t *testing.T) {
 	checkAccessibility(t, ctx, 1280, 900)
 	checkAccessibility(t, ctx, 360, 740)
 
-	if err := chromedp.Do(ctx, chromedp.SendKeys(password, "not-the-password"), chromedp.Click(chromedp.CSS("#use-"+m.Name)), chromedp.WaitVisible(chromedp.CSS(`#notice[role="alert"]`))); err != nil {
+	if err := chromedp.Do(ctx, chromedp.SendKeys(password, "not-the-password"), chromedp.Click(chromedp.CSS("#use-"+m.Name)), chromedp.WaitVisible(chromedp.CSS(`[data-password] [role="alert"]`))); err != nil {
 		t.Fatalf("giving a wrong password on the page: %v", err)
 	}
-	if notice := approvalNotice(t, ctx); !strings.Contains(notice, "didn't work") {
-		t.Errorf("after a wrong password the page says %q", notice)
+	if refused, err := chromedp.Run(ctx, chromedp.Text(chromedp.CSS(`[data-password] [role="alert"]`))); err != nil || !strings.Contains(refused, "didn't work") {
+		t.Errorf("after a wrong password the page says %q: %v", refused, err)
 	}
 	if err := chromedp.Do(ctx, chromedp.WaitVisible(password)); err != nil {
 		t.Fatalf("after a wrong password the page doesn't ask again: %v", err)

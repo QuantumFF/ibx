@@ -11,6 +11,8 @@ import (
 	"github.com/QuantumFF/ibx/internal/terminal"
 )
 
+const ProjectScript = "the Project's Setup Script"
+
 type Script struct {
 	Name     string
 	Commands []string
@@ -20,6 +22,7 @@ type Need struct {
 	State   string
 	Keyring keyring.Keyring
 	Machine remote.Machine
+	Project string
 	Scripts []Script
 	Prompt  *terminal.Prompt
 }
@@ -27,7 +30,7 @@ type Need struct {
 func Prepare(n Need) (password string, err error) {
 	var waiting []Waiting
 	for _, s := range n.Scripts {
-		w, err := Open(n.State).Wait(n.Machine.Name, s.Name, s.Commands, time.Now())
+		w, err := Open(n.State).Wait(n.Machine.Name, n.Project, s, time.Now())
 		if err != nil {
 			return "", err
 		}

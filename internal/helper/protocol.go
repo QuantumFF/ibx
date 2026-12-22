@@ -98,14 +98,15 @@ type DiscardResult struct {
 }
 
 type RunInfo struct {
-	Run      string `json:"run"`
-	Part     int    `json:"part"`
-	Dir      string `json:"dir"`
-	Command  string `json:"command"`
-	Finished bool   `json:"finished"`
-	From     string `json:"from,omitempty"`
-	Reason   string `json:"reason,omitempty"`
-	SetupFor string `json:"setup_for,omitempty"`
+	Run      string    `json:"run"`
+	Part     int       `json:"part"`
+	Dir      string    `json:"dir"`
+	Command  string    `json:"command"`
+	Finished bool      `json:"finished"`
+	From     string    `json:"from,omitempty"`
+	Reason   string    `json:"reason,omitempty"`
+	SetupFor string    `json:"setup_for,omitempty"`
+	Started  time.Time `json:"started,omitzero"`
 }
 
 type frameKind byte

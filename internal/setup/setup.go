@@ -28,7 +28,7 @@ func (s Script) Name() string {
 	if s.Shared != "" {
 		return fmt.Sprintf("the shared Setup Script %q", s.Shared)
 	}
-	return "the Project's Setup Script"
+	return sudo.ProjectScript
 }
 
 const sudoPrelude = `ibx_sudo_password_%[1]s=

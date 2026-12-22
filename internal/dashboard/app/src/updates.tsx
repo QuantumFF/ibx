@@ -1,13 +1,17 @@
 import { Button } from "@ui-sdk/react/button"
-import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field"
-import { Switch, SwitchThumb } from "@ui-sdk/react/switch"
+import { RotateCcw } from "lucide-react"
 import { useState } from "react"
 import { useAct } from "./act"
+import { Trouble } from "./alerts"
 import type { SetAutomaticUpdates, Updates as State } from "./api.gen"
-import { button, primary, section } from "./controls"
-import { ago, when } from "./format"
-import { LiveState, useLive } from "./live"
+import { cn } from "./cn"
+import { button, primary, Toggle } from "./controls"
+import { sentence } from "./format"
+import { InfoTip } from "./info"
+import { useLive } from "./live"
 import { useNow } from "./now"
+import { SettingRow } from "./rows"
+import { Badge, card, Fact, Head, headName, Loading, Moment, PageHead, Path } from "./ui"
 
 function AutomaticSwitch({ on }: { on: boolean }) {
   const act = useAct()
@@ -27,91 +31,61 @@ function AutomaticSwitch({ on }: { on: boolean }) {
     }
   }
   return (
-    <Field className="flex items-start justify-between gap-4">
-      <div className="grid gap-1.5">
-        <FieldLabel className="font-medium">Automatic updates</FieldLabel>
-        <FieldDescription className="text-sm text-muted-foreground">
-          Every 10 minutes, ibx looks for a newer build and installs it. Runs that are going carry
-          on with the build that started them.
-        </FieldDescription>
-      </div>
-      <Switch
+    <SettingRow
+      small
+      label="Automatic updates"
+      help="Installs a newer build within 10 minutes. Runs that are going carry on."
+    >
+      <Toggle
         id="automatic-updates"
-        checked={asked?.on ?? on}
+        on={asked?.on ?? on}
         readOnly={changing}
-        onCheckedChange={(wanted) => void change(wanted)}
-        className="inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-input bg-control/30 p-0.5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring data-checked:border-primary data-checked:bg-primary"
-      >
-        <SwitchThumb className="block size-4.5 rounded-full bg-foreground transition-transform data-checked:translate-x-5 data-checked:bg-primary-foreground motion-reduce:transition-none" />
-      </Switch>
-    </Field>
+        onChange={(wanted) => void change(wanted)}
+      />
+    </SettingRow>
   )
+}
+
+function Build({ id }: { id: string }) {
+  return <span className="inline-block max-w-full">{id}</span>
 }
 
 function Checked({ state }: { state: State }) {
   const now = useNow()
   if (!state.checked) {
-    return <p data-checked-at>ibx hasn't looked for a newer build yet.</p>
+    return <span data-checked-at>ibx hasn't looked for a newer build yet.</span>
   }
   return (
-    <p data-checked-at>
-      Last looked for a newer build{" "}
-      <time dateTime={state.checked} title={when(state.checked)}>
-        {ago(state.checked, now)}
-      </time>
-      .
-    </p>
+    <span data-checked-at>
+      <Moment time={state.checked} now={now} />
+    </span>
   )
 }
 
 function Installed({ state }: { state: State }) {
   const act = useAct()
+  const now = useNow()
+  const stale = state.installed !== state.running
+  const newest = Boolean(state.checked) && !state.problem && !state.skipping && !state.refusal
   return (
-    <section aria-labelledby="installed-heading" className={section}>
-      <h2 id="installed-heading" className="text-lg font-semibold">
-        ibx <span data-installed>{state.installed}</span>
-      </h2>
-      <p className="text-sm text-muted-foreground">
-        <code>{state.program}</code>
-        {state.updated && `, changed ${when(state.updated)}`}
-      </p>
-      {state.installed !== state.running && (
-        <p data-restart className="rounded-md border border-warn/45 bg-warn/10 px-3 py-2">
-          This dashboard still runs {state.running}. Start <code>ibx dashboard</code> again to use{" "}
-          {state.installed}.
-        </p>
-      )}
-      {state.refusal ? (
-        <p data-refusal>No updates here: {state.refusal}.</p>
-      ) : (
-        <>
-          <Checked state={state} />
-          {state.problem && (
-            <p
-              data-update-problem
-              className="rounded-md border border-destructive/45 bg-destructive/10 px-3 py-2"
-            >
-              That didn't work: {state.problem}
-            </p>
-          )}
-          {state.skipping && (
-            <p data-skipping>
-              Automatic updates skip the build you went back from. Update now installs it again.
-            </p>
-          )}
-          {state.unsigned && (
-            <p data-unsigned>
-              Nothing checked who built the last update, because ibx found no <code>gh</code> on its
-              PATH.
-            </p>
-          )}
-          <p className="flex flex-wrap gap-2">
+    <Head
+      aria-labelledby="installed-heading"
+      name={
+        <h2 id="installed-heading" className={cn(headName, "font-mono")}>
+          <span data-installed>{state.installed}</span>
+        </h2>
+      }
+      state={newest && <Badge tone="ok">Newest build</Badge>}
+      under={<p className="text-xs text-muted-foreground">Installed</p>}
+      action={
+        !state.refusal && (
+          <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:w-full">
             <Button
               id="update-now"
-              className={primary}
+              className={newest || stale ? button : primary}
               onClick={() => act("/api/updates/install", {})}
             >
-              Update now
+              {newest ? "Check and update" : "Update now"}
             </Button>
             {state.previous && (
               <Button
@@ -123,13 +97,68 @@ function Installed({ state }: { state: State }) {
                   }
                 }}
               >
+                <RotateCcw aria-hidden="true" />
                 Go back to {state.previous}
               </Button>
             )}
-          </p>
-        </>
+          </div>
+        )
+      }
+    >
+      {(stale || state.problem || state.skipping || state.refusal) && (
+        <div className="grid gap-2">
+          {stale && (
+            <p data-restart>
+              This dashboard still runs <Build id={state.running} />. Start{" "}
+              <code className="font-mono">ibx dashboard</code> again to use the installed build.
+            </p>
+          )}
+          {state.problem && (
+            <p data-update-problem>
+              <span className="text-destructive">The last update didn't work.</span>{" "}
+              <span className="text-muted-foreground">{sentence(state.problem)}</span>
+            </p>
+          )}
+          {state.skipping && (
+            <p data-skipping className="text-muted-foreground">
+              Automatic updates skip the build you went back from. Update now installs it again.
+            </p>
+          )}
+          {state.refusal && (
+            <p data-refusal className="text-muted-foreground">
+              No updates here: {state.refusal}.
+            </p>
+          )}
+        </div>
       )}
-    </section>
+      <dl className="grid gap-x-6 gap-y-4 max-sm:grid-cols-2 sm:grid-cols-3">
+        {!state.refusal && (
+          <Fact term="Last checked">
+            <Checked state={state} />
+          </Fact>
+        )}
+        {state.updated && (
+          <Fact term="Updated">
+            <Moment time={state.updated} now={now} />
+          </Fact>
+        )}
+        <Fact term="Program">
+          <span title={state.program}>
+            <Path path={state.program} />
+          </span>
+        </Fact>
+        {state.unsigned && (
+          <Fact term="Build signature">
+            <span data-unsigned className="inline-flex flex-wrap items-center gap-2">
+              <Badge tone="warn">Not checked</Badge>
+              <span className="text-muted-foreground">
+                ibx found no <code className="font-mono">gh</code> on its PATH
+              </span>
+            </span>
+          </Fact>
+        )}
+      </dl>
+    </Head>
   )
 }
 
@@ -137,19 +166,30 @@ export function Updates() {
   const live = useLive<State>("/api/updates")
   const state = live.data
   return (
-    <div className="grid gap-5">
-      <LiveState connection={live.connection} />
-      {live.problem && <p role="alert">ibx couldn't read its updates: {live.problem}</p>}
-      {state && <Installed state={state} />}
-      {state && !state.refusal && (
-        <section aria-label="Automatic updates" className={section}>
-          <AutomaticSwitch on={state.automatic} />
-        </section>
-      )}
-      <p className="text-muted-foreground">
-        A new build is published after each change to ibx passes its checks. Your other Machines
-        need no update: ibx copies its own build to them before a Run.
-      </p>
-    </div>
+    <>
+      <PageHead
+        title={
+          <span className="inline-flex items-center gap-2">
+            Updates
+            {state && !state.refusal && (
+              <InfoTip id="about-updates" name="Updates">
+                A new build is published after each change to ibx passes its checks. Your other
+                Machines need no update: ibx copies its own build to them before a Run.
+              </InfoTip>
+            )}
+          </span>
+        }
+      />
+      <div className="grid gap-4">
+        <Trouble what="its updates" live={live} />
+        {!state && !live.problem && <Loading what="the updates" rows={1} />}
+        {state && <Installed state={state} />}
+        {state && !state.refusal && (
+          <section aria-label="Settings" className={cn(card, "px-4 lg:px-5")}>
+            <AutomaticSwitch on={state.automatic} />
+          </section>
+        )}
+      </div>
+    </>
   )
 }

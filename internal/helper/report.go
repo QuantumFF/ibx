@@ -3,6 +3,7 @@ package helper
 import (
 	"runtime"
 
+	"github.com/QuantumFF/ibx/internal/mirrors"
 	"github.com/QuantumFF/ibx/internal/readings"
 )
 
@@ -20,6 +21,8 @@ type Report struct {
 	InUse    bool                   `json:"in_use"`
 	Power    readings.Power         `json:"power"`
 	Running  []string               `json:"running,omitempty"`
+	Disk     readings.Disk          `json:"disk,omitzero"`
+	Mirrors  []mirrors.Listed       `json:"mirrors,omitempty"`
 }
 
 func (r Report) Going() int {
@@ -71,5 +74,6 @@ func report(state string, setups []string) (Report, error) {
 	}
 	r.InUse, r.Power, r.Running = a.InUse, a.Power, a.Running
 	r.Cores, r.Load = cpu.Cores, load.Average
-	return r, nil
+	r.Mirrors, r.Disk, err = mirrors.NewStore(state, source).Storage(state)
+	return r, err
 }

@@ -1,41 +1,42 @@
 @import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
+@import "@fontsource-variable/geist/index.css";
+@import "@fontsource-variable/geist-mono/index.css";
 
 :root {
   color-scheme: dark;
   --background: oklch(0 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(0.556 0 0);
-  --control: oklch(1 0 0 / 15%);
-  --ring: oklch(0.708 0 0);
-  --panel: oklch(0.145 0 0);
-  --ok: oklch(0.79 0.16 163);
-  --warn: oklch(0.83 0.16 84);
-  --busy: oklch(0.72 0.15 250);
-  --phase-connect: oklch(0.72 0.16 293);
-  --phase-push: oklch(0.76 0.14 230);
-  --phase-setup: oklch(0.83 0.16 84);
-  --phase-queue: oklch(0.6 0 0);
-  --phase-command: oklch(0.66 0.19 257);
-  --phase-return: oklch(0.73 0.17 350);
+  --foreground: oklch(0.9 0.005 262);
+  --card: oklch(0.165 0.006 262);
+  --card-foreground: oklch(0.9 0.005 262);
+  --popover: oklch(0.21 0.008 262);
+  --popover-foreground: oklch(0.9 0.005 262);
+  --primary: oklch(0.5 0.115 264);
+  --primary-foreground: oklch(0.97 0.005 262);
+  --secondary: oklch(0.27 0.008 262);
+  --secondary-foreground: oklch(0.9 0.005 262);
+  --muted: oklch(0.27 0.008 262);
+  --muted-foreground: oklch(0.69 0.012 262);
+  --accent: oklch(0.235 0.008 262);
+  --accent-foreground: oklch(0.9 0.005 262);
+  --destructive: oklch(0.71 0.125 24);
+  --border: oklch(0.9 0.02 262 / 11%);
+  --input: oklch(0.52 0.012 262);
+  --control: oklch(0.9 0.02 262 / 12%);
+  --ring: oklch(0.76 0.085 262);
+  --brand: oklch(0.76 0.085 262);
+  --ok: oklch(0.75 0.07 165);
+  --warn: oklch(0.81 0.095 82);
+  --level: oklch(0.62 0.014 262);
+  --data: oklch(0.6 0.085 262);
+  --data-soft: oklch(0.45 0.05 262);
+  --data-strong: oklch(0.83 0.065 262);
   --radius: 0.625rem;
 }
 
 @theme inline {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -55,16 +56,13 @@
   --color-input: var(--input);
   --color-control: var(--control);
   --color-ring: var(--ring);
-  --color-panel: var(--panel);
+  --color-brand: var(--brand);
+  --color-level: var(--level);
+  --color-data: var(--data);
+  --color-data-soft: var(--data-soft);
+  --color-data-strong: var(--data-strong);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
-  --color-busy: var(--busy);
-  --color-phase-connect: var(--phase-connect);
-  --color-phase-push: var(--phase-push);
-  --color-phase-setup: var(--phase-setup);
-  --color-phase-queue: var(--phase-queue);
-  --color-phase-command: var(--phase-command);
-  --color-phase-return: var(--phase-return);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -75,7 +73,10 @@
   * {
     @apply border-border outline-ring;
   }
+  html {
+    scroll-padding-bottom: 9rem;
+  }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-sm text-foreground antialiased;
   }
 }

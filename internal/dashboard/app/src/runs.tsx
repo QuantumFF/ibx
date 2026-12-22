@@ -1,14 +1,30 @@
-import { useNavigate } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { Button } from "@ui-sdk/react/button"
-import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field"
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible"
+import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
-import { type FormEvent, useState } from "react"
-import type { Runs as Found } from "./api.gen"
-import { Choice, control, primary } from "./controls"
-import { LiveState, useLive } from "./live"
-import { LoggedRunRow, PhaseLegend } from "./logged"
+import { ChartScatter, ChevronDown, ListFilter, Search, SearchX, X } from "lucide-react"
+import { type FormEvent, type ReactNode, useState } from "react"
+import { Trouble } from "./alerts"
+import type { Runs as Found, LoggedRun } from "./api.gen"
+import { Legend, markLegend, RunDots } from "./charts"
+import { cn } from "./cn"
+import { button, Choice, control, primary, Segments, Tabs, tabLink } from "./controls"
+import { count, dayOf, sentence, share, shortPath, span, when } from "./format"
+import { useLive } from "./live"
+import { KeptHead, KeptRow, LoggedRunHead, LoggedRunRow, longestOf, newestFirst } from "./logged"
+import { useNow } from "./now"
+import { card, Empty, Loading, PageHead } from "./ui"
 
-export const searchFields = ["command", "machine", "checkout", "exit", "since", "until"] as const
+export const searchFields = [
+  "command",
+  "machine",
+  "checkout",
+  "exit",
+  "since",
+  "until",
+  "kind",
+] as const
 
 export type RunsSearch = Partial<Record<(typeof searchFields)[number], string>>
 
@@ -23,138 +39,422 @@ export function runsSearch(search: Record<string, unknown>): RunsSearch {
   return kept
 }
 
-type PickProps = {
-  id: string
-  label: string
-  choices: string[]
-  value: string
-  onChange: (value: string) => void
-}
+const kinds = [
+  { kind: undefined, label: "On a Machine" },
+  { kind: "local", label: "Kept here" },
+  { kind: "all", label: "All" },
+]
 
-function Pick({ id, label, choices, value, onChange }: PickProps) {
-  const items = [{ value: "", label: "Any" }, ...choices.map((c) => ({ value: c, label: c }))]
+function Kinds({ search }: { search: RunsSearch }) {
   return (
-    <Field className="grid gap-2">
-      <FieldLabel className="text-sm font-medium">{label}</FieldLabel>
-      <Choice id={id} items={items} value={value} onChange={onChange} />
-    </Field>
+    <Tabs label="Kind of Run">
+      {kinds.map(({ kind, label }) => (
+        <Link
+          key={label}
+          to="/runs"
+          search={runsSearch({ ...search, kind, exit: kind === "local" ? "" : search.exit })}
+          activeOptions={{ exact: true, includeSearch: true }}
+          aria-current={search.kind === kind ? "page" : undefined}
+          className={tabLink}
+        >
+          {label}
+        </Link>
+      ))}
+    </Tabs>
   )
 }
 
-type TextProps = { id: keyof RunsSearch; label: string; value?: string; describedBy?: string }
+const results = [
+  { value: "", label: "Any result" },
+  { value: "0", label: "Succeeded" },
+  { value: "failed", label: "Failed" },
+]
 
-function Text({ id, label, value, describedBy }: TextProps) {
-  return (
-    <Field className="grid gap-2">
-      <FieldLabel className="text-sm font-medium">{label}</FieldLabel>
-      <Input
-        id={id}
-        name={id}
-        defaultValue={value ?? ""}
-        aria-describedby={describedBy}
-        className={control}
-      />
-    </Field>
-  )
+const recent = [
+  { value: "", label: "Any time" },
+  { value: "1h", label: "1 hour" },
+  { value: "24h", label: "24 hours" },
+  { value: "168h", label: "7 days" },
+  { value: "720h", label: "30 days" },
+]
+
+type Applied = { name: keyof Draft; label: string; value?: string }
+
+type Draft = Record<(typeof searchFields)[number], string>
+
+function draftOf(search: RunsSearch): Draft {
+  return Object.fromEntries(searchFields.map((name) => [name, search[name] ?? ""])) as Draft
+}
+
+function shownMoment(value?: string) {
+  return value && /^\d{4}-/.test(value)
+    ? when(value.length === 10 ? `${value}T00:00` : value).replace(/(, 00:00)?:00$/, "")
+    : value
+}
+
+function misread(problem: string, value: string) {
+  return problem !== "" && value !== "" && problem.startsWith(JSON.stringify(value))
+}
+
+function misreadIn(search: RunsSearch, problem: string) {
+  return [search.since, search.until, search.exit].some((value) => misread(problem, value ?? ""))
 }
 
 function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
   const navigate = useNavigate()
-  const [machine, setMachine] = useState(search.machine ?? "")
-  const [checkout, setCheckout] = useState(search.checkout ?? "")
-  const submit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    const form = new FormData(e.currentTarget)
-    const typed = Object.fromEntries(
-      ["command", "exit", "since", "until"].map((name) => [name, form.get(name)]),
-    )
-    navigate({ to: "/runs", search: runsSearch({ ...typed, machine, checkout }) })
+  const address = JSON.stringify(search)
+  const [draft, setDraft] = useState({ address, fields: draftOf(search) })
+  if (draft.address !== address) {
+    setDraft({ address, fields: draftOf(search) })
   }
+  const { fields } = draft
+  const type = (name: keyof Draft, value: string) =>
+    setDraft((d) => ({ ...d, fields: { ...d.fields, [name]: value } }))
+  const go = (changed: Partial<Draft> = {}) => {
+    navigate({ to: "/runs", search: runsSearch({ ...fields, ...changed }) })
+  }
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    go()
+  }
+  const problem = found?.problem ?? ""
+  const listed = results.some((r) => r.value === fields.exit)
+  const preset = recent.some((r) => r.value === (search.since ?? ""))
+  const unread = (name: "exit" | "since" | "until") => misread(problem, search[name] ?? "")
+  const typed = !results.some((r) => r.value === (search.exit ?? ""))
+  const applied: Applied[] = [
+    { name: "machine", label: "Machine", value: search.machine },
+    {
+      name: "checkout",
+      label: "Checkout",
+      value: search.checkout && shortPath(search.checkout),
+    },
+    {
+      name: "since",
+      label: "After",
+      value: preset || unread("since") ? undefined : shownMoment(search.since),
+    },
+    {
+      name: "until",
+      label: "Before",
+      value: unread("until") ? undefined : shownMoment(search.until),
+    },
+    { name: "exit", label: "Exit code", value: typed && !unread("exit") ? search.exit : undefined },
+  ]
+  const chips = applied.filter((a) => a.value)
+  const text = (name: "exit" | "since" | "until", label: string, placeholder?: string) => (
+    <Field invalid={unread(name)} className="grid min-w-0 content-start gap-1.5">
+      <FieldLabel className="text-xs text-muted-foreground">{label}</FieldLabel>
+      <Input
+        id={name}
+        name={name}
+        type={name === "exit" ? "text" : "date"}
+        inputMode={name === "exit" ? "numeric" : undefined}
+        value={name === "exit" ? (listed ? "" : fields.exit) : fields[name].slice(0, 10)}
+        onValueChange={(value) => type(name, value)}
+        onBlur={() => fields[name] !== (search[name] ?? "") && go()}
+        placeholder={placeholder}
+        autoComplete="off"
+        className={control}
+      />
+      {unread(name) && (
+        <FieldError match role="alert" className="text-xs text-destructive">
+          {sentence(problem.split(";")[0] ?? problem)}
+        </FieldError>
+      )}
+    </Field>
+  )
   return (
     <search aria-label="Runs in the log">
-      <form
-        onSubmit={submit}
-        className="grid gap-4 rounded-xl border bg-card p-4 sm:grid-cols-2 lg:grid-cols-3 lg:p-6"
-      >
-        <Text id="command" label="Command contains" value={search.command} />
-        <Pick
-          id="machine"
-          label="Machine"
-          choices={found?.machines ?? []}
-          value={machine}
-          onChange={setMachine}
-        />
-        <Pick
-          id="checkout"
-          label="Checkout"
-          choices={found?.checkouts ?? []}
-          value={checkout}
-          onChange={setCheckout}
-        />
-        <Field className="grid gap-2">
-          <FieldLabel className="text-sm font-medium">Exit code</FieldLabel>
-          <Input id="exit" name="exit" defaultValue={search.exit ?? ""} className={control} />
-          <FieldDescription className="text-sm text-muted-foreground">
-            A number, or <code>failed</code> for any Run that didn't exit with 0
-          </FieldDescription>
-        </Field>
-        <Text id="since" label="Started after" value={search.since} describedBy="when-hint" />
-        <Text id="until" label="Started before" value={search.until} describedBy="when-hint" />
-        <p id="when-hint" className="text-sm text-muted-foreground sm:col-span-2 lg:col-span-3">
-          A time ago such as <code>2h</code>, a date such as <code>2026-12-18</code>, or a time such
-          as <code>2026-12-18T14:00</code>
-        </p>
-        <p>
-          <Button type="submit" className={primary}>
-            Search
-          </Button>
-        </p>
+      <form onSubmit={submit}>
+        <Collapsible
+          defaultOpen={typed || Boolean(search.until) || (Boolean(search.since) && !preset)}
+          className={cn(card, "grid gap-4 lg:p-5 p-3")}
+        >
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-24 flex-1">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-3 my-auto size-4 text-muted-foreground"
+              />
+              <Input
+                id="command"
+                name="command"
+                type="search"
+                aria-label="Command contains"
+                placeholder="Search commands"
+                value={fields.command}
+                onValueChange={(value) => type("command", value)}
+                className={cn(control, "pl-9 max-sm:pr-1")}
+              />
+            </div>
+            <CollapsibleTrigger id="more-filters" className={cn(button, "max-sm:px-2.5")}>
+              <ListFilter aria-hidden="true" />
+              <span className="max-sm:sr-only">Filters</span>
+              {chips.length > 0 && (
+                <span className="rounded-full bg-secondary px-1.5 text-xs leading-5 tabular-nums">
+                  {chips.length}
+                  <span className="sr-only"> in use</span>
+                </span>
+              )}
+            </CollapsibleTrigger>
+            <Button type="submit" className={cn(primary, "max-sm:px-3")}>
+              Search
+            </Button>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {search.kind !== "local" && (
+              <Segments
+                id="result"
+                name="Result"
+                items={results}
+                value={listed ? fields.exit : null}
+                onChange={(exit) => go({ exit })}
+              />
+            )}
+            <Segments
+              id="started"
+              name="Started in the last"
+              items={recent}
+              value={preset && !search.until ? (search.since ?? "") : null}
+              onChange={(since) => go({ since, until: "" })}
+            />
+            {Object.keys(search).some((name) => name !== "kind") && (
+              <Link
+                id="clear-filters"
+                to="/runs"
+                search={runsSearch({ kind: search.kind })}
+                className="ml-auto inline-flex h-9 max-sm:h-11 items-center gap-1.5 rounded-md px-2 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring [&>svg]:size-3.5"
+              >
+                <X aria-hidden="true" />
+                Clear
+              </Link>
+            )}
+          </div>
+          <CollapsiblePanel keepMounted className="grid gap-3 border-t pt-3 not-data-open:hidden">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <Field className="grid min-w-0 content-start gap-1.5">
+                <FieldLabel className="text-xs text-muted-foreground">Machine</FieldLabel>
+                <Choice
+                  id="machine"
+                  items={[
+                    { value: "", label: "Any Machine" },
+                    ...(found?.machines ?? []).map((m) => ({ value: m, label: m })),
+                  ]}
+                  value={fields.machine}
+                  onChange={(machine) => go({ machine })}
+                />
+              </Field>
+              <Field className="grid min-w-0 content-start gap-1.5 lg:col-span-2">
+                <FieldLabel className="text-xs text-muted-foreground">Checkout</FieldLabel>
+                <Choice
+                  id="checkout"
+                  items={[
+                    { value: "", label: "Any Checkout" },
+                    ...(found?.checkouts ?? []).map((c) => ({ value: c, label: shortPath(c) })),
+                  ]}
+                  value={fields.checkout}
+                  onChange={(checkout) => go({ checkout })}
+                />
+              </Field>
+              {text("since", "Started after")}
+              {text("until", "Started before")}
+              {text("exit", "Exit code", "Any")}
+            </div>
+          </CollapsiblePanel>
+          {chips.length > 0 && (
+            <ul aria-label="Filters in use" className="flex flex-wrap gap-2 border-t pt-3">
+              {chips.map((a) => (
+                <li key={a.name}>
+                  <Button
+                    id={`remove-${a.name}`}
+                    onClick={() => go({ [a.name]: "" })}
+                    className="flex h-8 max-sm:h-11 items-center gap-1.5 rounded-full bg-secondary pr-2.5 pl-3 text-xs outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring [&>svg]:size-3.5"
+                  >
+                    <span className="sr-only">Remove </span>
+                    <span className="text-muted-foreground">{a.label}</span>
+                    <span className="max-w-60 truncate font-medium">{a.value}</span>
+                    <X aria-hidden="true" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Collapsible>
       </form>
     </search>
   )
 }
 
-const shownRuns = "100"
+function Matched({ found, all }: { found: Found; all: boolean }) {
+  const m = found.matched
+  const figures = [
+    { term: "Runs", value: m.runs.toLocaleString("en-GB") },
+    ...(all
+      ? [{ term: "Succeeded", value: m.runs ? `${share(m.runs - m.failed, m.runs)}%` : "–" }]
+      : []),
+    { term: "Median", value: m.runs ? span(m.median_ms) : "–" },
+    { term: "Machine time", value: m.runs ? span(m.spent_ms) : "–" },
+  ]
+  return (
+    <dl className="grid w-full auto-cols-auto grid-flow-col justify-between gap-x-3 sm:flex sm:w-auto sm:justify-start sm:gap-x-10">
+      {figures.map((f) => (
+        <div key={f.term} className="grid gap-0.5">
+          <dt className="text-xs text-muted-foreground">{f.term}</dt>
+          <dd className="leading-tight font-semibold tabular-nums sm:text-lg">{f.value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function Lasted({ runs, of, children }: { runs: LoggedRun[]; of: number; children: ReactNode }) {
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const newest = runs.length < of ? `newest ${runs.length} of ${of.toLocaleString("en-GB")}` : ""
+  return (
+    <section aria-label="How long Runs took" className="grid gap-3">
+      <div className="flex items-end justify-between gap-4">
+        {children}
+        <div className="grid justify-items-end gap-1 max-sm:hidden">
+          <h2 className="text-xs text-muted-foreground">
+            How long each took{newest && `, ${newest}`}
+          </h2>
+          <Legend items={markLegend(runs)} />
+        </div>
+      </div>
+      <Button
+        id="show-lasted"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="flex min-h-11 w-full items-center gap-2 border-t text-xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring sm:hidden [&>svg]:size-4"
+      >
+        <ChartScatter aria-hidden="true" />
+        How long each took{newest && `, ${newest}`}
+        <ChevronDown aria-hidden="true" className={cn("ml-auto", open && "rotate-180")} />
+      </Button>
+      {open && (
+        <div className="sm:hidden">
+          <Legend items={markLegend(runs)} />
+        </div>
+      )}
+      <div className={open ? "" : "max-sm:hidden"}>
+        <RunDots runs={runs} open={(id) => navigate({ to: "/run", search: { id } })} />
+      </div>
+    </section>
+  )
+}
+
+function byDay(runs: LoggedRun[], now: number) {
+  const days: { day: string; runs: LoggedRun[] }[] = []
+  for (const run of runs) {
+    const day = dayOf(run.start, now)
+    const last = days.at(-1)
+    if (last?.day === day) {
+      last.runs.push(run)
+    } else {
+      days.push({ day, runs: [run] })
+    }
+  }
+  return days
+}
+
+const page = 100
+
+function kindAsked(kind?: string) {
+  return kind === "all" ? "" : (kind ?? "run")
+}
 
 export function Runs({ search }: { search: RunsSearch }) {
-  const query = new URLSearchParams(search).toString()
-  const live = useLive<Found>(`/api/runs?${new URLSearchParams({ ...search, n: shownRuns })}`)
+  const now = useNow()
+  const address = JSON.stringify(search)
+  const [shown, setShown] = useState({ address, n: page })
+  const n = shown.address === address ? shown.n : page
+  const live = useLive<Found>(
+    `/api/runs?${new URLSearchParams({ ...search, kind: kindAsked(search.kind), n: String(n) })}`,
+  )
   const found = live.data
+  const runs = newestFirst(found?.found ?? [])
+  const longest = longestOf(runs)
+  const ran = runs.filter((r) => r.kind === "run")
+  const kept = search.kind === "local"
   return (
-    <div className="grid gap-5">
-      <LiveState connection={live.connection} />
-      <SearchForm key={query} search={search} found={found} />
-      {live.problem && <p role="alert">ibx couldn't read the log: {live.problem}</p>}
-      <section
-        id="found"
-        aria-labelledby="found-heading"
-        className="grid gap-4 rounded-xl border bg-card p-4 lg:p-6"
-      >
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="found-heading" className="text-lg font-semibold">
-            Found Runs
-          </h2>
-          {found && found.found.length > 0 && (
-            <p className="text-sm text-muted-foreground">
-              {found.found.length} shown, newest first
-            </p>
-          )}
-        </div>
-        {found?.problem && <p role="alert">{found.problem}</p>}
-        {found && !found.problem && found.found.length === 0 && (
-          <p className="text-muted-foreground">No Runs in the log match.</p>
+    <>
+      <PageHead title="Runs">
+        <Kinds search={search} />
+      </PageHead>
+      <div className="grid gap-4">
+        <SearchForm search={search} found={found} />
+        <Trouble what="the Run log" live={live} />
+        {found?.problem && (
+          <section aria-label="Found Runs" className={card}>
+            <Empty icon={SearchX} title="ibx can't search with that filter">
+              {misreadIn(search, found.problem)
+                ? "Correct it above, or clear every filter."
+                : sentence(found.problem)}
+            </Empty>
+          </section>
         )}
-        {found && found.found.length > 0 && (
-          <>
-            <PhaseLegend />
-            <ul className="grid">
-              {found.found.map((run) => (
-                <LoggedRunRow key={`${run.run}-${run.start}`} run={run} />
-              ))}
-            </ul>
-          </>
+        {!found && !live.problem && <Loading what="the log" rows={6} />}
+        {found && !found.problem && (
+          <section id="found" aria-label="Found Runs" className={cn(card, "@container")}>
+            {runs.length === 0 ? (
+              <Empty icon={SearchX} title="No Runs match">
+                {Object.keys(search).length > 0 && "Clear a filter, or look further back."}
+              </Empty>
+            ) : (
+              <>
+                {ran.length > 1 && !kept && (
+                  <div className="border-b p-4 max-sm:pb-0 lg:px-5">
+                    <Lasted runs={ran} of={found.matched.runs}>
+                      <Matched found={found} all={!search.exit} />
+                    </Lasted>
+                  </div>
+                )}
+                <div className="px-2 pt-3 pb-3 lg:px-3">
+                  {kept ? <KeptHead /> : <LoggedRunHead />}
+                  {byDay(runs, now).map(({ day, runs: of }) => (
+                    <section key={day} aria-label={day}>
+                      <h2 className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+                        {day}
+                      </h2>
+                      <ul className="grid">
+                        {of.map((run) =>
+                          kept ? (
+                            <KeptRow key={`${run.command}-${run.start}`} run={run} />
+                          ) : (
+                            <LoggedRunRow
+                              key={`${run.run}-${run.start}`}
+                              run={run}
+                              now={now}
+                              longest={longest}
+                              byClock
+                            />
+                          ),
+                        )}
+                      </ul>
+                    </section>
+                  ))}
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t px-2 pt-3 mt-3 text-muted-foreground">
+                    <p>
+                      {runs.length} of {count(found.matched.entries, "entry", "entries")}
+                    </p>
+                    {runs.length < found.matched.entries && (
+                      <Button
+                        id="show-more"
+                        className={button}
+                        onClick={() => setShown({ address, n: n + page })}
+                      >
+                        Show {Math.min(page, found.matched.entries - runs.length)} more
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+          </section>
         )}
-      </section>
-    </div>
+      </div>
+    </>
   )
 }

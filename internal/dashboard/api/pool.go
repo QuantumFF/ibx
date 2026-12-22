@@ -54,12 +54,25 @@ type Readings struct {
 	Paused        bool     `json:"paused"`
 	Rules         []string `json:"rules"`
 	Running       []string `json:"running"`
+	DiskUsed      uint64   `json:"disk_used"`
+	DiskFree      uint64   `json:"disk_free"`
+	DiskTotal     uint64   `json:"disk_total"`
+	DiskPercent   int      `json:"disk_percent"`
+	Mirrors       []Mirror `json:"mirrors"`
+}
+
+type Mirror struct {
+	Checkout string    `json:"checkout"`
+	LastUsed time.Time `json:"last_used"`
 }
 
 type CurrentRun struct {
-	Run      string `json:"run"`
-	Command  string `json:"command"`
-	From     string `json:"from"`
-	Reason   string `json:"reason"`
-	SetupFor string `json:"setup_for"`
+	Run      string    `json:"run"`
+	Command  string    `json:"command"`
+	Title    string    `json:"title"`
+	From     string    `json:"from"`
+	Reason   string    `json:"reason"`
+	SetupFor string    `json:"setup_for"`
+	Checkout string    `json:"checkout"`
+	Started  time.Time `json:"started,omitzero"`
 }

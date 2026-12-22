@@ -48,10 +48,29 @@ type NamedMachine struct {
 }
 
 type MachineCheck struct {
-	Machine    string `json:"machine"`
-	Report     string `json:"report"`
-	Problem    string `json:"problem"`
-	Approvable bool   `json:"approvable"`
+	Machine    string   `json:"machine"`
+	System     string   `json:"system"`
+	Tools      []Tool   `json:"tools"`
+	DiskFree   uint64   `json:"disk_free"`
+	DiskTotal  uint64   `json:"disk_total"`
+	MemoryFree uint64   `json:"memory_free"`
+	MemoryAll  uint64   `json:"memory_all"`
+	Install    *Install `json:"install"`
+	Problem    string   `json:"problem"`
+	Approvable bool     `json:"approvable"`
+}
+
+type Tool struct {
+	Name  string `json:"name"`
+	Found bool   `json:"found"`
+}
+
+type Install struct {
+	Helper  string `json:"helper"`
+	Size    int64  `json:"size"`
+	Present bool   `json:"present"`
+	Mirrors string `json:"mirrors"`
+	Records string `json:"records"`
 }
 
 type RemoveMachine struct {

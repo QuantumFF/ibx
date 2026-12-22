@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QuantumFF/ibx/internal/dashboard/api"
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/machine"
 )
@@ -220,17 +221,10 @@ func TestChangingAnOfflineMachineSaysWhy(t *testing.T) {
 	}
 }
 
-type checked struct {
-	Machine    string `json:"machine"`
-	Report     string `json:"report"`
-	Problem    string `json:"problem"`
-	Approvable bool   `json:"approvable"`
-}
-
-func check(t *testing.T, s session, name string) checked {
+func check(t *testing.T, s session, name string) api.MachineCheck {
 	t.Helper()
 	status, body := s.act(t, "/api/machines/check", map[string]string{"machine": name})
-	var c checked
+	var c api.MachineCheck
 	if err := json.Unmarshal([]byte(body), &c); status != http.StatusOK || err != nil {
 		t.Fatalf("checking %s answered %d %q: %v", name, status, body, err)
 	}
@@ -250,7 +244,7 @@ func TestAddingAMachineWaitsForApproval(t *testing.T) {
 	ops := newManaged()
 	s := open(t, ops, fromTerminal())
 	c := check(t, s, "attic")
-	if c.Machine != "attic" || !strings.Contains(c.Report, "Connected to attic over SSH: Linux x86_64") || !strings.Contains(c.Report, "ibx will install") || !c.Approvable || c.Problem != "" {
+	if c.Machine != "attic" || c.System != "Linux x86_64" || !slices.Equal(c.Tools, []api.Tool{{Name: "bash", Found: true}}) || c.Install == nil || !c.Approvable || c.Problem != "" {
 		t.Fatalf("checking attic answered %+v", c)
 	}
 	if len(ops.added) != 0 {
@@ -289,7 +283,7 @@ func TestAMachineWithProblemsCantBeApproved(t *testing.T) {
 	ops.problems = []string{"rsync is missing on attic"}
 	s := open(t, ops, fromTerminal())
 	c := check(t, s, "attic")
-	if c.Approvable || c.Problem != "ibx can't add attic: rsync is missing on attic" || !strings.Contains(c.Report, "Problem: rsync is missing on attic") {
+	if c.Approvable || c.Problem != "ibx can't add attic: rsync is missing on attic" || c.Install != nil {
 		t.Errorf("checking attic answered %+v", c)
 	}
 	if !slices.Equal(ops.declined, []string{"attic"}) {
@@ -325,7 +319,7 @@ func TestADashboardWithoutATerminalChecksButAddsNoMachine(t *testing.T) {
 	t.Parallel()
 	ops := newManaged()
 	s := open(t, ops, defaults())
-	if c := check(t, s, "attic"); c.Approvable || !strings.Contains(c.Report, "ibx will install") {
+	if c := check(t, s, "attic"); c.Approvable || c.Install == nil {
 		t.Errorf("checking attic answered %+v", c)
 	}
 	status, body := s.act(t, "/api/machines/add", map[string]string{"machine": "attic"})

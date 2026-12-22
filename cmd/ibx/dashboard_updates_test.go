@@ -44,7 +44,7 @@ func TestTheUpdatesPageInstallsAnUpdateAndGoesBack(t *testing.T) {
 	}
 	waitForNotice(t, ctx, "Updated ibx from 1.0.0 to 1.0.1.")
 	waitForText(t, ctx, "[data-installed]", "1.0.1")
-	waitForText(t, ctx, "[data-restart]", "This dashboard still runs 1.0.0. Start ibx dashboard again to use 1.0.1.")
+	waitForText(t, ctx, "[data-restart]", "This dashboard still runs 1.0.0. Start ibx dashboard again to use the installed build.")
 	waitForText(t, ctx, "#roll-back", "Go back to 1.0.0")
 	u.wantVersion(t, "1.0.1")
 	checkAccessibility(t, ctx, 1280, 900)

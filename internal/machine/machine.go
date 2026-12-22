@@ -98,6 +98,18 @@ func (r Report) Ready() error {
 	return fmt.Errorf("ibx can't add %s: %s", r.Name, strings.Join(r.Problems, "; "))
 }
 
+type Install struct {
+	Helper  string
+	Size    int64
+	Present bool
+	Mirrors string
+	Records string
+}
+
+func (r Report) Install() Install {
+	return Install{Helper: r.plan.Path, Size: r.plan.Size, Present: r.plan.Present, Mirrors: r.dirs.Mirrors, Records: r.dirs.Machine}
+}
+
 func (r Report) Describe() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Connected to %s over SSH: %s\n", r.Name, r.System)
@@ -119,12 +131,13 @@ func (r Report) Describe() string {
 		return b.String()
 	}
 	b.WriteString("ibx will install:\n")
-	if r.plan.Present {
-		fmt.Fprintf(&b, "  nothing new for the helper, which is already at %s\n", r.plan.Path)
+	i := r.Install()
+	if i.Present {
+		fmt.Fprintf(&b, "  nothing new for the helper, which is already at %s\n", i.Helper)
 	} else {
-		fmt.Fprintf(&b, "  the helper, %s, at %s\n", size(uint64(r.plan.Size)), r.plan.Path)
+		fmt.Fprintf(&b, "  the helper, %s, at %s\n", size(uint64(i.Size)), i.Helper)
 	}
-	fmt.Fprintf(&b, "  Mirrors in %s and Run records in %s, as Runs need them\n", r.dirs.Mirrors, r.dirs.Machine)
+	fmt.Fprintf(&b, "  Mirrors in %s and Run records in %s, as Runs need them\n", i.Mirrors, i.Records)
 	return b.String()
 }
 
