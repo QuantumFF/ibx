@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -142,7 +143,7 @@ func TestAFailedCopyEndsTheRunWhenAnotherAvailabilityRuleKeepsItOffTheSender(t *
 	}
 }
 
-func TestAQueuedRunKeepsItsPlaceAfterAFailedCopyWhenMemoryRunsShortForAMoment(t *testing.T) {
+func TestAQueuedRunOutlastsAMomentOfLowMemoryAfterAFailedCopy(t *testing.T) {
 	t.Parallel()
 	p := newLostPool(t, 2, map[string]string{"a.txt": "a\n"})
 	flaky, busy := p.machines[0], p.machines[1]
@@ -176,4 +177,23 @@ func TestAQueuedRunKeepsItsPlaceAfterAFailedCopyWhenMemoryRunsShortForAMoment(t 
 		t.Errorf("the queued Run exited %d with stdout %q and stderr %q, want the file from %s", exit, r.stdout.String(), r.stderr.String(), busy.Name)
 	}
 	hold.wait(t, 10*time.Second)
+}
+
+func TestStoppingTheCopyOnTheSenderEndsTheRun(t *testing.T) {
+	t.Parallel()
+	p := newLostPool(t, 1, map[string]string{"a.txt": "a\n"})
+	setLoad(t, p.machines[0], 0)
+	lendSender(t, p.ibx, p.sender)
+	p.sender.SilenceCopies(t)
+
+	done := p.startRun(t, "touch made-here")
+	waitForProcess(t, p.machines[0], "helper [h]old")
+	if out, err := exec.Command("pkill", "-INT", "-f", "^rsync .*"+p.checkout).CombinedOutput(); err != nil {
+		t.Fatalf("found no copy to stop: %v %s", err, out)
+	}
+
+	e := <-done
+	if e.exit != ibxFailure || !strings.Contains(e.stderr, "copying") || fileExists(filepath.Join(p.checkout, "made-here")) {
+		t.Errorf("ibx run exited %d with stderr %q, want %d, the stopped copy, and no Run", e.exit, e.stderr, ibxFailure)
+	}
 }
