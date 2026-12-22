@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,11 +21,12 @@ import (
 )
 
 const (
-	rsyncStopped      = 20
 	rsyncPartial      = 23
 	rsyncVanished     = 24
 	fromPushingSender = "rsync: [sender] "
 )
+
+var stoppedHere = regexp.MustCompile(`\(code 20\) at rsync\.c\(\d+\) \[sender=`)
 
 var gitScratch = []string{
 	"--exclude=/objects/incoming-*/",
@@ -250,7 +252,7 @@ func copied(cmd *exec.Cmd, doing string) error {
 	}
 	said := strings.TrimSpace(stderr.String())
 	failure := fmt.Errorf("%s: %w\n%s", doing, err, said)
-	if exit == nil || !exit.Exited() || exit.ExitCode() == rsyncStopped || exit.ExitCode() == rsyncPartial && strings.Contains(said, fromPushingSender) {
+	if exit == nil || !exit.Exited() || stoppedHere.MatchString(said) || exit.ExitCode() == rsyncPartial && strings.Contains(said, fromPushingSender) {
 		return failure
 	}
 	return &CopyError{Cause: failure}

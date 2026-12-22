@@ -197,3 +197,21 @@ func TestStoppingTheCopyOnTheSenderEndsTheRun(t *testing.T) {
 		t.Errorf("ibx run exited %d with stderr %q, want %d, the stopped copy, and no Run", e.exit, e.stderr, ibxFailure)
 	}
 }
+
+func TestACopyStoppedOnTheMachineSendsTheRunElsewhere(t *testing.T) {
+	t.Parallel()
+	p := newLostPool(t, 1, map[string]string{"a.txt": "a\n", "big": strings.Repeat("x", 64<<20)})
+	setLoad(t, p.machines[0], 0)
+	lendSender(t, p.ibx, p.sender)
+	p.machines[0].Exec(t, `nohup sh -c 'while [ ! -e ~/stop ]; do pkill -TERM -x rsync; sleep 0.02; done' >/dev/null 2>&1 &`)
+	t.Cleanup(func() { p.machines[0].Exec(t, "touch ~/stop") })
+
+	e := <-p.startRun(t, "touch made-here")
+
+	if e.exit != 0 || !fileExists(filepath.Join(p.checkout, "made-here")) || !strings.Contains(e.stderr, "no other Machine is reachable") {
+		t.Errorf("ibx run exited %d with stderr %q, want the command to run on the Sender", e.exit, e.stderr)
+	}
+	if entries := readLog(t, p.sender, p.ibx); !strings.Contains(entries[0].Error, "exit status 20") {
+		t.Errorf("the first attempt failed with %q, want the copy stopped by a signal", entries[0].Error)
+	}
+}
