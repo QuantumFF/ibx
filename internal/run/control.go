@@ -216,6 +216,13 @@ func Status(d dirs.Dirs) ([]MachineStatus, error) {
 			s.Reached, s.Report = true, &r
 			m = chooserMachine(a.machine.Name, r, r.Ahead(""), chooser.MirrorMissing)
 		}
+		if s, found := stallOn(d.State, a.machine); found {
+			why := s.Why()
+			if m.Unreachable != "" {
+				why += "; " + m.Unreachable
+			}
+			m.Unreachable = why
+		}
 		s.State, s.Room = chooser.Availability(m), chooser.RoomOn(m)
 		statuses[i] = s
 	}

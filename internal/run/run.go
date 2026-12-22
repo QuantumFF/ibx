@@ -260,8 +260,9 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 	pushed, err := r.push(target)
 	var uncopied *checkoutsync.CopyError
 	if errors.As(err, &uncopied) {
+		r.rememberStall(m, uncopied)
 		starting = true
-		releaseSoon(held)
+		releaseSoon(held.release)
 		return r.copyFailed(pool, m, err)
 	}
 	if err != nil {

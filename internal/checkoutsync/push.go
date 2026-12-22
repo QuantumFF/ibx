@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/project"
@@ -47,19 +48,26 @@ type Pushed struct {
 
 type CopyError struct {
 	Cause error
+	Took  time.Duration
 }
 
 func (e *CopyError) Error() string { return e.Cause.Error() }
 
 func (e *CopyError) Unwrap() error { return e.Cause }
 
-func Push(t Target) (Pushed, error) {
-	var out Pushed
+func Push(t Target) (out Pushed, err error) {
 	b, unlock, err := lockBase(t)
 	if err != nil {
 		return out, err
 	}
 	defer unlock()
+	began := time.Now()
+	defer func() {
+		var uncopied *CopyError
+		if errors.As(err, &uncopied) {
+			uncopied.Took = time.Since(began)
+		}
+	}()
 	list, err := listCheckout(t.Checkout.Root, t.Withheld)
 	if err != nil {
 		return out, err
