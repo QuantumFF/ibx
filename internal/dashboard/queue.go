@@ -1,59 +1,49 @@
 package dashboard
 
 import (
-	"net/http"
+	"fmt"
 	"net/url"
-	"strconv"
+	"slices"
 
+	"github.com/QuantumFF/ibx/internal/dashboard/api"
 	"github.com/QuantumFF/ibx/internal/run"
 )
 
-type queueView struct {
-	Machines []machineQueue
-	Error    string
-}
-
-type machineQueue struct {
-	Machine string
-	Runs    []queuedRun
-}
-
-type queuedRun struct {
-	run.Queued
-	Up   int
-	Down int
-	Last bool
-}
-
-func loadQueue(ops Operations, _ url.Values) (any, error) {
-	queued, err := ops.Queue()
-	v := queueView{}
-	if err != nil {
-		v.Error = err.Error()
+func (s *Server) queue(url.Values) (any, error) {
+	queued, err := s.ops.Queue()
+	if len(queued) == 0 {
+		return []api.Queued(nil), err
 	}
+	return queuedJSON(queued), err
+}
+
+func queuedJSON(queued []run.Queued) []api.Queued {
+	list := make([]api.Queued, 0, len(queued))
 	for _, q := range queued {
-		if n := len(v.Machines); n == 0 || v.Machines[n-1].Machine != q.Machine {
-			v.Machines = append(v.Machines, machineQueue{Machine: q.Machine})
-		}
-		m := &v.Machines[len(v.Machines)-1]
-		m.Runs = append(m.Runs, queuedRun{Queued: q, Up: q.Position - 1, Down: q.Position + 1})
+		list = append(list, api.Queued{Machine: q.Machine, Position: q.Position, Reason: q.Reason, Run: q.Run, Command: q.Command, Checkout: q.Checkout, From: q.From, Since: q.Since, Order: q.Order})
 	}
-	for i := range v.Machines {
-		runs := v.Machines[i].Runs
-		runs[len(runs)-1].Last = true
-	}
-	return v, nil
+	return list
 }
 
-func (s *Server) moveInQueue(w http.ResponseWriter, r *http.Request) {
-	position, err := strconv.Atoi(r.PostFormValue("position"))
-	if err != nil {
-		s.show(w, s.page("/queue"), nil, nil, &notice{Text: "The position must be a number; the first place in the Queue is 1.", Problem: true}, http.StatusBadRequest)
-		return
+func (s *Server) moveInQueue(m api.Move) (string, error) {
+	before, _ := s.ops.Queue()
+	if err := s.ops.MoveInQueue(m.Run, m.Position); err != nil {
+		return "", err
 	}
-	if err := s.ops.MoveInQueue(r.PostFormValue("run"), position); err != nil {
-		s.show(w, s.page("/queue"), nil, nil, problem(err), http.StatusConflict)
-		return
+	return moved(before, m), nil
+}
+
+func moved(before []run.Queued, m api.Move) string {
+	i := slices.IndexFunc(before, func(q run.Queued) bool { return q.Run == m.Run })
+	if i < 0 {
+		return fmt.Sprintf("Moved the Run %s to number %d", m.Run, m.Position)
 	}
-	http.Redirect(w, r, "/queue", http.StatusSeeOther)
+	way := "to"
+	switch was := before[i].Position; {
+	case m.Position < was:
+		way = "up to"
+	case m.Position > was:
+		way = "down to"
+	}
+	return fmt.Sprintf("Moved %s %s number %d", before[i].Command, way, m.Position)
 }

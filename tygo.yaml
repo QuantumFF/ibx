@@ -1,0 +1,6 @@
+type_mappings:
+  time.Time: string
+packages:
+  - path: github.com/QuantumFF/ibx/internal/dashboard/api
+    output_path: internal/dashboard/app/src/api.gen.ts
+    preserve_comments: none

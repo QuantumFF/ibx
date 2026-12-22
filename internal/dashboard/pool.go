@@ -1,24 +1,17 @@
 package dashboard
 
 import (
-	"net/url"
 	"strconv"
 	"time"
 
 	"github.com/QuantumFF/ibx/internal/chooser"
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/run"
-	"github.com/QuantumFF/ibx/internal/runlog"
 )
 
 type poolView struct {
-	Period         period
-	Machines       []machineCard
-	Queue          []run.Queued
-	QueueError     string
-	Approvals      int
-	ApprovalsError string
-	stats
+	Machines []machineCard
+	Queue    []run.Queued
 }
 
 func (v poolView) Going() int {
@@ -107,43 +100,8 @@ func (v poolView) Waiting() int {
 	return len(seen)
 }
 
-func loadPool(ops Operations, q url.Values) (any, error) {
-	machines, err := ops.Machines()
-	if err != nil {
-		return nil, err
-	}
-	v := poolView{Period: periodNamed(q.Get("period"))}
-	if v.Queue, err = ops.Queue(); err != nil {
-		v.QueueError = err.Error()
-	}
-	if waiting, err := ops.Approvals(); err != nil {
-		v.ApprovalsError = err.Error()
-	} else {
-		v.Approvals = len(waiting)
-	}
-	entries, err := ops.Log(runlog.Filter{})
-	if err != nil {
-		return nil, err
-	}
-	v.stats = gather(entries, v.Period, time.Now())
-	for _, m := range machines {
-		v.Machines = append(v.Machines, machineCard{MachineStatus: m, Stats: v.Machine(m.Name)})
-	}
-	return v, nil
-}
-
-type poolTools struct {
-	Period  period
-	Periods []period
-}
-
-func poolControls(_ Operations, q url.Values) (any, error) {
-	return poolTools{Period: periodNamed(q.Get("period")), Periods: periods}, nil
-}
-
 type machineCard struct {
 	run.MachineStatus
-	Stats share
 }
 
 func (m machineCard) paused() bool {

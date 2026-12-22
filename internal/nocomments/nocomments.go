@@ -181,8 +181,9 @@ func Repository(root string) ([]Comment, error) {
 			return nil
 		}
 		goFile := strings.HasSuffix(name, ".go") && !strings.HasPrefix(name, ".") && !strings.HasPrefix(name, "_")
+		slashedFile := slices.Contains(slashedSuffixes, filepath.Ext(name))
 		hash := false
-		if !goFile {
+		if !goFile && !slashedFile {
 			if hash, err = hashFile(path, name); err != nil || !hash {
 				return err
 			}
@@ -200,6 +201,10 @@ func Repository(root string) ([]Comment, error) {
 			found = append(found, FindHash(rel, src)...)
 			return nil
 		}
+		if slashedFile {
+			found = append(found, FindSlashed(rel, src)...)
+			return nil
+		}
 		comments, err := Find(fset, rel, src)
 		if err != nil {
 			return err
@@ -211,7 +216,7 @@ func Repository(root string) ([]Comment, error) {
 }
 
 func ignoredDir(path, name string) bool {
-	if name == "testdata" || name == "vendor" || (strings.HasPrefix(name, ".") && name != ".github") || strings.HasPrefix(name, "_") {
+	if name == "testdata" || name == "vendor" || name == "node_modules" || name == "dist" || (strings.HasPrefix(name, ".") && name != ".github") || strings.HasPrefix(name, "_") {
 		return true
 	}
 	_, err := os.Stat(filepath.Join(path, "go.mod"))

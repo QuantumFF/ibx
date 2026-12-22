@@ -81,21 +81,27 @@ func TestTheDashboardOpensABrowserWithoutATerminalOnlyWhenAsked(t *testing.T) {
 
 	jar, _ := cookiejar.New(nil)
 	c := &http.Client{Jar: jar}
-	u, _ := url.Parse(link)
-	query := u.Query()
-	u.Path = "/approvals"
-	u.RawQuery = query.Encode()
-	resp, err := c.Get(u.String())
+	resp, err := c.Get(link)
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	u, _ := url.Parse(link)
+	root := u.Scheme + "://" + u.Host
+	req, _ := http.NewRequest(http.MethodPost, root+"/api/approvals/approve", strings.NewReader(`{"id":"sudo-0123456789ab","answer":"y"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", root)
+	resp, err = c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refusal, err := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(page), "started without an interactive terminal") || !strings.Contains(string(page), "ibx approve NAME") {
-		t.Errorf("the Approvals page of a dashboard opened with --open and no terminal doesn't say to approve in a terminal:\n%s", page)
+	if resp.StatusCode != http.StatusForbidden || !strings.Contains(string(refusal), "started without an interactive terminal") || !strings.Contains(string(refusal), "ibx approve NAME") {
+		t.Errorf("a dashboard opened with --open and no terminal answered an approval with %d %q, want %d and how to approve in a terminal", resp.StatusCode, refusal, http.StatusForbidden)
 	}
 
 	if err := os.Remove(o.opened); err != nil {
