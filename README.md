@@ -21,7 +21,22 @@ Don't install it over an existing `ibx`. A release uses the same folders as the 
 
 ibx runs on Linux. Inside WSL it works, but support is experimental, and ibx says so the first time it runs there.
 
-ibx sends no usage data. It connects to your machines only through the `ssh` command it starts.
+## Stay up to date
+
+Every change that passes its checks on `main` is published as the [Edge Build](https://github.com/QuantumFF/ibx/releases/tag/edge). These commands need a build newer than 0.1.0. To get one, use the commands above with `releases/download/edge` in place of `releases/latest/download`, and put the file where you want to keep it, such as `~/.local/bin/ibx`.
+
+```sh
+ibx update             # install the newest build now
+ibx update auto on     # look for one every 10 minutes and install it, with a systemd user timer
+ibx update rollback    # go back to the build before
+ibx update status
+```
+
+The Updates page of `ibx dashboard` does the same. Update only the computers you start Runs from: ibx copies its own build to the other Machines. When ibx finds `gh`, it also has it check that GitHub built the download from this repository's `main` branch.
+
+## Privacy
+
+ibx sends no usage data. It connects to your machines only through the `ssh` command it starts. `ibx update` starts `curl` to download from GitHub, and `gh` to check the signature.
 
 ## Licence
 

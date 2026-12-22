@@ -63,7 +63,11 @@ func removeLauncher() error {
 func showDashboard(open bool) error {
 	options := dashboard.Defaults
 	options.Approve = terminal.Is(os.Stdin)
-	s, err := dashboard.Listen(dashboard.On(resolveDirs()), options)
+	u, err := updater()
+	if err != nil {
+		return err
+	}
+	s, err := dashboard.Listen(dashboard.On(resolveDirs(), u), options)
 	if err != nil {
 		return err
 	}

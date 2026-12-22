@@ -351,3 +351,23 @@ export interface LoggedRun {
   repeats: string;
   segments: Segment[];
 }
+
+//////////
+// source: updates.go
+
+export interface Updates {
+  running: string;
+  installed: string;
+  program: string;
+  refusal: string;
+  automatic: boolean;
+  checked?: string;
+  updated?: string;
+  problem: string;
+  previous: string;
+  skipping: boolean;
+  unsigned: boolean;
+}
+export interface SetAutomaticUpdates {
+  on: boolean;
+}

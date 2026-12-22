@@ -23,6 +23,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/run"
 	"github.com/QuantumFF/ibx/internal/runlog"
 	"github.com/QuantumFF/ibx/internal/sudo"
+	"github.com/QuantumFF/ibx/internal/update"
 )
 
 type pool struct{}
@@ -88,6 +89,14 @@ func (pool) DeleteSecret(string, string) (string, error) { return "", nil }
 func (pool) Allow(string, string) (string, error) { return "", nil }
 
 func (pool) Withdraw(string, string) (string, error) { return "", nil }
+
+func (pool) Updates() (update.Status, error) { return update.Status{}, nil }
+
+func (pool) InstallUpdate() (string, error) { return "", nil }
+
+func (pool) RollBackUpdate() (string, error) { return "", nil }
+
+func (pool) SetAutomaticUpdates(bool) (string, error) { return "", nil }
 
 type served struct {
 	server *dashboard.Server

@@ -13,6 +13,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/runlog"
 	"github.com/QuantumFF/ibx/internal/settings"
 	"github.com/QuantumFF/ibx/internal/sudo"
+	"github.com/QuantumFF/ibx/internal/update"
 )
 
 type Operations interface {
@@ -39,14 +40,19 @@ type Operations interface {
 	DeleteSecret(project, name string) (string, error)
 	Allow(project, machine string) (string, error)
 	Withdraw(project, machine string) (string, error)
+	Updates() (update.Status, error)
+	InstallUpdate() (string, error)
+	RollBackUpdate() (string, error)
+	SetAutomaticUpdates(on bool) (string, error)
 }
 
-func On(d dirs.Dirs) Operations {
-	return sender{dirs: d}
+func On(d dirs.Dirs, u update.Updater) Operations {
+	return sender{dirs: d, updater: u}
 }
 
 type sender struct {
-	dirs dirs.Dirs
+	dirs    dirs.Dirs
+	updater update.Updater
 }
 
 func (s sender) Machines() ([]run.MachineStatus, error) {
@@ -137,4 +143,20 @@ func (s sender) AfterApproval(name string) (sudo.Followup, error) {
 
 func (s sender) KeepSudoPassword(name, password string, save bool) (string, bool, error) {
 	return sudo.KeepPassword(sudo.Keyring(s.dirs.Keyring), s.pool, name, password, save)
+}
+
+func (s sender) Updates() (update.Status, error) {
+	return s.updater.Status()
+}
+
+func (s sender) InstallUpdate() (string, error) {
+	return s.updater.Install()
+}
+
+func (s sender) RollBackUpdate() (string, error) {
+	return s.updater.RollBack()
+}
+
+func (s sender) SetAutomaticUpdates(on bool) (string, error) {
+	return s.updater.SetAutomatic(on)
 }

@@ -69,6 +69,7 @@ func Listen(ops Operations, o Options) (*Server, error) {
 		"/api/approvals":            s.approvals,
 		"/api/dashboard":            s.dashboard,
 		"/api/projects":             s.projects,
+		"/api/updates":              s.updates,
 	}
 	s.http = &http.Server{Handler: access.Guard(s.routes()), ReadHeaderTimeout: 10 * time.Second}
 	return s, nil
@@ -140,6 +141,7 @@ func (s *Server) routes() http.Handler {
 		answer(w, output, err)
 	})
 	s.projectRoutes(mux)
+	s.updateRoutes(mux)
 	mux.HandleFunc("POST /api/run/stop", act(s.stopRun))
 	return mux
 }
