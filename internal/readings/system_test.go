@@ -3,6 +3,7 @@ package readings_test
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -104,13 +105,43 @@ func TestProgramsReadNameParentAndCPUTimeFromStat(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	stat := "42 (Web Content) S 7 42 42 0 -1 4194560 100 0 0 0 150 50 30 20 20 0 1 0 100 0 0\n"
+	if err := os.WriteFile(filepath.Join(proc, "stat"), []byte("cpu 1 2 3 4\nbtime 1700000000\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stat := "42 (Web Content) S 7 42 42 0 -1 4194560 100 0 0 0 150 50 30 20 20 0 1 0 250 0 3 0\n"
 	if err := os.WriteFile(filepath.Join(dir, "stat"), []byte(stat), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	programs, err := readings.System{Proc: proc}.Programs()
-	want := readings.Program{PID: 42, PPID: 7, Name: "Web Content", CPU: 2500 * time.Millisecond}
+	want := readings.Program{PID: 42, PPID: 7, Name: "Web Content", CPU: 2500 * time.Millisecond, Memory: 3 * uint64(os.Getpagesize()), Started: time.Unix(1700000002, 5e8)}
 	if err != nil || len(programs) != 1 || programs[0] != want {
 		t.Errorf("Programs() = %+v, %v; want %+v", programs, err, want)
+	}
+}
+
+func TestDetailReadsArgumentsFolderAndOnlyTheVariablesAskedFor(t *testing.T) {
+	proc, work := t.TempDir(), t.TempDir()
+	dir := filepath.Join(proc, "42")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{
+		"cmdline": "go\x00test\x00\x00./...\x00",
+		"environ": "TOKEN=hidden\x00IBX_LOCAL=needs a=b\x00",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(work, filepath.Join(dir, "cwd")); err != nil {
+		t.Fatal(err)
+	}
+	got := readings.System{Proc: proc}.Detail(42, "IBX_LOCAL", "OTHER")
+	want := readings.Detail{Args: []string{"go", "test", "", "./..."}, Dir: work, Env: map[string]string{"IBX_LOCAL": "needs a=b"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Detail = %+v, want %+v", got, want)
+	}
+	if got := (readings.System{Proc: proc}).Detail(43); !reflect.DeepEqual(got, readings.Detail{}) {
+		t.Errorf("Detail of a program that ended = %+v, want nothing", got)
 	}
 }

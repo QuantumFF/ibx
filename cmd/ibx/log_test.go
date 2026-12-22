@@ -17,6 +17,7 @@ type logEntry struct {
 	Dir      string    `json:"dir"`
 	Sender   string    `json:"sender"`
 	Agent    string    `json:"agent"`
+	Session  string    `json:"session"`
 	Machine  string    `json:"machine"`
 	Reason   string    `json:"reason"`
 	Rejoined bool      `json:"rejoined"`

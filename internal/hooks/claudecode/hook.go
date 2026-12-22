@@ -5,11 +5,13 @@ import (
 	"fmt"
 
 	"github.com/QuantumFF/ibx/internal/routing"
+	"github.com/QuantumFF/ibx/internal/session"
 )
 
 const Agent = "claude-code"
 
 type message struct {
+	SessionID string                     `json:"session_id"`
 	Cwd       string                     `json:"cwd"`
 	ToolName  string                     `json:"tool_name"`
 	ToolInput map[string]json.RawMessage `json:"tool_input"`
@@ -36,7 +38,7 @@ func Reply(raw []byte, route func(routing.Request) (routing.Decision, error)) ([
 	if m.ToolName != "Bash" || json.Unmarshal(m.ToolInput["command"], &command) != nil || command == "" {
 		return nil, nil
 	}
-	decision, err := route(routing.Request{Command: command, Dir: m.Cwd, Agent: Agent})
+	decision, err := route(routing.Request{Command: command, Dir: m.Cwd, Agent: Agent, Session: session.ID(session.ClaudeCode, m.SessionID)})
 	if err != nil {
 		return nil, err
 	}

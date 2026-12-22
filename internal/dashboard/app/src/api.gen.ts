@@ -157,6 +157,18 @@ export interface Machine {
   badge: Badge;
   report?: Readings;
   current: CurrentRun[];
+  local: LocalCommand[];
+}
+export interface LocalCommand {
+  pid: number /* int */;
+  title: string;
+  session: string;
+  session_name: string;
+  reason: string;
+  dir: string;
+  started?: string;
+  cores: number /* float64 */;
+  memory: number /* uint64 */;
 }
 export interface Badge {
   label: string;
@@ -410,6 +422,7 @@ export interface LoggedRun {
   checkout: string;
   project: string;
   agent: string;
+  session: string;
   sender: string;
   machine: string;
   reason: string;

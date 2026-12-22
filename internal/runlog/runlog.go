@@ -40,6 +40,7 @@ type Entry struct {
 	Dir      string    `json:"dir"`
 	Sender   string    `json:"sender"`
 	Agent    string    `json:"agent,omitempty"`
+	Session  string    `json:"session,omitempty"`
 	Machine  string    `json:"machine,omitempty"`
 	Reason   string    `json:"reason,omitempty"`
 	Rejoined bool      `json:"rejoined,omitempty"`
@@ -223,8 +224,12 @@ func readFile(path string, f Filter, entries *[]Entry) error {
 	if err != nil {
 		return err
 	}
+	kind := []byte(`"kind":"` + string(f.Kind) + `"`)
 	for scanner.Scan() {
 		if f.Command != "" && !bytes.Contains(scanner.Bytes(), quoted) {
+			continue
+		}
+		if f.Kind != "" && !bytes.Contains(scanner.Bytes(), kind) {
 			continue
 		}
 		var e Entry

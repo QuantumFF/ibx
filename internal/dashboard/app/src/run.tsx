@@ -319,7 +319,7 @@ function Facts({ head, shown }: { head: Summary; shown: Shown }) {
         )}
         {(l?.agent || from) && (
           <Fact term="Sent by" className={cn("max-sm:col-span-2", more)}>
-            {[l?.agent, from].filter(Boolean).join(" on ")}
+            {[l?.session || l?.agent, from].filter(Boolean).join(" on ")}
           </Fact>
         )}
         {l && l.peak_memory > 0 && (

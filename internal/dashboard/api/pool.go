@@ -28,6 +28,20 @@ type Machine struct {
 	Badge   Badge        `json:"badge"`
 	Report  *Readings    `json:"report,omitempty"`
 	Current []CurrentRun `json:"current"`
+
+	Local []LocalCommand `json:"local"`
+}
+
+type LocalCommand struct {
+	PID         int       `json:"pid"`
+	Title       string    `json:"title"`
+	Session     string    `json:"session"`
+	SessionName string    `json:"session_name"`
+	Reason      string    `json:"reason"`
+	Dir         string    `json:"dir"`
+	Started     time.Time `json:"started,omitzero"`
+	Cores       float64   `json:"cores"`
+	Memory      uint64    `json:"memory"`
 }
 
 type Badge struct {

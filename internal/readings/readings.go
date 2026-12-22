@@ -12,6 +12,7 @@ type Source interface {
 	Load() (Load, error)
 	Power() (Power, error)
 	Programs() ([]Program, error)
+	Detail(pid int, variables ...string) Detail
 }
 
 type Disk struct {
@@ -51,4 +52,13 @@ type Program struct {
 	PPID int           `json:"ppid"`
 	Name string        `json:"name"`
 	CPU  time.Duration `json:"cpu"`
+
+	Memory  uint64    `json:"memory"`
+	Started time.Time `json:"started,omitzero"`
+}
+
+type Detail struct {
+	Args []string          `json:"args"`
+	Dir  string            `json:"dir"`
+	Env  map[string]string `json:"env"`
 }

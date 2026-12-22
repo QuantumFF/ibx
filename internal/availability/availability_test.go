@@ -26,6 +26,7 @@ type machine struct {
 	total    time.Duration
 	runs     time.Duration
 	programs []readings.Program
+	details  map[int]readings.Detail
 	power    readings.Power
 }
 
@@ -51,6 +52,7 @@ func (m *machine) read(listed ...string) availability.State {
 		"now":      m.now,
 		"cpu":      readings.CPU{Cores: cores, Busy: m.busy, Total: m.total},
 		"programs": programs,
+		"details":  m.details,
 		"power":    m.power,
 	})
 	if err != nil {
@@ -140,5 +142,53 @@ func TestPowerIsRead(t *testing.T) {
 	m.power = readings.Power{Battery: true}
 	if s := m.read(); s.Power != m.power {
 		t.Errorf("Power = %+v, want %+v", s.Power, m.power)
+	}
+}
+
+func in(thread string, args ...string) readings.Detail {
+	return readings.Detail{Args: args, Dir: "/repo", Env: map[string]string{"T3CODE_THREAD_ID": thread}}
+}
+
+func TestLocalCommandsNameTheirSessionReasonAndUse(t *testing.T) {
+	m := newMachine(t)
+	started := m.now.Add(-minute)
+	suite := in("one", "node", "/bin/pnpm", "test")
+	suite.Env["IBX_LOCAL"] = "needs the phone"
+	m.details = map[int]readings.Detail{
+		20:  in("one", "claude"),
+		21:  in("one", "/bin/bash", "-c", "eval 'pnpm test | tail'"),
+		22:  suite,
+		24:  in("one", "tail"),
+		30:  in("two", "java", "org.gradle.GradleDaemon"),
+		40:  in("one", "gopls"),
+		50:  {Args: []string{"firefox"}},
+		501: in("one", "go", "test"),
+	}
+	work := func(cpu time.Duration) []readings.Program {
+		return []readings.Program{
+			{PID: 20, PPID: 1, Name: "claude", CPU: time.Hour, Started: started},
+			{PID: 21, PPID: 20, Name: "bash", Started: started},
+			{PID: 22, PPID: 21, Name: "node", CPU: cpu / 4, Memory: 1 << 20, Started: started},
+			{PID: 23, PPID: 22, Name: "chrome", CPU: 3 * cpu / 4, Memory: 2 << 20, Started: started},
+			{PID: 24, PPID: 21, Name: "tail", Started: started},
+			{PID: 30, PPID: 1, Name: "java", Memory: 2 << 30, Started: started},
+			{PID: 40, PPID: 20, Name: "gopls", CPU: time.Second, Memory: 1 << 20, Started: started},
+			{PID: 50, PPID: 1, Name: "firefox", CPU: time.Hour, Started: started},
+		}
+	}
+	m.programs = work(2 * minute)
+	got := m.read().Local
+	want := []availability.LocalCommand{
+		{PID: 21, Session: "t3code/one", Command: "pnpm test", Script: "eval 'pnpm test | tail'", Reason: "needs the phone", Dir: "/repo", Started: started, Cores: 2, Memory: 3 << 20},
+		{PID: 30, Session: "t3code/two", Command: "java GradleDaemon", Dir: "/repo", Started: started, Memory: 2 << 30},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("Local = %+v, want %+v", got, want)
+	}
+
+	m.spend(10*time.Second, 0.5, 0)
+	m.programs = work(2*minute + 40*time.Second)
+	if got := m.read().Local; len(got) != 2 || got[0].Cores != 4 {
+		t.Errorf("10 seconds later Local = %+v, want 4 cores used since the last sample by the first", got)
 	}
 }

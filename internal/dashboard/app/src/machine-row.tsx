@@ -1,14 +1,14 @@
 import { Link } from "@tanstack/react-router"
 import { ChevronRight } from "lucide-react"
-import type { CurrentRun, Machine, Queued, Readings } from "./api.gen"
+import type { CurrentRun, LocalCommand, Machine, Queued, Readings } from "./api.gen"
 import { cn } from "./cn"
-import { count, known, projectName, shortPath, span } from "./format"
+import { count, known, projectName, shortPath, size, span } from "./format"
 import { InfoTip } from "./info"
 import { named } from "./known-settings"
 import { OutcomeIcon } from "./logged"
 import { Gauges } from "./meter"
 import { useNow } from "./now"
-import { Badge, Words } from "./ui"
+import { Badge, Prose, Words } from "./ui"
 
 export function Elapsed({ since }: { since: string }) {
   const now = useNow(1000)
@@ -139,6 +139,48 @@ function InQueue({ q }: { q: Queued }) {
   )
 }
 
+function Local({ c }: { c: LocalCommand }) {
+  return (
+    <li data-local={c.pid} className={work}>
+      <OutcomeIcon look="local" />
+      <div className="grid min-w-0 grid-cols-1 gap-0.5">
+        <code
+          data-command
+          title={c.title}
+          className="block truncate font-mono text-[0.8125rem] leading-snug font-medium"
+        >
+          {c.title}
+        </code>
+        <p className="flex min-w-0 text-xs text-muted-foreground [&>span+span]:before:whitespace-pre [&>span+span]:before:content-['_·_']">
+          <span data-session title={c.session} className="truncate sm:shrink-0">
+            {c.session_name}
+          </span>
+          {c.dir && (
+            <span title={c.dir} className="min-w-0 truncate max-sm:hidden">
+              {shortPath(c.dir)}
+            </span>
+          )}
+          {known(c.started) && (
+            <span className="shrink-0 tabular-nums">
+              <Elapsed since={c.started ?? ""} />
+            </span>
+          )}
+        </p>
+        {c.reason && (
+          <p data-reason className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
+            <span className="sr-only">Why here: </span>
+            <Prose text={c.reason} />
+          </p>
+        )}
+      </div>
+      <p className="grid text-right sm:pr-5 text-sm whitespace-nowrap tabular-nums">
+        <span>{c.cores.toFixed(1)} cores</span>
+        <span className="text-xs text-muted-foreground">{size(c.memory)}</span>
+      </p>
+    </li>
+  )
+}
+
 export function MachineRow({ m, queue }: { m: Machine; queue: Queued[] }) {
   const r = m.report
   const held = heldBack(m)
@@ -184,6 +226,18 @@ export function MachineRow({ m, queue }: { m: Machine; queue: Queued[] }) {
             <InQueue key={q.run} q={q} />
           ))}
         </ul>
+      )}
+      {m.local.length > 0 && (
+        <>
+          <h4 id={`local-${m.name}`} className="mt-3 text-xs text-muted-foreground">
+            Outside ibx
+          </h4>
+          <ul aria-labelledby={`local-${m.name}`} className="-mx-2 grid">
+            {m.local.map((c) => (
+              <Local key={c.pid} c={c} />
+            ))}
+          </ul>
+        </>
       )}
     </li>
   )

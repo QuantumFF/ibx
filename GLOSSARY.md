@@ -74,6 +74,14 @@ _Avoid_: Credential, environment variable, token
 One command that ibx executes for one Checkout, with its output, exit code and changed files.
 _Avoid_: Job, task, build
 
+**Session**:
+One conversation with a coding agent, such as a T3 Code thread or a Claude Code session. Every command the agent starts belongs to it.
+_Avoid_: Chat, conversation, thread (except in the name "T3 Code thread")
+
+**Local Command**:
+A command a Session started on its own computer outside ibx, because Routing kept it there or didn't take it for a heavy one.
+_Avoid_: Local run, external process
+
 **Part**:
 One share of a Run that is split across Machines.
 _Avoid_: Shard, slice

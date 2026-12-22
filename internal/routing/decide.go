@@ -108,7 +108,7 @@ func (sc *scan) call(args []string, depth int) {
 		if sc.local == "" {
 			sc.local, sc.why = localOnly(args)
 		}
-		if script, ok := shellScript(args); ok && depth < nestedShellDepth {
+		if script, ok := commandline.ShellScript(args); ok && depth < nestedShellDepth {
 			if f, err := parse(script); err == nil {
 				sc.file(f, depth+1)
 			}
@@ -163,21 +163,6 @@ func unescape(s string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
-}
-
-func shellScript(args []string) (string, bool) {
-	switch path.Base(args[0]) {
-	case "bash", "sh", "zsh", "dash", "ksh":
-	default:
-		return "", false
-	}
-	for i := 1; i < len(args)-1; i++ {
-		a := args[i]
-		if strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.HasSuffix(a, "c") {
-			return args[i+1], true
-		}
-	}
-	return "", false
 }
 
 func keepLocalValue(f *syntax.File) (value string, given bool) {
