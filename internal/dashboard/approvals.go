@@ -38,7 +38,7 @@ func (s *Server) approvals(url.Values) (any, error) {
 	}
 	s.desk.mu.Unlock()
 	for _, r := range requests {
-		shown := api.Approval{ID: r.ID, Summary: r.Summary, Machine: r.Machine, Detail: r.Detail}
+		shown := api.Approval{ID: r.ID, Summary: strings.TrimPrefix(r.Summary, r.File+": "), File: r.File, Machine: r.Machine, Detail: r.Detail}
 		for _, c := range r.Choices() {
 			label := "Approve"
 			if c.Answer != "y" {
@@ -75,9 +75,12 @@ func (s *Server) approve(a api.Approve) (string, error) {
 	if err != nil {
 		return "", errors.New("Not approved: " + err.Error())
 	}
-	text := "Approved: " + granted.Summary + "."
 	if granted.Machine == "" {
-		return text, nil
+		return "Approved the Project settings.", nil
+	}
+	text := "Approved on " + granted.Machine + "."
+	if a.Answer != "y" {
+		text = "Approved on every Machine."
 	}
 	next, err := s.desk.followUp(granted.Machine)
 	if err != nil {
@@ -93,7 +96,7 @@ func (d *desk) followUp(machine string) (string, error) {
 		return "", err
 	case next.Ask != nil:
 		d.ask(*next.Ask)
-		return " Type the sudo password below.", nil
+		return "", nil
 	case next.Said != "":
 		return " " + next.Said, nil
 	}

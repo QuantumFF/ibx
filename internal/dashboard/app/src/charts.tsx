@@ -21,20 +21,63 @@ import { useMachineColour } from "./pool-context"
 const hour = 3_600_000
 const minute = 60_000
 
-export type Series = { key: string; label: string; colour: string }
+export type Series = { key: string; label: string; colour: string; mark?: Mark }
 
-export function Legend({ items }: { items: { label: string; colour: string; value?: string }[] }) {
+type Mark = "square" | "hatched" | "circle" | "cross" | "triangle" | "line" | "dashes"
+
+const drawn: Partial<Record<Mark, string>> = {
+  circle: "M5 0.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9z",
+  cross: "M3.4 0h3.2v3.4H10v3.2H6.6V10H3.4V6.6H0V3.4h3.4z",
+  triangle: "M5 0.5L10 9.5H0z",
+  line: "M0 4h10v2H0z",
+  dashes: "M0 4h4v2H0zM6 4h4v2H6z",
+}
+
+function Key({ mark = "square", colour }: { mark?: Mark; colour: string }) {
+  const path = drawn[mark]
+  return path ? (
+    <svg aria-hidden="true" viewBox="0 0 10 10" className="size-2.5" fill={colour}>
+      <path d={path} />
+    </svg>
+  ) : (
+    <span
+      aria-hidden="true"
+      className={cn("size-2.5 rounded-[3px]", mark === "hatched" && "bg-failed")}
+      style={mark === "hatched" ? undefined : { background: colour }}
+    />
+  )
+}
+
+function Hatching() {
+  return (
+    <defs>
+      <pattern
+        id="failed"
+        width="5"
+        height="5"
+        patternUnits="userSpaceOnUse"
+        patternTransform="rotate(45)"
+      >
+        <rect width="5" height="5" fill="var(--destructive)" fillOpacity="0.4" />
+        <rect width="3" height="5" fill="var(--destructive)" />
+      </pattern>
+    </defs>
+  )
+}
+
+function fillOf(s: Series) {
+  return s.mark === "hatched" ? "url(#failed)" : `var(--color-${s.key})`
+}
+
+type LegendItem = { label: string; colour: string; mark?: Mark }
+
+export function Legend({ items }: { items: readonly LegendItem[] }) {
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
       {items.map((s) => (
         <li key={s.label} className="flex items-center gap-1.5 text-muted-foreground">
-          <span
-            aria-hidden="true"
-            className="size-2 rounded-[3px]"
-            style={{ background: s.colour }}
-          />
+          <Key mark={s.mark} colour={s.colour} />
           {s.label}
-          {s.value && <span className="text-foreground tabular-nums">{s.value}</span>}
         </li>
       ))}
     </ul>
@@ -103,7 +146,7 @@ const margin = { left: 0, right: 4, top: 6, bottom: 0 }
 
 export const outcomes: Series[] = [
   { key: "succeeded", label: "Succeeded", colour: "var(--ok)" },
-  { key: "failed", label: "Failed", colour: "var(--destructive)" },
+  { key: "failed", label: "Failed", colour: "var(--destructive)", mark: "hatched" },
 ]
 
 function spanTip(series: Series[], unit: number) {
@@ -133,6 +176,7 @@ export function RunsPerBucket({ activity, period }: { activity: Activity; period
     <>
       <ChartContainer config={configOf(outcomes)} className={plot}>
         <BarChart data={data} margin={margin} barCategoryGap="18%">
+          <Hatching />
           <CartesianGrid vertical={false} />
           <XAxis dataKey="from" tickLine={false} axisLine={false} minTickGap={32} />
           <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={28} />
@@ -145,7 +189,7 @@ export function RunsPerBucket({ activity, period }: { activity: Activity; period
               key={s.key}
               dataKey={s.key}
               stackId="runs"
-              fill={`var(--color-${s.key})`}
+              fill={fillOf(s)}
               isAnimationActive={false}
             />
           ))}
@@ -221,8 +265,13 @@ export function MachineTime({
 }
 
 export const trend: Series[] = [
-  { key: "median", label: "Median", colour: "var(--phase-command)" },
-  { key: "p95", label: "Slowest 5% take longer than", colour: "var(--phase-return)" },
+  { key: "median", label: "Median", colour: "var(--phase-command)", mark: "line" },
+  {
+    key: "p95",
+    label: "Slowest 5% take longer than",
+    colour: "var(--phase-return)",
+    mark: "dashes",
+  },
 ]
 
 export function DurationTrend({ activity, period }: { activity: Activity; period: string }) {
@@ -278,6 +327,7 @@ export function Lengths({ bands }: { bands: Band[] }) {
     <>
       <ChartContainer config={configOf(outcomes)} className={plot}>
         <BarChart data={bands} margin={margin} barCategoryGap="14%">
+          <Hatching />
           <CartesianGrid vertical={false} />
           <XAxis dataKey="label" tickLine={false} axisLine={false} interval={0} tickMargin={6} />
           <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={28} />
@@ -290,7 +340,7 @@ export function Lengths({ bands }: { bands: Band[] }) {
               key={s.key}
               dataKey={s.key}
               stackId="runs"
-              fill={`var(--color-${s.key})`}
+              fill={fillOf(s)}
               isAnimationActive={false}
             />
           ))}
@@ -366,12 +416,12 @@ export function Shareline({
 type Dot = { at: number; took: number; run: string; title: string; outcome: string }
 
 const marks = [
-  { outcome: "ok", label: "Succeeded", colour: "var(--ok)", shape: "circle" },
-  { outcome: "failed", label: "Failed", colour: "var(--destructive)", shape: "cross" },
-  { outcome: "broke", label: "ibx error", colour: "var(--warn)", shape: "triangle" },
+  { outcome: "ok", label: "Succeeded", colour: "var(--ok)", mark: "circle" },
+  { outcome: "failed", label: "Failed", colour: "var(--destructive)", mark: "cross" },
+  { outcome: "broke", label: "ibx error", colour: "var(--warn)", mark: "triangle" },
 ] as const
 
-export const markLegend = marks.map(({ label, colour }) => ({ label, colour }))
+export const markLegend: readonly LegendItem[] = marks
 
 function DotTip({ payload }: { payload?: readonly { payload?: Dot }[] }) {
   const dot = payload?.[0]?.payload
@@ -442,7 +492,7 @@ export function RunDots({ runs, open }: { runs: LoggedRun[]; open: (run: string)
               data={dots.filter((d) => d.outcome === m.outcome)}
               fill={m.colour}
               fillOpacity={0.85}
-              shape={m.shape}
+              shape={m.mark}
               isAnimationActive={false}
               className="cursor-pointer"
               onClick={(dot) => {
@@ -459,6 +509,11 @@ export function RunDots({ runs, open }: { runs: LoggedRun[]; open: (run: string)
   )
 }
 
+export const pastLegend: readonly LegendItem[] = [
+  ...outcomes,
+  { label: "Median", colour: "var(--muted-foreground)", mark: "dashes" },
+]
+
 export function PastRuns({ past, shown }: { past: PastRun[]; shown: string }) {
   const data = past.map((p) => ({ ...p, took: p.took_ms / minute }))
   const usual = [...past].sort((a, b) => a.took_ms - b.took_ms)[Math.floor(past.length / 2)]
@@ -474,6 +529,7 @@ export function PastRuns({ past, shown }: { past: PastRun[]; shown: string }) {
           barCategoryGap="16%"
           accessibilityLayer={false}
         >
+          <Hatching />
           <YAxis
             tickLine={false}
             axisLine={false}
@@ -514,7 +570,7 @@ export function PastRuns({ past, shown }: { past: PastRun[]; shown: string }) {
                 height: number
                 payload: PastRun
               }
-              const colour = payload.outcome === "ok" ? "var(--ok)" : "var(--destructive)"
+              const colour = payload.outcome === "ok" ? "var(--ok)" : "url(#failed)"
               const here = payload.run === shown
               return (
                 <rect
@@ -524,7 +580,7 @@ export function PastRuns({ past, shown }: { past: PastRun[]; shown: string }) {
                   height={Math.max(1, height)}
                   rx={2}
                   fill={colour}
-                  fillOpacity={here ? 1 : 0.45}
+                  fillOpacity={here ? 1 : 0.6}
                   stroke={here ? "var(--foreground)" : "none"}
                 />
               )

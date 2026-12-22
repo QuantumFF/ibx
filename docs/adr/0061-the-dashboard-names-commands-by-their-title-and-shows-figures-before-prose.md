@@ -18,7 +18,7 @@ A Machine's report carries the disk that holds its Mirrors, from [ADR 0020](0020
 
 - A page starts with its state: figures, meters and badges. An explanation goes behind the information button beside the figure it explains, and a page has no introduction.
 - Each Machine keeps one colour in every chart, given by its place in the Pool.
-- Colour never carries a meaning alone. An outcome has an icon and a word, a mark in a chart has a shape, and each chart has a visually hidden table.
+- Colour never carries a meaning alone. An outcome has an icon and a word, a mark in a chart has a shape, a failed bar is hatched, and each chart has a visually hidden table.
 - Charts answer a question a person has: whether Runs fail more than before, which Machine does the work and when, how long Runs take, where the time goes, and what stays on the Sender and why.
 - A list and the thing chosen from it sit side by side on Machines and Projects, with the choice in the address, instead of every form on one long page.
 

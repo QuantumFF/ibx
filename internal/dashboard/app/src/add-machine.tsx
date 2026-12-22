@@ -1,13 +1,15 @@
 import { Button } from "@ui-sdk/react/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
-import { type FormEvent, useEffect, useRef, useState } from "react"
+import { Check, X } from "lucide-react"
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react"
 import { ask, useAct } from "./act"
-import type { MachineCheck, NamedMachine, Suggestions } from "./api.gen"
+import type { Install, MachineCheck, NamedMachine, Suggestions } from "./api.gen"
 import { cn } from "./cn"
 import { button, control, primary, smallButton } from "./controls"
+import { size } from "./format"
 import { useTerminal } from "./terminal"
-import { Callout, card, Panel } from "./ui"
+import { Breakable, Callout, card, Panel } from "./ui"
 
 function useSuggestions() {
   const [suggestions, setSuggestions] = useState<Suggestions>()
@@ -28,6 +30,47 @@ function verdict(check: MachineCheck) {
   return check.problem ? `${check.machine} can't join yet` : `${check.machine} is ready to join`
 }
 
+function Row({ term, children }: { term: string; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 py-2 first:pt-0">
+      <dt className="shrink-0">{term}</dt>
+      <dd className="flex flex-wrap justify-end gap-x-3 gap-y-1 text-right text-muted-foreground tabular-nums [overflow-wrap:anywhere]">
+        {children}
+      </dd>
+    </div>
+  )
+}
+
+function InstallPlan({ install }: { install: Install }) {
+  const parts = [
+    {
+      what: "Helper",
+      note: install.present ? "already there" : size(install.size),
+      at: install.helper,
+    },
+    { what: "Mirrors", note: "as Runs need them", at: install.mirrors },
+    { what: "Run records", note: "as Runs need them", at: install.records },
+  ]
+  return (
+    <div className="grid content-start gap-3">
+      <h3 className="text-xs text-muted-foreground">What ibx will install</h3>
+      <ul className="grid divide-y">
+        {parts.map((p) => (
+          <li key={p.what} className="grid gap-0.5 py-2 first:pt-0">
+            <span className="flex items-baseline justify-between gap-4">
+              {p.what}
+              <span className="text-xs text-muted-foreground">{p.note}</span>
+            </span>
+            <code className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">
+              <Breakable text={p.at} />
+            </code>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function CheckReport({
   check,
   terminal,
@@ -46,16 +89,41 @@ function CheckReport({
   }
   return (
     <section aria-labelledby="check-heading" className={cn(card, "overflow-hidden")}>
-      <h2 id="check-heading" className="px-4 py-3 text-[0.9375rem] font-semibold lg:px-5">
+      <h2 id="check-heading" className="px-4 pt-4 text-[0.9375rem] font-semibold lg:px-5">
         {verdict(check)}
       </h2>
-      <pre
-        data-check
-        className="overflow-x-auto border-y bg-background px-4 py-3 font-mono text-[0.8125rem] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] lg:px-5"
-      >
-        {check.report}
-      </pre>
-      <div className="grid gap-3 px-4 py-3 lg:px-5">
+      <div data-check className="grid gap-x-10 gap-y-5 px-4 py-4 lg:grid-cols-2 lg:px-5">
+        <div className="grid content-start gap-3">
+          <h3 className="text-xs text-muted-foreground">What ibx found</h3>
+          <dl className="grid divide-y">
+            <Row term="Connection">SSH works</Row>
+            <Row term="System">{check.system}</Row>
+            <Row term="Tools">
+              {check.tools.map((t) => (
+                <span key={t.name} className="inline-flex items-center gap-1 font-mono text-xs">
+                  {t.found ? (
+                    <Check aria-hidden="true" className="size-3.5 text-ok" />
+                  ) : (
+                    <X aria-hidden="true" className="size-3.5 text-destructive" />
+                  )}
+                  {t.name}
+                  <span className={t.found ? "sr-only" : "text-destructive"}>
+                    {t.found ? "found" : "missing"}
+                  </span>
+                </span>
+              ))}
+            </Row>
+            <Row term="Storage">
+              {size(check.disk_free)} free of {size(check.disk_total)}
+            </Row>
+            <Row term="Memory">
+              {size(check.memory_free)} free of {size(check.memory_all)}
+            </Row>
+          </dl>
+        </div>
+        {check.install && <InstallPlan install={check.install} />}
+      </div>
+      <div className="grid gap-3 border-t px-4 py-3 lg:px-5">
         {check.problem && <p className="text-destructive">{check.problem}</p>}
         {check.approvable && terminal && (
           <p className="flex flex-wrap gap-2">

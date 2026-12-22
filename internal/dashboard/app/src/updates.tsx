@@ -113,8 +113,7 @@ function Installed({ state }: { state: State }) {
             <Callout tone="warn">
               <p data-restart>
                 This dashboard still runs <Build id={state.running} />. Start{" "}
-                <code className="font-mono">ibx dashboard</code> again to use{" "}
-                <Build id={state.installed} />.
+                <code className="font-mono">ibx dashboard</code> again to use the installed build.
               </p>
             </Callout>
           )}
@@ -142,7 +141,7 @@ function Installed({ state }: { state: State }) {
           </Fact>
         )}
         {state.updated && (
-          <Fact term="Installed">
+          <Fact term="Updated">
             <Moment time={state.updated} now={now} />
           </Fact>
         )}

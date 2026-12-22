@@ -200,10 +200,11 @@ function RightNow({ pool }: { pool: PoolData }) {
           icon={HardDrive}
           info="Space left on the disks that hold the Mirrors, summed over the Machines that answered."
           value={storage.total > 0 ? size(storage.free) : "–"}
+          of={storage.total > 0 ? `of ${size(storage.total)}` : undefined}
         >
           {storage.fullest ? (
             <span className={cn(storage.fullest.r.disk_percent >= 90 && "text-warn")}>
-              least on {storage.fullest.name}, {size(storage.fullest.r.disk_free)}
+              {storage.fullest.name} is {storage.fullest.r.disk_percent}% full
             </span>
           ) : (
             "not reported"
@@ -447,7 +448,7 @@ function Shares({
                 className="bg-busy"
                 style={{ width: `${((s.runs - s.failed) / most) * 100}%` }}
               />
-              <span className="bg-destructive" style={{ width: `${(s.failed / most) * 100}%` }} />
+              <span className="bg-failed" style={{ width: `${(s.failed / most) * 100}%` }} />
             </span>
             <p className="flex justify-between gap-3 text-xs text-muted-foreground tabular-nums">
               <span>median {span(s.median_ms)}</span>
@@ -465,14 +466,14 @@ const cell = "py-2.5 pl-4 text-right tabular-nums"
 function Commands({ stats, now }: { stats: Stats; now: number }) {
   const most = Math.max(1, ...stats.commands.map((c) => c.runs))
   return (
-    <Panel id="commands" title="Commands run most" className="xl:col-span-2">
+    <Panel id="commands" title="Commands run most">
       <table className="w-full table-fixed">
         <thead className="border-b text-xs text-muted-foreground [&_th]:pb-2 [&_th]:font-normal">
           <tr>
             <th scope="col" className="text-left">
               Command
             </th>
-            <th scope="col" className="w-14 pl-4 text-right sm:w-36 sm:text-left">
+            <th scope="col" className="w-14 pl-4 text-right sm:w-36 sm:text-left xl:w-80">
               Runs
             </th>
             <th scope="col" className="w-16 pl-4 text-right sm:w-20">
@@ -676,12 +677,10 @@ function Past({ stats, chosen, now }: { stats: Stats; chosen: string; now: numbe
             />
             <Shares id="by-agent" title="By agent" shares={stats.by_agent} name={(s) => s.name} />
           </div>
-          <div className="grid items-start gap-4 xl:grid-cols-3">
-            <Commands stats={stats} now={now} />
-            <div className="grid gap-4">
-              <Phases stats={stats} />
-              {stats.kept.length > 0 && <KeptHere stats={stats} />}
-            </div>
+          <Commands stats={stats} now={now} />
+          <div className={cn("grid gap-4", stats.kept.length > 0 && "lg:grid-cols-2")}>
+            <Phases stats={stats} />
+            {stats.kept.length > 0 && <KeptHere stats={stats} />}
           </div>
         </>
       )}
@@ -698,20 +697,20 @@ export function Pool() {
   const asked = stats?.periods.find((each) => each.name === period)
   const p = pool.data
   const ran = stats && stats.recent.length > 0
+  const same = pool.problem !== "" && pool.problem === live.problem
+  const problems = [
+    { what: same ? "the Pool or the Run log" : "the Pool", why: pool.problem },
+    { what: "the Run log", why: same ? "" : live.problem },
+  ].filter(({ why }) => why)
   return (
     <>
       <PageHead title="Pool" />
       <div className="grid gap-4">
-        {pool.problem && (
-          <Callout tone="bad" alert>
-            <strong className="font-semibold">ibx couldn't read the Pool.</strong> {pool.problem}
+        {problems.map(({ what, why }) => (
+          <Callout key={what} tone="bad" alert>
+            <strong className="font-semibold">ibx couldn't read {what}.</strong> {why}
           </Callout>
-        )}
-        {live.problem && (
-          <Callout tone="bad" alert>
-            <strong className="font-semibold">ibx couldn't read the Run log.</strong> {live.problem}
-          </Callout>
-        )}
+        ))}
         {p && <Attention pool={p} />}
         {!p && !pool.problem && <Loading what="the Pool" tiles={5} rows={5} />}
         {p?.machines.length === 0 && (

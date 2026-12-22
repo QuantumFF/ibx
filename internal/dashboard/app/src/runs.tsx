@@ -3,7 +3,7 @@ import { Button } from "@ui-sdk/react/button"
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible"
 import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
-import { ListFilter, Search, SearchX, X } from "lucide-react"
+import { ChartScatter, ChevronDown, ListFilter, Search, SearchX, X } from "lucide-react"
 import { type FormEvent, useState } from "react"
 import type { Runs as Found, LoggedRun } from "./api.gen"
 import { Legend, markLegend, RunDots } from "./charts"
@@ -11,7 +11,7 @@ import { cn } from "./cn"
 import { button, Choice, control, primary, Segments } from "./controls"
 import { count, dayOf, share, shortPath, span } from "./format"
 import { useLive } from "./live"
-import { LoggedRunHead, LoggedRunRow, longestOf, newestFirst } from "./logged"
+import { KeptHead, KeptRow, LoggedRunHead, LoggedRunRow, longestOf, newestFirst } from "./logged"
 import { useNow } from "./now"
 import { Callout, card, Empty, Loading, PageHead } from "./ui"
 
@@ -81,6 +81,8 @@ const recent = [
   { label: "30 days", since: "720h" },
 ]
 
+type Applied = { name: keyof Draft; label: string; value?: string }
+
 type Draft = Record<(typeof searchFields)[number], string>
 
 function draftOf(search: RunsSearch): Draft {
@@ -110,8 +112,20 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
   }
   const problem = found?.problem ?? ""
   const listed = results.some((r) => r.value === fields.exit)
-  const beyond = [search.since, search.until, listed ? "" : fields.exit].filter(Boolean).length
-  const hidden = beyond + [search.machine, search.checkout, search.exit].filter(Boolean).length
+  const preset = recent.some((r) => r.since === search.since)
+  const typed = !results.some((r) => r.value === (search.exit ?? ""))
+  const applied: Applied[] = [
+    { name: "machine", label: "Machine", value: search.machine },
+    {
+      name: "checkout",
+      label: "Checkout",
+      value: search.checkout && shortPath(search.checkout),
+    },
+    { name: "since", label: "After", value: preset ? undefined : search.since },
+    { name: "until", label: "Before", value: search.until },
+    { name: "exit", label: "Exit code", value: typed ? search.exit : undefined },
+  ]
+  const chips = applied.filter((a) => a.value)
   const text = (name: "exit" | "since" | "until", label: string, placeholder: string) => (
     <Field
       invalid={misread(problem, search[name] ?? "")}
@@ -137,7 +151,10 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
   return (
     <search aria-label="Runs in the log">
       <form onSubmit={submit}>
-        <Collapsible defaultOpen={beyond > 0} className={cn(card, "grid gap-3 p-3")}>
+        <Collapsible
+          defaultOpen={typed || Boolean(search.until) || (Boolean(search.since) && !preset)}
+          className={cn(card, "grid gap-3 p-3")}
+        >
           <div className="flex items-center gap-2">
             <div className="relative min-w-24 flex-1">
               <Search
@@ -152,20 +169,20 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
                 placeholder="Search commands"
                 value={fields.command}
                 onValueChange={(value) => type("command", value)}
-                className={cn(control, "pl-9")}
+                className={cn(control, "pl-9 max-sm:pr-1")}
               />
             </div>
             <CollapsibleTrigger id="more-filters" className={cn(button, "max-sm:px-2.5")}>
               <ListFilter aria-hidden="true" />
               <span className="max-sm:sr-only">Filters</span>
-              {hidden > 0 && (
+              {chips.length > 0 && (
                 <span className="rounded-full bg-primary px-1.5 text-xs leading-5 text-primary-foreground tabular-nums">
-                  {hidden}
+                  {chips.length}
                   <span className="sr-only"> in use</span>
                 </span>
               )}
             </CollapsibleTrigger>
-            <Button type="submit" className={primary}>
+            <Button type="submit" className={cn(primary, "max-sm:px-3")}>
               Search
             </Button>
           </div>
@@ -224,7 +241,7 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
                 </li>
               ))}
             </ul>
-            {(hidden > 0 || search.command) && (
+            {Object.keys(search).some((name) => name !== "kind") && (
               <Link
                 id="clear-filters"
                 to="/runs"
@@ -236,6 +253,24 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
               </Link>
             )}
           </div>
+          {chips.length > 0 && (
+            <ul aria-label="Filters in use" className="flex flex-wrap gap-2 border-t pt-3">
+              {chips.map((a) => (
+                <li key={a.name}>
+                  <Button
+                    id={`remove-${a.name}`}
+                    onClick={() => go({ [a.name]: "" })}
+                    className="flex h-8 items-center gap-1.5 rounded-full border border-input bg-accent pr-2.5 pl-3 text-xs outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring [&>svg]:size-3.5"
+                  >
+                    <span className="sr-only">Remove </span>
+                    <span className="text-muted-foreground">{a.label}</span>
+                    <span className="max-w-60 truncate font-medium">{a.value}</span>
+                    <X aria-hidden="true" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
         </Collapsible>
       </form>
     </search>
@@ -251,14 +286,45 @@ function Matched({ found }: { found: Found }) {
     { term: "Machine time", value: m.runs ? span(m.spent_ms) : "–" },
   ]
   return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:flex sm:gap-x-10">
+    <dl className="grid w-full grid-cols-[auto_auto_auto_auto] justify-between gap-x-3 sm:flex sm:w-auto sm:justify-start sm:gap-x-10">
       {figures.map((f) => (
         <div key={f.term} className="grid gap-0.5">
           <dt className="text-xs text-muted-foreground">{f.term}</dt>
-          <dd className="text-lg leading-tight font-semibold tabular-nums">{f.value}</dd>
+          <dd className="leading-tight font-semibold tabular-nums sm:text-lg">{f.value}</dd>
         </div>
       ))}
     </dl>
+  )
+}
+
+function Lasted({ runs, of }: { runs: LoggedRun[]; of: number }) {
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const newest = runs.length < of ? `newest ${runs.length} of ${of.toLocaleString("en-GB")}` : ""
+  return (
+    <section aria-label="How long Runs took" className="grid gap-3 border-t pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 className="text-xs text-muted-foreground max-sm:hidden">
+          How long each took{newest && `, ${newest}`}
+        </h2>
+        <Button
+          id="show-lasted"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="flex w-full items-center gap-2 rounded-sm text-xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring sm:hidden [&>svg]:size-4"
+        >
+          <ChartScatter aria-hidden="true" />
+          How long each took{newest && `, ${newest}`}
+          <ChevronDown aria-hidden="true" className={cn("ml-auto", open && "rotate-180")} />
+        </Button>
+        <div className={open ? "" : "max-sm:hidden"}>
+          <Legend items={markLegend} />
+        </div>
+      </div>
+      <div className={open ? "" : "max-sm:hidden"}>
+        <RunDots runs={runs} open={(id) => navigate({ to: "/run", search: { id } })} />
+      </div>
+    </section>
   )
 }
 
@@ -283,7 +349,6 @@ function kindAsked(kind?: string) {
 }
 
 export function Runs({ search }: { search: RunsSearch }) {
-  const navigate = useNavigate()
   const now = useNow()
   const address = JSON.stringify(search)
   const [shown, setShown] = useState({ address, n: page })
@@ -295,6 +360,7 @@ export function Runs({ search }: { search: RunsSearch }) {
   const runs = newestFirst(found?.found ?? [])
   const longest = longestOf(runs)
   const ran = runs.filter((r) => r.kind === "run")
+  const kept = search.kind === "local"
   return (
     <>
       <PageHead title="Runs">
@@ -321,32 +387,33 @@ export function Runs({ search }: { search: RunsSearch }) {
               </Empty>
             ) : (
               <>
-                {ran.length > 1 && search.kind !== "local" && (
+                {ran.length > 1 && !kept && (
                   <div className="grid gap-4 border-b p-4 lg:p-5">
-                    <div className="flex flex-wrap items-start justify-between gap-4">
-                      <Matched found={found} />
-                      <Legend items={markLegend} />
-                    </div>
-                    <RunDots runs={ran} open={(id) => navigate({ to: "/run", search: { id } })} />
+                    <Matched found={found} />
+                    <Lasted runs={ran} of={found.matched.runs} />
                   </div>
                 )}
                 <div className="px-2 pt-4 pb-3 lg:px-3">
-                  <LoggedRunHead />
+                  {kept ? <KeptHead /> : <LoggedRunHead />}
                   {byDay(runs, now).map(({ day, runs: of }) => (
                     <section key={day} aria-label={day}>
                       <h2 className="px-2 pt-4 pb-1 text-xs font-medium text-muted-foreground">
                         {day}
                       </h2>
                       <ul className="grid">
-                        {of.map((run) => (
-                          <LoggedRunRow
-                            key={`${run.run}-${run.start}`}
-                            run={run}
-                            now={now}
-                            longest={longest}
-                            byClock
-                          />
-                        ))}
+                        {of.map((run) =>
+                          kept ? (
+                            <KeptRow key={`${run.command}-${run.start}`} run={run} />
+                          ) : (
+                            <LoggedRunRow
+                              key={`${run.run}-${run.start}`}
+                              run={run}
+                              now={now}
+                              longest={longest}
+                              byClock
+                            />
+                          ),
+                        )}
                       </ul>
                     </section>
                   ))}

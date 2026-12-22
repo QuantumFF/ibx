@@ -25,7 +25,7 @@ export function StatusLine({ notice, dismiss }: { notice?: Notice; dismiss: () =
     <div
       data-shown={notice !== undefined}
       data-problem={notice?.problem ?? false}
-      className="fixed inset-x-3 top-2 z-50 mx-auto flex w-fit max-w-xl items-center gap-2 lg:top-3 rounded-xl [overflow-wrap:anywhere] data-[shown=true]:border data-[shown=true]:bg-popover data-[shown=true]:py-2 data-[shown=true]:pr-2 data-[shown=true]:pl-4 data-[shown=true]:shadow-2xl data-[problem=false]:border-busy/50 data-[problem=true]:border-destructive"
+      className="fixed inset-x-3 top-1 z-50 mx-auto flex w-fit max-w-xl items-center gap-2 lg:top-3 rounded-xl [overflow-wrap:anywhere] data-[shown=true]:border data-[shown=true]:bg-popover data-[shown=true]:py-0.5 lg:data-[shown=true]:py-2 data-[shown=true]:pr-2 data-[shown=true]:pl-4 data-[shown=true]:shadow-2xl data-[problem=false]:border-busy/50 data-[problem=true]:border-destructive"
     >
       <p
         id="notice"

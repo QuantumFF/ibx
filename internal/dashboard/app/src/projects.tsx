@@ -125,14 +125,22 @@ function CheckoutRow({ checkout, id, only }: { checkout: Checkout; id: string; o
               <h3 className="min-w-0 font-medium [overflow-wrap:anywhere]" title={checkout.root}>
                 <Path path={checkout.root} />
               </h3>
-              <Badge tone={standing.tone} dot>
-                {standing.label}
-              </Badge>
+              <span data-trust title={checkout.trust}>
+                <Badge tone={standing.tone} dot>
+                  {standing.label}
+                </Badge>
+              </span>
+              {checkout.standing === "waiting" && (
+                <Link to="/approvals" className={cn(textLink, "text-xs text-warn")}>
+                  Review it
+                </Link>
+              )}
             </div>
-            <p data-trust className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
-              {checkout.trust.replaceAll(`${checkout.root}/`, "")}
-              {checkout.problem && `. ${checkout.problem}`}
-            </p>
+            {checkout.problem && (
+              <p className="text-xs [overflow-wrap:anywhere] text-destructive">
+                {checkout.problem}
+              </p>
+            )}
             {checkout.withheld.length > 0 && (
               <p
                 data-withheld

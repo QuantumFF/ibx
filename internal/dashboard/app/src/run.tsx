@@ -3,10 +3,10 @@ import { Button } from "@ui-sdk/react/button"
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible"
 import { ScrollArea, ScrollAreaContent, ScrollAreaViewport } from "@ui-sdk/react/scroll-area"
 import { ChevronDown, ChevronRight, SearchX, Square } from "lucide-react"
-import type { ReactNode } from "react"
+import { type ReactNode, useState } from "react"
 import { useAct } from "./act"
 import type { Chunk, LoggedRun, Output, Segment, Run as Shown, Stop } from "./api.gen"
-import { PastRuns } from "./charts"
+import { Legend, PastRuns, pastLegend } from "./charts"
 import { cn } from "./cn"
 import { destructive, textLink } from "./controls"
 import { CopyButton } from "./copy"
@@ -15,7 +15,19 @@ import { useLive } from "./live"
 import { lookOf, Marks, OutcomeIcon, phaseColour, result } from "./logged"
 import { Elapsed } from "./machine-row"
 import { useNow } from "./now"
-import { Badge, Callout, card, Empty, Fact, Loading, MachineName, Moment, Panel, Path } from "./ui"
+import {
+  Badge,
+  Callout,
+  card,
+  Empty,
+  Fact,
+  Loading,
+  MachineName,
+  Moment,
+  Panel,
+  Path,
+  Words,
+} from "./ui"
 
 export type RunSearch = { id: string }
 
@@ -80,7 +92,7 @@ function OutputPane({ id, o }: { id: string; o: Output }) {
           <ScrollAreaViewport
             role="region"
             aria-label="Output of the Run"
-            className="max-h-[min(38rem,65dvh)] overflow-auto bg-background px-4 py-3 outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
+            className="max-h-[calc(round(down,min(38rem,65dvh),1lh)+0.75rem)] overflow-auto bg-background px-4 py-3 font-mono text-[0.8125rem] leading-relaxed outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
           >
             <ScrollAreaContent>
               <pre
@@ -219,55 +231,80 @@ const tones: Record<string, string> = {
 
 function Facts({ head, shown }: { head: Head; shown: Shown }) {
   const now = useNow()
+  const [open, setOpen] = useState(false)
   const { output: o, logged: l } = shown
   const checkout = l?.checkout || o?.checkout
   const from = l?.sender || o?.from
+  const more = open ? "" : "max-sm:hidden"
   return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t p-4 sm:grid-cols-3 lg:p-5 xl:grid-cols-7">
-      {head.machine && (
-        <Fact term="Machine">
-          <Link
-            to="/machines"
-            search={{ machine: head.machine }}
-            className="rounded-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
-          >
-            <MachineName name={head.machine} />
-          </Link>
+    <div className="relative border-t">
+      <dl
+        id="facts"
+        className="grid grid-cols-3 gap-x-4 gap-y-4 p-4 max-sm:pb-3 lg:gap-x-6 lg:p-5 xl:grid-cols-7"
+      >
+        {head.machine && (
+          <Fact term="Machine">
+            <Link
+              to="/machines"
+              search={{ machine: head.machine }}
+              className="rounded-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
+            >
+              <MachineName name={head.machine} />
+            </Link>
+          </Fact>
+        )}
+        <Fact term={head.took === undefined ? "Running for" : "Took"}>
+          <span className="tabular-nums">
+            {head.took !== undefined ? (
+              span(head.took)
+            ) : known(head.started) ? (
+              <Elapsed since={head.started ?? ""} />
+            ) : (
+              "–"
+            )}
+          </span>
         </Fact>
+        {head.started && known(head.started) && (
+          <Fact term="Started">
+            <Moment time={head.started} now={now} />
+          </Fact>
+        )}
+        {checkout && (
+          <Fact term="Checkout" className={cn("col-span-3 sm:col-span-2", more)}>
+            <Link
+              to="/runs"
+              search={{ checkout }}
+              title={checkout}
+              className="line-clamp-3 rounded-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
+            >
+              <Path path={checkout} />
+            </Link>
+          </Fact>
+        )}
+        {(l?.agent || from) && (
+          <Fact term="Sent by" className={cn("max-sm:col-span-2", more)}>
+            {[l?.agent, from].filter(Boolean).join(" on ")}
+          </Fact>
+        )}
+        {l && l.peak_memory > 0 && (
+          <Fact term="Peak memory" className={more}>
+            {size(l.peak_memory)}
+          </Fact>
+        )}
+      </dl>
+      {(checkout || from) && (
+        <Button
+          id="more-facts"
+          aria-expanded={open}
+          aria-controls="facts"
+          onClick={() => setOpen(!open)}
+          className="flex w-full items-center justify-center gap-1.5 border-t py-2 text-xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset sm:hidden"
+        >
+          {open ? "Fewer details" : "Checkout, Sender and memory"}
+          <ChevronDown aria-hidden="true" className={cn("size-3.5", open && "rotate-180")} />
+        </Button>
       )}
-      <Fact term={head.took === undefined ? "Running for" : "Took"}>
-        <span className="tabular-nums">
-          {head.took !== undefined ? (
-            span(head.took)
-          ) : known(head.started) ? (
-            <Elapsed since={head.started ?? ""} />
-          ) : (
-            "–"
-          )}
-        </span>
-      </Fact>
-      {head.started && known(head.started) && (
-        <Fact term="Started">
-          <Moment time={head.started} now={now} />
-        </Fact>
-      )}
-      {checkout && (
-        <Fact term="Checkout" wide>
-          <Link
-            to="/runs"
-            search={{ checkout }}
-            title={checkout}
-            className="line-clamp-3 rounded-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
-          >
-            <Path path={checkout} />
-          </Link>
-        </Fact>
-      )}
-      {(l?.agent || from) && (
-        <Fact term="Sent by">{[l?.agent, from].filter(Boolean).join(" on ")}</Fact>
-      )}
-      {l && l.peak_memory > 0 && <Fact term="Peak memory">{size(l.peak_memory)}</Fact>}
-    </dl>
+    </div>
   )
 }
 
@@ -289,7 +326,7 @@ function Header({ shown, head }: { shown: Shown; head: Head }) {
             title={head.title}
             className="line-clamp-3 font-mono text-base leading-snug font-semibold [overflow-wrap:anywhere] lg:text-lg"
           >
-            {head.title}
+            <Words text={head.title} />
           </h1>
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={tones[head.look]}>{head.said}</Badge>
@@ -344,9 +381,9 @@ function Side({ shown, wide }: { shown: Shown; wide: boolean }) {
         }
       >
         <PastRuns past={past} shown={shown.id} />
-        <p className="mt-2 text-xs text-muted-foreground">
-          The dashed line is the median. Red ones failed.
-        </p>
+        <div className="mt-3">
+          <Legend items={pastLegend} />
+        </div>
       </Panel>,
     )
   }

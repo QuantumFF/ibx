@@ -28,6 +28,7 @@ export interface PasswordStep {
 export interface Approval {
   id: string;
   summary: string;
+  file: string;
   machine: string;
   detail: string;
   choices: Choice[];
@@ -100,9 +101,26 @@ export interface NamedMachine {
 }
 export interface MachineCheck {
   machine: string;
-  report: string;
+  system: string;
+  tools: Tool[];
+  disk_free: number /* uint64 */;
+  disk_total: number /* uint64 */;
+  memory_free: number /* uint64 */;
+  memory_all: number /* uint64 */;
+  install?: Install;
   problem: string;
   approvable: boolean;
+}
+export interface Tool {
+  name: string;
+  found: boolean;
+}
+export interface Install {
+  helper: string;
+  size: number /* int64 */;
+  present: boolean;
+  mirrors: string;
+  records: string;
 }
 export interface RemoveMachine {
   machine: string;

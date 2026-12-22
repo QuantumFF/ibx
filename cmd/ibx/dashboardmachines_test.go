@@ -148,7 +148,7 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 	}
 
 	check := checkFromPage(t, ctx, m.Name)
-	for _, want := range []string{"Connected to " + m.Name + " over SSH", "Tools: bash found, rsync found, base64 found", "ibx will install:", "the helper"} {
+	for _, want := range []string{"SSH works", "bash", "rsync", "base64", "What ibx will install", "Helper", "Mirrors", "Run records"} {
 		if !strings.Contains(check, want) {
 			t.Errorf("the check says %q, want it to say %q", check, want)
 		}
@@ -438,7 +438,7 @@ func TestADashboardWithoutATerminalChecksAMachineButDoesntAddIt(t *testing.T) {
 	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/machines?add=true")), chromedp.WaitVisible(chromedp.ID("add-name"))); err != nil {
 		t.Fatalf("opening the Machines page: %v", err)
 	}
-	if check := checkFromPage(t, ctx, m.Name); !strings.Contains(check, "ibx will install:") {
+	if check := checkFromPage(t, ctx, m.Name); !strings.Contains(check, "What ibx will install") {
 		t.Errorf("the check says %q, want what ibx would install", check)
 	}
 	page, err := chromedp.Run(ctx, chromedp.Text(chromedp.ID("content")))

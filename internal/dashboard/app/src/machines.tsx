@@ -76,8 +76,7 @@ function RemoveButton({
       gone()
     }
   }
-  const question = forget ? `Take ${machine} out of the Pool?` : `Remove ${machine}?`
-  const answer = forget ? `Take ${machine} out of the Pool` : `Remove ${machine}`
+  const answer = forget ? `Forget ${machine}` : `Remove ${machine}`
   return (
     <AlertDialog pendingAnnouncement={`Removing ${machine}`}>
       <AlertDialogTrigger
@@ -96,7 +95,7 @@ function RemoveButton({
         finalFocus={() => (removed.current ? document.getElementById("notice") : trigger.current)}
         className="fixed inset-0 z-50 m-auto grid h-fit w-[calc(100%-2rem)] max-w-md gap-4 rounded-xl border bg-popover p-6 text-popover-foreground shadow-2xl outline-none [overflow-wrap:anywhere]"
       >
-        <AlertDialogTitle className="text-lg font-semibold">{question}</AlertDialogTitle>
+        <AlertDialogTitle className="text-lg font-semibold">{answer}?</AlertDialogTitle>
         <AlertDialogDescription className="text-muted-foreground">
           {forget
             ? `ibx forgets ${machine} on this computer and leaves its Mirrors and helper on it.`
@@ -115,6 +114,39 @@ function RemoveButton({
         </p>
       </AlertDialogContent>
     </AlertDialog>
+  )
+}
+
+function Leaving({
+  does,
+  effect,
+  children,
+}: {
+  does: string
+  effect: string
+  children: ReactNode
+}) {
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-3 p-4 lg:px-5">
+      <div className="grid gap-0.5">
+        <p className="font-medium">{does}</p>
+        <p className="text-xs text-muted-foreground">{effect}</p>
+      </div>
+      {children}
+    </li>
+  )
+}
+
+function MirrorPlace({ checkout }: { checkout: string }) {
+  const path = homePath(checkout)
+  const cut = path.lastIndexOf("/")
+  return (
+    <>
+      <span className="block truncate font-medium">{path.slice(cut + 1)}</span>
+      <span className="block truncate text-xs text-muted-foreground">
+        {path.slice(0, cut) || "/"}
+      </span>
+    </>
   )
 }
 
@@ -141,7 +173,7 @@ function Mirrors({ machine, r }: { machine: string; r: Readings }) {
               <th scope="col" className="text-left">
                 {count(r.mirrors.length, "Mirror", "Mirrors")}
               </th>
-              <th scope="col" className="w-24 text-right">
+              <th scope="col" className="w-20 text-right">
                 Last used
               </th>
             </tr>
@@ -149,8 +181,8 @@ function Mirrors({ machine, r }: { machine: string; r: Readings }) {
           <tbody className="divide-y">
             {r.mirrors.map((m) => (
               <tr key={m.checkout}>
-                <td className="truncate py-2 pr-4" title={m.checkout}>
-                  {homePath(m.checkout)}
+                <td className="py-2 pr-4" title={m.checkout}>
+                  <MirrorPlace checkout={m.checkout} />
                 </td>
                 <td className="py-2 text-right text-muted-foreground tabular-nums">
                   <Moment time={m.last_used} now={now} />
@@ -220,8 +252,7 @@ function Detail({
         {machine.unchangeable && (
           <Callout tone="bad">
             <p data-unchangeable>
-              <strong className="font-semibold">Its settings can't be read now.</strong>{" "}
-              {machine.unchangeable}
+              {machine.unchangeable.charAt(0).toUpperCase() + machine.unchangeable.slice(1)}
             </p>
           </Callout>
         )}
@@ -229,17 +260,26 @@ function Detail({
       {!machine.unchangeable && <SettingsForm machine={machine} />}
       {r && <Mirrors machine={machine.name} r={r} />}
       {!machine.sender && (
-        <div className={cn(card, "flex flex-wrap items-center justify-between gap-3 p-4 lg:px-5")}>
-          <p className="text-muted-foreground">
-            {machine.unchangeable
-              ? "Removing it also deletes its Mirrors and helper, once it answers."
-              : "Deletes its Mirrors and helper, then forgets it here."}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {machine.unchangeable && <RemoveButton machine={machine.name} forget gone={gone} />}
+        <ul className={cn(card, "divide-y")}>
+          {machine.unchangeable && (
+            <Leaving
+              does="Forget it on this computer"
+              effect="Works now. Its Mirrors and helper stay on it."
+            >
+              <RemoveButton machine={machine.name} forget gone={gone} />
+            </Leaving>
+          )}
+          <Leaving
+            does="Remove it and delete its Mirrors"
+            effect={
+              machine.unchangeable
+                ? "Works once it answers again."
+                : "Also deletes its helper and forgets it on this computer."
+            }
+          >
             <RemoveButton machine={machine.name} forget={false} gone={gone} />
-          </div>
-        </div>
+          </Leaving>
+        </ul>
       )}
     </section>
   )

@@ -47,7 +47,7 @@ func TestTheDashboardApprovesSettingsThatWaitInAnyProject(t *testing.T) {
 	if err := chromedp.Do(ctx, chromedp.Click(chromedp.CSS("#approve-"+id+"-y")), chromedp.WaitNotPresent(chromedp.CSS(card))); err != nil {
 		t.Fatalf("approving on the page: %v", err)
 	}
-	if notice := approvalNotice(t, ctx); !strings.Contains(notice, "Approved: ") {
+	if notice := approvalNotice(t, ctx); notice != "Approved the Project settings." {
 		t.Errorf("after approving the page says %q", notice)
 	}
 	if got := p.mustIBX(p.checkout, "approvals"); got != "Nothing waits for approval.\n" {

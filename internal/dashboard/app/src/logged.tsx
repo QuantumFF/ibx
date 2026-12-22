@@ -93,6 +93,61 @@ export function longestOf(runs: LoggedRun[]) {
 const row =
   "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 @3xl:grid-cols-[auto_minmax(0,1fr)_6.5rem_7.5rem_6.5rem_5.5rem] @3xl:items-center"
 
+const keptRow =
+  "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 @3xl:grid-cols-[auto_minmax(0,1.4fr)_minmax(0,1fr)_5.5rem] @3xl:items-center"
+
+export function KeptHead() {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(keptRow, "hidden border-b px-2 pb-2 text-xs text-muted-foreground @3xl:grid")}
+    >
+      <span className="w-6" />
+      <span>Command</span>
+      <span>Why it stayed here</span>
+      <span className="text-right">Asked</span>
+    </div>
+  )
+}
+
+export function KeptRow({ run }: { run: LoggedRun }) {
+  const about = [
+    run.checkout ? shortPath(run.checkout) : projectName(run.project),
+    run.agent,
+  ].filter(Boolean)
+  return (
+    <li data-logged={run.run} className={cn(keptRow, "rounded-lg px-2 py-2.5")}>
+      <OutcomeIcon look="local" />
+      <div className="grid min-w-0 grid-cols-1 gap-0.5">
+        <code
+          data-command
+          title={run.title}
+          className="block truncate font-mono text-[0.8125rem] font-medium"
+        >
+          {run.title}
+        </code>
+        <p className="truncate text-xs text-muted-foreground" title={run.checkout}>
+          {about.join(" · ")}
+          <span className="@3xl:hidden"> · {clock(run.start)}</span>
+        </p>
+      </div>
+      <p
+        data-reason
+        className="col-start-2 text-xs [overflow-wrap:anywhere] text-muted-foreground @3xl:col-start-3 @3xl:text-sm"
+      >
+        {run.reason}
+      </p>
+      <time
+        dateTime={run.start}
+        title={when(run.start)}
+        className="hidden text-right text-sm text-muted-foreground tabular-nums @3xl:block"
+      >
+        {clock(run.start)}
+      </time>
+    </li>
+  )
+}
+
 export function LoggedRunHead() {
   return (
     <div

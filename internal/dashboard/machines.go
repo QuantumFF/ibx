@@ -63,7 +63,7 @@ func (s *Server) checkMachine(r api.NamedMachine) (api.MachineCheck, error) {
 	if err != nil {
 		return api.MachineCheck{}, err
 	}
-	v := api.MachineCheck{Machine: name, Report: report.Describe()}
+	v := checkJSON(report)
 	if err := report.Ready(); err != nil {
 		s.ops.DeclineMachine(report)
 		v.Problem = err.Error()
@@ -76,6 +76,21 @@ func (s *Server) checkMachine(r api.NamedMachine) (api.MachineCheck, error) {
 	s.checks.put(report)
 	v.Approvable = true
 	return v, nil
+}
+
+func checkJSON(r machine.Report) api.MachineCheck {
+	v := api.MachineCheck{
+		Machine: r.Name, System: r.System, Tools: make([]api.Tool, len(r.Tools)),
+		DiskFree: r.Disk.Free, DiskTotal: r.Disk.Total, MemoryFree: r.Memory.Available, MemoryAll: r.Memory.Total,
+	}
+	for i, t := range r.Tools {
+		v.Tools[i] = api.Tool{Name: t.Name, Found: t.Found}
+	}
+	if len(r.Problems) == 0 {
+		i := r.Install()
+		v.Install = &api.Install{Helper: i.Helper, Size: i.Size, Present: i.Present, Mirrors: i.Mirrors, Records: i.Records}
+	}
+	return v
 }
 
 func (s *Server) addMachine(r api.NamedMachine) (string, error) {

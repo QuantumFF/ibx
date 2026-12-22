@@ -13,6 +13,7 @@ import (
 type Request struct {
 	ID      string
 	Summary string
+	File    string
 	Detail  string
 	Grant   func() error
 	Also    []Choice

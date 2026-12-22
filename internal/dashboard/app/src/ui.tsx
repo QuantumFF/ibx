@@ -184,6 +184,18 @@ export function Path({ path }: { path: string }) {
   return <Breakable text={homePath(path)} />
 }
 
+export function Words({ text }: { text: string }) {
+  return text
+    .split(" ")
+    .map((word, i, words) => ({ word, at: words.slice(0, i + 1).join(" ") }))
+    .map(({ word, at }, i) => (
+      <Fragment key={at}>
+        {i > 0 && " "}
+        <span className="inline-block max-w-full">{word}</span>
+      </Fragment>
+    ))
+}
+
 export function Breakable({ text }: { text: string }) {
   return text
     .split("/")
@@ -202,15 +214,15 @@ export function Breakable({ text }: { text: string }) {
 
 export function Fact({
   term,
-  wide = false,
+  className,
   children,
 }: {
   term: string
-  wide?: boolean
+  className?: string
   children: ReactNode
 }) {
   return (
-    <div className={cn("grid min-w-0 content-start gap-1", wide && "col-span-2")}>
+    <div className={cn("grid min-w-0 content-start gap-1", className)}>
       <dt className="text-xs text-muted-foreground">{term}</dt>
       <dd className="min-w-0 [overflow-wrap:anywhere]">{children}</dd>
     </div>

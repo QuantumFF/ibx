@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, ArrowUpToLine, ListChecks, type LucideIcon } from "
 import { useAct } from "./act"
 import type { Move, Queued } from "./api.gen"
 import { cn } from "./cn"
-import { outlinedIconButton } from "./controls"
+import { outlinedIconButton, smallButton } from "./controls"
 import { count } from "./format"
 import { InfoTip } from "./info"
 import { useLive } from "./live"
@@ -34,27 +34,32 @@ type MoveProps = {
   name: string
   to: number
   stuck: boolean
+  className: string
+  children?: string
 }
 
-function MoveButton({ q, icon: Icon, label, name, to, stuck }: MoveProps) {
+function MoveButton({ q, icon: Icon, label, name, to, stuck, className, children }: MoveProps) {
   const act = useAct()
   const request: Move = { run: q.run, position: to }
   return (
     <Button
       id={`move-${name}-${q.machine}-${q.run}`}
-      className={cn(outlinedIconButton, "aria-disabled:border-dashed aria-disabled:bg-transparent")}
+      className={className}
       title={label}
       disabled={stuck}
       focusableWhenDisabled
       onClick={() => act("/api/queue/move", request)}
     >
       <Icon aria-hidden="true" />
+      {children && <span aria-hidden="true">{children}</span>}
       <span className="sr-only">
         {label}: {q.title}, now number {q.position} for {q.machine}
       </span>
     </Button>
   )
 }
+
+const step = cn(outlinedIconButton, "h-8 w-10 focus-visible:z-10")
 
 function QueuedRow({ q, first, last }: { q: Queued; first: boolean; last: boolean }) {
   return (
@@ -91,7 +96,7 @@ function QueuedRow({ q, first, last }: { q: Queued; first: boolean; last: boolea
           {q.reason}
         </p>
       </div>
-      <div className="col-start-2 flex gap-1.5 sm:col-start-3">
+      <div className="col-start-2 flex gap-2 sm:col-start-3">
         <MoveButton
           q={q}
           icon={ArrowUpToLine}
@@ -99,23 +104,30 @@ function QueuedRow({ q, first, last }: { q: Queued; first: boolean; last: boolea
           name="first"
           to={1}
           stuck={first}
-        />
-        <MoveButton
-          q={q}
-          icon={ArrowUp}
-          label="Move up"
-          name="up"
-          to={q.position - 1}
-          stuck={first}
-        />
-        <MoveButton
-          q={q}
-          icon={ArrowDown}
-          label="Move down"
-          name="down"
-          to={q.position + 1}
-          stuck={last}
-        />
+          className={smallButton}
+        >
+          First
+        </MoveButton>
+        <div className="flex">
+          <MoveButton
+            q={q}
+            icon={ArrowUp}
+            label="Move up"
+            name="up"
+            to={q.position - 1}
+            stuck={first}
+            className={cn(step, "rounded-r-none")}
+          />
+          <MoveButton
+            q={q}
+            icon={ArrowDown}
+            label="Move down"
+            name="down"
+            to={q.position + 1}
+            stuck={last}
+            className={cn(step, "-ml-px rounded-l-none")}
+          />
+        </div>
       </div>
     </li>
   )
@@ -170,7 +182,7 @@ export function Queue() {
         {queued?.length === 0 && !live.problem && (
           <section aria-label="Queue" className={card}>
             <Empty icon={ListChecks} title="No Runs are waiting">
-              {pool && (
+              {pool && pool.machines.length > 0 && (
                 <>
                   {count(pool.going, "Run is", "Runs are")} going, and {pool.taking} of{" "}
                   {count(pool.machines.length, "Machine", "Machines")} can take more.{" "}

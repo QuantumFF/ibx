@@ -83,6 +83,14 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+@utility bg-failed {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--destructive) 0 3px,
+    oklch(from var(--destructive) l c h / 40%) 3px 5px
+  );
+}
+
 @layer base {
   * {
     @apply border-border outline-ring;

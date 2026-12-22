@@ -18,7 +18,7 @@ import { button, control, primary } from "./controls"
 import { InfoTip } from "./info"
 import { useLive } from "./live"
 import { useTerminal } from "./terminal"
-import { Badge, Breakable, Callout, card, Empty, Loading, MachineName, PageHead } from "./ui"
+import { Callout, card, Empty, Loading, MachineName, PageHead, Path } from "./ui"
 
 function PasswordForm({ step }: { step: PasswordStep }) {
   const act = useFormAct()
@@ -114,10 +114,14 @@ function ApprovalCard({ approval, give }: { approval: Approval; give: boolean })
         </span>
         <div className="grid min-w-0 gap-1.5 [overflow-wrap:anywhere]">
           <h2 className="font-semibold">
-            <Breakable text={approval.summary} />
+            {approval.summary.charAt(0).toUpperCase() + approval.summary.slice(1)}
           </h2>
+          {approval.file && (
+            <p className="text-xs text-muted-foreground" title={approval.file}>
+              <Path path={approval.file} />
+            </p>
+          )}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-            <Badge>{sudo ? "sudo command" : "Project settings"}</Badge>
             {approval.machine && <MachineName name={approval.machine} />}
             <span className="font-mono text-muted-foreground">{approval.id}</span>
           </div>
