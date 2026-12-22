@@ -93,7 +93,7 @@ func showStatus() error {
 			fmt.Println(strings.Join([]string{"", r.Run, r.Command, r.Reason}, "\t"))
 		}
 		for _, c := range m.Local() {
-			fmt.Println(strings.Join([]string{"", "outside ibx", commandline.Title(c.Command), session.Name(c.Session), run.Using(c), c.Reason}, "\t"))
+			fmt.Println(strings.Join([]string{"", "outside ibx", commandline.Title(c.Command), session.Name(c.Session), c.Dir, run.Using(c), c.Reason}, "\t"))
 		}
 	}
 	return nil

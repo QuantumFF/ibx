@@ -13,7 +13,7 @@ var (
 	interpreter = regexp.MustCompile(`^(node|bun|deno|ruby|perl|php|python[0-9.]*)$`)
 	javaClass   = regexp.MustCompile(`^(?:[a-z_][A-Za-z0-9_]*\.)+([A-Z][A-Za-z0-9_$]*)$`)
 	unquoted    = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
-	shells      = []string{"sh", "bash", "zsh", "dash", "ksh", "fish"}
+	shells      = []string{"sh", "bash", "zsh", "dash", "ksh"}
 )
 
 func FromArgs(args []string) string {
@@ -52,7 +52,7 @@ func installed(script string) bool {
 }
 
 func IsShell(args []string) bool {
-	return len(args) > 0 && slices.Contains(shells, strings.TrimPrefix(path.Base(args[0]), "-"))
+	return len(args) > 0 && slices.Contains(shells, path.Base(args[0]))
 }
 
 func ShellScript(args []string) (string, bool) {

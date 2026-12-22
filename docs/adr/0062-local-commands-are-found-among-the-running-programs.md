@@ -15,12 +15,13 @@ Only the ID is known, not the thread's title. ibx shows its first 8 characters, 
 The helper looks for them in each report, on every Machine, among the programs it reads for the Availability Rules anyway ([ADR 0040](0040-availability-rules-are-machine-settings-that-the-chooser-applies.md)).
 
 - A program belongs to the Session in its environment, or else to its parent's. Chrome overwrites the memory its environment was in, so its processes show none.
-- A Local Command is the topmost program of a Session, leaving out the agent itself and everything under one of ibx's supervisors. For an agent's command that is the shell the agent started. Its CPU time includes children that ended, so a build made of short compiler calls counts in full.
+- A Local Command is the topmost program of a Session, leaving out the agent itself, the sandbox it puts around a command (`bwrap` and Codex's helpers), and everything under one of ibx's supervisors. `ibx run` copying files for a Run isn't one either. For an agent's command that is the shell the agent started. Its CPU time includes children that ended, so a build made of short compiler calls counts in full.
 - The name comes from the busiest program below the shell, since the shell's own arguments are the agent's wrapper.
 - The cores are the CPU time spent since a sample at least 5 seconds old, or since the command started. The samples are the ones the idle rule keeps, and only the newest few hold these times, so the file stays small.
 - One that uses less than 0.2 cores and less than 1 GiB is left out: every Session has language servers and waiting shells.
+- The Session that uses the most cores comes first, with its commands together.
 
-The reason is `IBX_LOCAL` from the command's environment. On the Sender the log is better, since it also has the reasons Routing gives by itself. An entry matches when its command is inside the shell's script. The agents quote the command in different ways, so both are compared without quotes, backslashes and spaces.
+The reason is `IBX_LOCAL` from the command's environment. Without one, the Sender looks in the log, which also has the reasons Routing gives by itself. An entry matches when it has the same Session and its command is inside the shell's script. The agents quote the command in different ways, so both are compared without quotes, backslashes and spaces.
 
 A daemon such as Gradle's outlives the command that started it and serves other Sessions. It is shown under the Session that started it, which is all its environment says.
 

@@ -3,6 +3,7 @@ package availability
 import (
 	"cmp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/QuantumFF/ibx/internal/commandline"
@@ -18,7 +19,11 @@ const (
 	leastLifetime = time.Second
 )
 
-var agents = []string{"claude", "codex", "agy"}
+const ibxName = "ibx"
+
+func carriesCommands(name string) bool {
+	return name == "claude" || name == "agy" || name == "bwrap" || strings.HasPrefix(name, "codex")
+}
 
 type LocalCommand struct {
 	PID     int       `json:"pid"`
@@ -99,7 +104,7 @@ func (w *localWork) root(pid int) int {
 	if w.session(p.PPID) == s {
 		r = w.root(p.PPID)
 	}
-	if r == 0 && !slices.Contains(agents, p.Name) {
+	if r == 0 && !carriesCommands(p.Name) {
 		r = pid
 	}
 	w.roots[pid] = r
@@ -130,6 +135,9 @@ func (w *localWork) commands(now time.Time, spent map[int]time.Duration, before 
 		}
 		c.Script, _ = commandline.ShellScript(w.detail(root).Args)
 		said := w.telling(root)
+		if w.programs[said].Name == ibxName {
+			continue
+		}
 		d := w.detail(said)
 		c.Command, c.Dir, c.Reason = commandline.FromArgs(d.Args), d.Dir, d.Env[routing.KeepLocalVariable]
 		if script, given := commandline.ShellScript(d.Args); given {
@@ -138,8 +146,13 @@ func (w *localWork) commands(now time.Time, spent map[int]time.Duration, before 
 		c.Command = cmp.Or(c.Command, w.programs[said].Name)
 		found = append(found, c)
 	}
+	total := map[string]float64{}
+	for _, c := range found {
+		total[c.Session] += c.Cores
+	}
 	slices.SortFunc(found, func(a, b LocalCommand) int {
-		return cmp.Or(cmp.Compare(b.Cores, a.Cores), cmp.Compare(b.Memory, a.Memory), cmp.Compare(a.PID, b.PID))
+		return cmp.Or(cmp.Compare(total[b.Session], total[a.Session]), cmp.Compare(a.Session, b.Session),
+			cmp.Compare(b.Cores, a.Cores), cmp.Compare(b.Memory, a.Memory), cmp.Compare(a.PID, b.PID))
 	})
 	return found
 }
@@ -156,12 +169,21 @@ func coresUsed(root int, p readings.Program, cpu time.Duration, now time.Time, b
 }
 
 func (w *localWork) telling(pid int) int {
-	for commandline.IsShell(w.detail(pid).Args) && len(w.children[pid]) > 0 {
-		pid = slices.MaxFunc(w.children[pid], func(a, b int) int {
+	for {
+		below := w.children[pid]
+		switch name := w.programs[pid].Name; {
+		case name == ibxName:
+			below = slices.DeleteFunc(slices.Clone(below), func(child int) bool { return !commandline.IsShell(w.detail(child).Args) })
+		case !carriesCommands(name) && !commandline.IsShell(w.detail(pid).Args):
+			return pid
+		}
+		if len(below) == 0 {
+			return pid
+		}
+		pid = slices.MaxFunc(below, func(a, b int) int {
 			return cmp.Or(cmp.Compare(w.treeCPU(a), w.treeCPU(b)), cmp.Compare(b, a))
 		})
 	}
-	return pid
 }
 
 func (w *localWork) treeCPU(pid int) time.Duration {

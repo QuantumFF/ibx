@@ -1,6 +1,7 @@
 package run
 
 import (
+	"cmp"
 	"strings"
 	"time"
 
@@ -27,10 +28,10 @@ func explainLocal(stateDir string, commands []availability.LocalCommand) error {
 		script := withoutQuoting(c.Script)
 		for j := len(kept) - 1; j >= 0; j-- {
 			e := kept[j]
-			if bare[j] == "" || e.Start.After(c.Started.Add(startSlack)) || !strings.Contains(script, bare[j]) {
+			if e.Session != c.Session || bare[j] == "" || e.Start.After(c.Started.Add(startSlack)) || !strings.Contains(script, bare[j]) {
 				continue
 			}
-			c.Command, c.Reason = e.Command, e.Reason
+			c.Command, c.Reason = e.Command, cmp.Or(c.Reason, e.Reason)
 			break
 		}
 	}

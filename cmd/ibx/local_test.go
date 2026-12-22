@@ -33,7 +33,7 @@ func TestACommandKeptHereShowsItsThreadAndReasonWhileItRuns(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = syscall.Kill(-kept.Process.Pid, syscall.SIGKILL); _ = kept.Wait() })
 
-	want := shownLocal{Command: "pnpm test", Session: "T3 Code thread 5e55104a", Reason: "needs the phone"}
+	want := shownLocal{Command: "pnpm test", Session: "T3 Code thread 5e55104a", Dir: p.checkout, Reason: "needs the phone"}
 	waitUntil(t, "ibx status to show the kept command", 30*time.Second, func() bool {
 		machines := statusOf(t, s)
 		return len(machines) == 1 && slices.Contains(machines[0].Local, want)

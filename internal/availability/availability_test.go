@@ -192,3 +192,72 @@ func TestLocalCommandsNameTheirSessionReasonAndUse(t *testing.T) {
 		t.Errorf("10 seconds later Local = %+v, want 4 cores used since the last sample by the first", got)
 	}
 }
+
+func (m *machine) onTwoCores(pid, ppid int, name string) readings.Program {
+	return readings.Program{PID: pid, PPID: ppid, Name: name, CPU: 2 * minute, Started: m.now.Add(-minute)}
+}
+
+func (m *machine) waiting(pid, ppid int, name string) readings.Program {
+	return readings.Program{PID: pid, PPID: ppid, Name: name, Started: m.now.Add(-minute)}
+}
+
+func TestASandboxAroundTheCommandIsSeenThrough(t *testing.T) {
+	m := newMachine(t)
+	tested := in("one", "go", "test", "./...")
+	tested.Env["IBX_LOCAL"] = "needs the phone"
+	m.details = map[int]readings.Detail{
+		20: in("one", "codex", "app-server"),
+		21: in("one", "codex-linux-sandbox", "--", "bash", "-lc", "go test ./..."),
+		22: in("one", "bwrap", "--unshare-net", "bash", "-lc", "go test ./..."),
+		23: in("one", "bash", "-lc", "go test ./..."),
+		24: tested,
+	}
+	m.programs = []readings.Program{
+		m.waiting(20, 1, "codex"),
+		m.waiting(21, 20, "codex-linux-san"),
+		m.waiting(22, 21, "bwrap"),
+		m.waiting(23, 22, "bash"),
+		m.onTwoCores(24, 23, "go"),
+	}
+	got := m.read().Local
+	if len(got) != 1 || got[0].PID != 23 || got[0].Command != "go test ./..." || got[0].Script != "go test ./..." || got[0].Reason != "needs the phone" {
+		t.Errorf("Local = %+v, want go test with its script and reason", got)
+	}
+}
+
+func TestIbxSendingARunIsNoLocalCommand(t *testing.T) {
+	m := newMachine(t)
+	m.details = map[int]readings.Detail{
+		20: in("one", "bash", "-c", "ibx run 'go test'"),
+		21: in("one", "ibx", "run", "go test"),
+		22: in("one", "rsync"),
+		30: in("two", "ibx", "run", "make"),
+		31: in("two", "bash", "-c", "make"),
+		32: in("two", "make"),
+	}
+	m.programs = []readings.Program{
+		m.waiting(20, 1, "bash"),
+		m.waiting(21, 20, "ibx"),
+		m.onTwoCores(22, 21, "rsync"),
+		m.waiting(30, 1, "ibx"),
+		m.waiting(31, 30, "bash"),
+		m.onTwoCores(32, 31, "make"),
+	}
+	if got := m.read().Local; len(got) != 1 || got[0].Command != "make" {
+		t.Errorf("Local = %+v, want only the command ibx ran here because its folder is outside git", got)
+	}
+}
+
+func TestTheBusiestSessionComesFirstWithItsCommandsTogether(t *testing.T) {
+	m := newMachine(t)
+	m.details = map[int]readings.Detail{20: in("one", "a"), 21: in("two", "b"), 22: in("one", "c")}
+	m.programs = []readings.Program{m.onTwoCores(20, 1, "a"), m.onTwoCores(21, 1, "b"), m.onTwoCores(22, 1, "c")}
+	m.programs[1].CPU = 3 * minute
+	var order []string
+	for _, c := range m.read().Local {
+		order = append(order, c.Command)
+	}
+	if want := []string{"a", "c", "b"}; !slices.Equal(order, want) {
+		t.Errorf("Local lists %q, want %q", order, want)
+	}
+}

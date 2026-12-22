@@ -137,6 +137,7 @@ type shownMachine struct {
 type shownLocal struct {
 	Command string `json:"command"`
 	Session string `json:"session"`
+	Dir     string `json:"dir"`
 	Reason  string `json:"reason"`
 }
 
@@ -152,6 +153,7 @@ const readMachines = `[...document.querySelectorAll("[data-machine]")].map(m => 
 	local: [...m.querySelectorAll("[data-local]")].map(c => ({
 		command: c.querySelector("[data-command]").textContent,
 		session: c.querySelector("[data-session]").textContent,
+		dir: c.querySelector("[data-dir]").title,
 		reason: c.querySelector("[data-reason]")?.textContent.replace("Why here: ", "") ?? "",
 	})),
 }))`
@@ -171,9 +173,9 @@ func statusOf(t *testing.T, s *senderOnly) []shownMachine {
 		case len(fields) == 4 && fields[0] == "" && len(machines) > 0:
 			last := &machines[len(machines)-1]
 			last.Runs = append(last.Runs, shownRun{Run: fields[1], Command: fields[2], Reason: fields[3]})
-		case len(fields) == 6 && fields[1] == "outside ibx" && len(machines) > 0:
+		case len(fields) == 7 && fields[1] == "outside ibx" && len(machines) > 0:
 			last := &machines[len(machines)-1]
-			last.Local = append(last.Local, shownLocal{Command: fields[2], Session: fields[3], Reason: fields[5]})
+			last.Local = append(last.Local, shownLocal{Command: fields[2], Session: fields[3], Dir: fields[4], Reason: fields[6]})
 		default:
 			t.Fatalf("ibx status printed a line it shouldn't: %q\nall of it:\n%s", line, out)
 		}

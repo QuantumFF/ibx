@@ -156,7 +156,7 @@ function Local({ c }: { c: LocalCommand }) {
             {c.session_name}
           </span>
           {c.dir && (
-            <span title={c.dir} className="min-w-0 truncate max-sm:hidden">
+            <span data-dir title={c.dir} className="min-w-0 truncate max-sm:hidden">
               {shortPath(c.dir)}
             </span>
           )}
