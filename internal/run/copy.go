@@ -64,11 +64,11 @@ func (r *remoteRun) nextTry(pool []remote.Machine) string {
 	return "after a stalled copy ibx leaves out " + strings.Join(out, " and ") + ", and tries again after that"
 }
 
-func releaseSoon(held *reserved) {
+func releaseSoon(release func()) {
 	released := make(chan struct{})
 	go func() {
 		defer close(released)
-		held.release()
+		release()
 	}()
 	select {
 	case <-released:
