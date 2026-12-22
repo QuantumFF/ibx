@@ -123,7 +123,7 @@ func setMachineEnv(d dirs.Dirs, name string) error {
 		return err
 	}
 	if len(input) == 0 {
-		return fmt.Errorf("standard input was empty, so the Run Environment of %s stays as it was; `echo | ibx machine env set %[1]s` empties it", name)
+		return fmt.Errorf("standard input was empty, so ibx saved nothing; `echo | ibx machine env set %s` empties the Run Environment there", name)
 	}
 	text := string(input)
 	if err := warnMissingPrograms(d, name, &text); err != nil {

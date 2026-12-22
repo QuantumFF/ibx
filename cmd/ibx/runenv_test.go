@@ -12,17 +12,17 @@ import (
 
 func machineEnv(t *testing.T, sender *harness.Sender, ibx, dir, name string) (int, string, string) {
 	t.Helper()
-	neverEnds, open, err := os.Pipe()
+	stdinReader, stdinWriter, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = errors.Join(neverEnds.Close(), open.Close()) }()
+	defer func() { _ = errors.Join(stdinReader.Close(), stdinWriter.Close()) }()
 	cmd := sender.Command(ibx, "machine", "env", name)
 	cmd.Dir = dir
-	cmd.Stdin = neverEnds
+	cmd.Stdin = stdinReader
 	stop := time.AfterFunc(30*time.Second, func() {
 		t.Error("ibx machine env waited for its standard input to end")
-		_ = open.Close()
+		_ = stdinWriter.Close()
 	})
 	defer stop.Stop()
 	return run(t, cmd)
@@ -60,7 +60,7 @@ func TestRunsAndSetupScriptsGetTheMachinesRunEnvironment(t *testing.T) {
 		t.Errorf("ibx machine env exited %d and printed %q (stderr %q), want 0 and the saved Run Environment", exit, stdout, stderr)
 	}
 
-	if exit, _, stderr := setMachineEnv(t, p.sender, p.ibx, p.checkout, m.Name, ""); exit != ibxFailure || !strings.Contains(stderr, "stays as it was") {
+	if exit, _, stderr := setMachineEnv(t, p.sender, p.ibx, p.checkout, m.Name, ""); exit != ibxFailure || !strings.Contains(stderr, "saved nothing") {
 		t.Errorf("saving a Run Environment from an empty standard input exited %d with %q, want %d and no change", exit, stderr, ibxFailure)
 	}
 
