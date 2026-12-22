@@ -10,7 +10,9 @@ import (
 	"github.com/QuantumFF/ibx/internal/chooser"
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/remote"
+	"github.com/QuantumFF/ibx/internal/report"
 	"github.com/QuantumFF/ibx/internal/runlog"
+	"github.com/QuantumFF/ibx/internal/stalls"
 )
 
 func (r *remoteRun) push(target checkoutsync.Target) (checkoutsync.Pushed, error) {
@@ -18,7 +20,7 @@ func (r *remoteRun) push(target checkoutsync.Target) (checkoutsync.Pushed, error
 	defer func() { r.entry.Timing.Push = runlog.Since(began) }()
 	pushed, err := checkoutsync.Push(target)
 	var first *checkoutsync.CopyError
-	if !errors.As(err, &first) || time.Since(began) > helper.LostAfter/4 {
+	if !errors.As(err, &first) || stalled(first) {
 		return pushed, err
 	}
 	pushed, err = checkoutsync.Push(target)
@@ -27,6 +29,32 @@ func (r *remoteRun) push(target checkoutsync.Target) (checkoutsync.Pushed, error
 	}
 	r.entry.Reason += "; the first copy failed: " + oneLine(first)
 	return pushed, nil
+}
+
+func stalled(e *checkoutsync.CopyError) bool {
+	return e.Took > helper.LostAfter/4
+}
+
+func (r *remoteRun) rememberStall(m remote.Machine, uncopied *checkoutsync.CopyError) {
+	if !stalled(uncopied) {
+		return
+	}
+	if err := stalls.Remember(r.req.Dirs.State, m.Name, oneLine(uncopied)); err != nil {
+		report.Say("the stalled copy to " + m.Name + " went unrecorded, so the next Run tries it again: " + err.Error())
+	}
+}
+
+func (r *remoteRun) nextTry(pool []remote.Machine) string {
+	var out []string
+	for _, m := range pool {
+		if s, found := stalls.Current(r.req.Dirs.State, m.Name); found && !m.Here {
+			out = append(out, m.Name+" until "+s.Until().Local().Format("15:04:05"))
+		}
+	}
+	if len(out) == 0 {
+		return "the next command tries the other Machines again"
+	}
+	return "after a stalled copy ibx leaves out " + strings.Join(out, " and ") + ", and tries again after that"
 }
 
 func releaseSoon(held *reserved) {

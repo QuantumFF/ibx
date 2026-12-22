@@ -16,6 +16,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/machine"
 	"github.com/QuantumFF/ibx/internal/remote"
+	"github.com/QuantumFF/ibx/internal/stalls"
 )
 
 func stopOnInterrupt(h helper.Helper, id string) (release func()) {
@@ -215,6 +216,9 @@ func Status(d dirs.Dirs) ([]MachineStatus, error) {
 			r := reports[a.machine.Name]
 			s.Reached, s.Report = true, &r
 			m = chooserMachine(a.machine.Name, r, r.Ahead(""), chooser.MirrorMissing)
+			if stall, found := stalls.Current(d.State, a.machine.Name); found && !a.machine.Here {
+				m.Unreachable = stall.Why()
+			}
 		}
 		s.State, s.Room = chooser.Availability(m), chooser.RoomOn(m)
 		statuses[i] = s

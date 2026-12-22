@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/project"
@@ -47,6 +48,7 @@ type Pushed struct {
 
 type CopyError struct {
 	Cause error
+	Took  time.Duration
 }
 
 func (e *CopyError) Error() string { return e.Cause.Error() }
@@ -72,8 +74,9 @@ func Push(t Target) (Pushed, error) {
 				delete(b.Files, p)
 			}
 		}
+		began := time.Now()
 		if err := removeFromMirror(t.Machine, t.Helper, t.Mirror, sent); err != nil {
-			return out, &CopyError{Cause: err}
+			return out, &CopyError{Cause: err, Took: time.Since(began)}
 		}
 	}
 	listed := make(map[string]bool, len(list))
@@ -123,9 +126,10 @@ func Push(t Target) (Pushed, error) {
 	if err != nil {
 		return out, err
 	}
+	began := time.Now()
 	mirror, err := probeMirror(t, unchanged)
 	if err != nil {
-		return out, &CopyError{Cause: err}
+		return out, &CopyError{Cause: err, Took: time.Since(began)}
 	}
 	if senderGit == "" || mirror.Git != senderGit {
 		if err := pushGit(t); err != nil {
@@ -242,7 +246,9 @@ func silenceLimit() string {
 func copied(cmd *exec.Cmd, doing string) error {
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
+	began := time.Now()
 	err := cmd.Run()
+	took := time.Since(began)
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
@@ -255,5 +261,5 @@ func copied(cmd *exec.Cmd, doing string) error {
 	if exit == nil || !exit.Exited() || stoppedHere.MatchString(said) || exit.ExitCode() == rsyncPartial && strings.Contains(said, fromPushingSender) {
 		return failure
 	}
-	return &CopyError{Cause: failure}
+	return &CopyError{Cause: failure, Took: took}
 }

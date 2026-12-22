@@ -13,6 +13,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/remote"
 	"github.com/QuantumFF/ibx/internal/runlog"
 	"github.com/QuantumFF/ibx/internal/setup"
+	"github.com/QuantumFF/ibx/internal/stalls"
 )
 
 const (
@@ -74,6 +75,10 @@ func (r *remoteRun) askAll(pool []remote.Machine) ([]chooser.Machine, []helper.H
 	for i, m := range pool {
 		if left, ok := r.leftOut[m.Name]; ok {
 			states[i] = left
+			continue
+		}
+		if s, found := stalls.Current(r.req.Dirs.State, m.Name); found && !m.Here {
+			states[i] = chooser.Machine{Name: m.Name, Unreachable: s.Why()}
 			continue
 		}
 		states[i] = chooser.Machine{Name: m.Name, Unreachable: fmt.Sprintf("no answer within %s", answerWithin)}
