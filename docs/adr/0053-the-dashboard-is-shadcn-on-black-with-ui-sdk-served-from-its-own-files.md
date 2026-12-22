@@ -1,5 +1,7 @@
 # The dashboard is shadcn on black, with ui-sdk served from its own files
 
+[ADR 0058](0058-the-dashboard-is-a-react-app-on-ui-sdk-with-shadcns-look-built-with-bun.md) will replace this with a React app; the dark look carries over.
+
 The person asked for a dashboard with a dark OLED theme, built with ui-sdk and shadcn, with rounded panels and cards, that shows everything useful about the Pool. The dashboard has no build step and nothing from Node ([ADR 0046](0046-the-dashboard-answers-only-its-opening-link-and-stops-when-the-page-closes.md)), and its Content Security Policy is `default-src 'self'`. Both rule out shadcn's React components and Tailwind, and loading anything from another site.
 
 ## The look comes from shadcn's tokens

@@ -26,6 +26,10 @@ _Avoid_: Cloud, backend
 A condition on a Machine that decides when it may take Runs, such as "only when plugged in" or "only after ten idle minutes".
 _Avoid_: Policy, schedule, constraint
 
+**Paired Device**:
+A browser, on a phone or a computer, that a person has allowed to use a Sender's dashboard until they remove it.
+_Avoid_: Client, session, device
+
 **Paused**:
 The state of a Machine that a person has stopped from taking new Runs, whatever its Availability Rules say.
 _Avoid_: Disabled, drained, off
