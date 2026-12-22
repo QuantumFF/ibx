@@ -135,7 +135,7 @@ type remoteRun struct {
 	repeatable bool
 	waitLimit  time.Duration
 
-	leftOut           map[string]string
+	leftOut           map[string]chooser.Machine
 	copyFailedOn      string
 	othersUnreachable bool
 
@@ -261,7 +261,7 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 	var uncopied *checkoutsync.CopyError
 	if errors.As(err, &uncopied) {
 		starting = true
-		go held.release()
+		releaseSoon(held)
 		return r.copyFailed(pool, m, err)
 	}
 	if err != nil {

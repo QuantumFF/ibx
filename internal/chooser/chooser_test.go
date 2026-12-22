@@ -476,6 +476,7 @@ func TestTheSenderInUseTakesRunsOnlyWhileNoOtherMachineIsReachable(t *testing.T)
 		{name: "unreachable once", machines: []chooser.Machine{gone, inUse}, others: true},
 		{name: "another Machine is reachable but full", needs: still, machines: []chooser.Machine{gone, with(idle("full"), func(m *chooser.Machine) { m.Runs = 8 }), inUse}},
 		{name: "another Machine is reachable but Paused", needs: still, machines: []chooser.Machine{with(idle("paused"), func(m *chooser.Machine) { m.Paused = true }), inUse}},
+		{name: "the Run just moved off another Machine, which is reachable", needs: still, machines: []chooser.Machine{gone, {Name: "given-back", GivenBack: "steam started there"}, inUse}},
 		{name: "the Sender is alone in the Pool", needs: still, machines: []chooser.Machine{inUse}},
 		{name: "the rule is on another Machine", needs: still, machines: []chooser.Machine{gone, with(inUse, func(m *chooser.Machine) { m.Here = false })}},
 		{name: "the Sender is Paused", needs: still, machines: []chooser.Machine{gone, with(inUse, func(m *chooser.Machine) { m.Paused = true })}, others: true},

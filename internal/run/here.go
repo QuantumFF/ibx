@@ -26,7 +26,11 @@ func (r *remoteRun) here(pool []remote.Machine, m remote.Machine, h helper.Helpe
 		return 0, handBack(r.req, "the Chooser chose this computer, the Sender")
 	}
 	if r.othersUnreachable {
-		report.Say("no other Machine is reachable, so this command runs on this computer, in the real Checkout; the next command tries the other Machines again")
+		why := "no other Machine is reachable"
+		if r.copyFailedOn != "" {
+			why = "the copy to " + r.copyFailedOn + " failed and " + why
+		}
+		report.Say(why + ", so this command runs on this computer, in the real Checkout; the next command tries the other Machines again")
 	}
 	target, err := r.target(m, h)
 	if err != nil {

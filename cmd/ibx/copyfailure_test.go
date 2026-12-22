@@ -101,3 +101,43 @@ func TestTheSenderInUseTakesTheRunWhileNoOtherMachineAnswers(t *testing.T) {
 		t.Errorf("ibx run exited %d with stdout %q and stderr %q, want the file and one line that says why the command ran here", e.exit, e.stdout, e.stderr)
 	}
 }
+
+func TestACopyThatFailsOnTheSendersSideEndsTheRun(t *testing.T) {
+	t.Parallel()
+	p := newLostPool(t, 1, map[string]string{"a.txt": "a\n"})
+	setLoad(t, p.machines[0], 0)
+	lendSender(t, p.ibx, p.sender)
+	if err := os.WriteFile(filepath.Join(p.checkout, ".git", "unreadable"), nil, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	e := <-p.startRun(t, "touch made-here")
+
+	if e.exit != ibxFailure || !strings.Contains(e.stderr, "Permission denied") || fileExists(filepath.Join(p.checkout, "made-here")) {
+		t.Errorf("ibx run exited %d with stderr %q, want %d, the file it couldn't read, and no Run", e.exit, e.stderr, ibxFailure)
+	}
+}
+
+func TestAFailedCopyEndsTheRunWhenAnotherAvailabilityRuleKeepsItOffTheSender(t *testing.T) {
+	t.Parallel()
+	p := newLostPool(t, 1, map[string]string{"a.txt": "a\n"})
+	setLoad(t, p.machines[0], 0)
+	lendSender(t, p.ibx, p.sender)
+	self, err := os.ReadFile("/proc/self/comm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exit, stdout, stderr := run(t, p.sender.Command(p.ibx, "machine", "set", p.sender.Name, "not_while_running", strings.TrimSpace(string(self)))); exit != 0 {
+		t.Fatalf("ibx machine set exited %d: %s%s", exit, stdout, stderr)
+	}
+	p.sender.BreakCopies(t, p.machines[0], manyTimes)
+
+	select {
+	case e := <-p.startRun(t, "true"):
+		if e.exit != ibxFailure || !strings.Contains(e.stderr, "the copy to it failed") || !strings.Contains(e.stderr, "not_while_running") {
+			t.Errorf("ibx run exited %d with stderr %q, want %d and why neither Machine can take the Run", e.exit, e.stderr, ibxFailure)
+		}
+	case <-time.After(30 * time.Second):
+		t.Error("ibx run still waited 30 seconds after its only copy failed")
+	}
+}

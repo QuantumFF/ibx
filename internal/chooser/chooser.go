@@ -52,6 +52,7 @@ type Machine struct {
 	Unreachable     string
 	Unsupported     string
 	Refused         string
+	GivenBack       string
 	OS              string
 	Arch            string
 	Cores           int
@@ -207,6 +208,8 @@ func excluded(needs Needs, m Machine) (string, exclusion) {
 		return "is unreachable: " + m.Unreachable, never
 	case m.Unsupported != "":
 		return "can't run ibx: " + m.Unsupported, never
+	case m.GivenBack != "":
+		return "was given back: " + m.GivenBack, never
 	case m.Refused != "":
 		return "refused the Run: " + m.Refused, notNow
 	case needs.Permission && !m.Allowed:

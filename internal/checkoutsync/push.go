@@ -19,7 +19,11 @@ import (
 	"github.com/QuantumFF/ibx/internal/withheld"
 )
 
-const rsyncVanished = 24
+const (
+	rsyncPartial      = 23
+	rsyncVanished     = 24
+	fromPushingSender = "[sender] "
+)
 
 var gitScratch = []string{
 	"--exclude=/objects/incoming-*/",
@@ -122,14 +126,14 @@ func Push(t Target) (Pushed, error) {
 	}
 	if senderGit == "" || mirror.Git != senderGit {
 		if err := pushGit(t); err != nil {
-			return out, &CopyError{Cause: err}
+			return out, err
 		}
 	}
 	if err := copyToMirror(t, changed, "--delete-missing-args", "--force"); err != nil {
-		return out, &CopyError{Cause: err}
+		return out, err
 	}
 	if err := copyToMirror(t, mirror.Missing, "--ignore-existing", "--ignore-missing-args"); err != nil {
-		return out, &CopyError{Cause: err}
+		return out, err
 	}
 	return out, b.save()
 }
@@ -243,5 +247,10 @@ func copied(cmd *exec.Cmd, doing string) error {
 	case errors.As(err, &exit) && exit.ExitCode() == rsyncVanished:
 		return nil
 	}
-	return fmt.Errorf("%s: %w\n%s", doing, err, strings.TrimSpace(stderr.String()))
+	said := strings.TrimSpace(stderr.String())
+	failure := fmt.Errorf("%s: %w\n%s", doing, err, said)
+	if exit == nil || exit.ExitCode() == rsyncPartial && strings.Contains(said, fromPushingSender) {
+		return failure
+	}
+	return &CopyError{Cause: failure}
 }

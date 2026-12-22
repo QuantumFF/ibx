@@ -56,7 +56,7 @@ func TestKeepLocalReasonIsTheAgentsWords(t *testing.T) {
 
 func TestKeepingAHeavyCommandLocalSaysItHoldsForThatCommandOnly(t *testing.T) {
 	d := routing.Decide("IBX_LOCAL='cachyos is unreachable' pnpm test", exampleSettings(t))
-	for _, want := range []string{"cachyos is unreachable", "only this command", "leave it out of the next one"} {
+	for _, want := range []string{"only this command", "leave it out of the next one", "an unreachable Machine is no reason"} {
 		if !strings.Contains(d.Message, want) {
 			t.Errorf("message %q lacks %q", d.Message, want)
 		}

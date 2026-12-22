@@ -24,6 +24,8 @@ const (
 
 const KeepLocalVariable = "IBX_LOCAL"
 
+const keptLocalMessage = KeepLocalVariable + " kept only this command on this computer: leave it out of the next one unless that one has to run here too, and an unreachable Machine is no reason, since ibx then runs the command here by itself."
+
 type Decision struct {
 	Action  Action `json:"action"`
 	Call    string `json:"call,omitempty"`
@@ -47,7 +49,7 @@ func Decide(command string, s settings.Settings) Decision {
 		reason, ok := meaningful(value)
 		switch {
 		case ok && sc.heavy != "":
-			return Decision{Action: KeepLocal, Reason: reason, Message: keptLocal(reason)}
+			return Decision{Action: KeepLocal, Reason: reason, Message: keptLocalMessage}
 		case ok:
 			return Decision{Action: KeepLocal, Reason: reason}
 		case sc.heavy != "":
@@ -228,11 +230,6 @@ func meaningful(value string) (string, bool) {
 		}
 	}
 	return reason, words >= 2
-}
-
-func keptLocal(reason string) string {
-	return fmt.Sprintf("%s kept only this command on this computer: leave it out of the next one unless %s still holds, since ibx runs a command here by itself when no other Machine is reachable.",
-		KeepLocalVariable, syntaxQuote(reason))
 }
 
 func refusal(value string) string {

@@ -3,10 +3,10 @@ package run
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/QuantumFF/ibx/internal/checkoutsync"
+	"github.com/QuantumFF/ibx/internal/chooser"
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/lost"
 	"github.com/QuantumFF/ibx/internal/mirrors"
@@ -32,7 +32,7 @@ func (r *remoteRun) lost(pool []remote.Machine, m remote.Machine, target checkou
 		return report.LostRun, nil
 	}
 	r.copyFailedOn = ""
-	r.leaveOut(m, "ibx lost contact with it during this Run")
+	r.leaveOut(chooser.Machine{Name: m.Name, Unreachable: "ibx lost contact with it during this Run"})
 	report.Say(fmt.Sprintf("lost contact with the Machine %s %s ago. The Run %s is Repeatable, so it starts again on another Machine, and the output so far came from the lost attempt. ibx stops that attempt when it next reaches %[1]s, and none of its changed files come back.",
 		m.Name, silent, id))
 	r.entry.Error = cause.Error()
@@ -52,11 +52,12 @@ func (r *remoteRun) moved(pool []remote.Machine, m remote.Machine, h helper.Help
 		return 0, err
 	}
 	r.copyFailedOn = ""
+	r.leaveOut(chooser.Machine{Name: m.Name, GivenBack: result.Program + " started there"})
 	r.entry.Moved = true
 	r.entry.Error = fmt.Sprintf("%s started on %s, and the Run is Repeatable, so it moved to another Machine", result.Program, m.Name)
 	report.Say(fmt.Sprintf("%s started on the Machine %s, so ibx stopped the Repeatable Run %s there to give the Machine back, and starts it again on another Machine. The output so far came from the stopped attempt, and none of its changed files come back.",
 		result.Program, m.Name, id))
-	return r.again(slices.DeleteFunc(slices.Clone(pool), func(p remote.Machine) bool { return p.Name == m.Name }), m)
+	return r.again(pool, m)
 }
 
 func (r *remoteRun) again(pool []remote.Machine, left remote.Machine) (int, error) {
