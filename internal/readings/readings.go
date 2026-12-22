@@ -53,8 +53,9 @@ type Program struct {
 	Name string        `json:"name"`
 	CPU  time.Duration `json:"cpu"`
 
-	Memory  uint64    `json:"memory"`
-	Started time.Time `json:"started,omitzero"`
+	Reaped  time.Duration `json:"reaped"`
+	Memory  uint64        `json:"memory"`
+	Started time.Time     `json:"started,omitzero"`
 }
 
 type Detail struct {

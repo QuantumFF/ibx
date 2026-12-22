@@ -183,7 +183,7 @@ func (w *localWork) telling(pid int) int {
 		busiest := slices.MaxFunc(below, func(a, b int) int {
 			return cmp.Or(cmp.Compare(w.treeCPU(a), w.treeCPU(b)), cmp.Compare(b, a))
 		})
-		if carriesCommands(w.programs[pid].Name) && w.programs[pid].CPU > w.treeCPU(busiest) {
+		if p := w.programs[pid]; carriesCommands(p.Name) && p.CPU-p.Reaped > w.treeCPU(busiest) {
 			return pid
 		}
 		pid = busiest

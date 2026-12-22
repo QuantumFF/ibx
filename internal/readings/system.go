@@ -206,15 +206,18 @@ func parseStat(stat string, boot time.Time) (Program, bool) {
 	if err != nil {
 		return Program{}, false
 	}
-	var ticks uint64
-	for _, field := range fields[11:15] {
+	var ticks, reaped uint64
+	for i, field := range fields[11:15] {
 		n, err := strconv.ParseUint(field, 10, 64)
 		if err != nil {
 			return Program{}, false
 		}
 		ticks += n
+		if i >= 2 {
+			reaped += n
+		}
 	}
-	p := Program{PID: pid, PPID: ppid, Name: stat[open+1 : end], CPU: ticksToDuration(ticks)}
+	p := Program{PID: pid, PPID: ppid, Name: stat[open+1 : end], CPU: ticksToDuration(ticks), Reaped: ticksToDuration(reaped)}
 	if sinceBoot, err := strconv.ParseUint(fields[19], 10, 64); err == nil && !boot.IsZero() {
 		p.Started = boot.Add(ticksToDuration(sinceBoot))
 	}

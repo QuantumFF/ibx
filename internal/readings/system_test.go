@@ -113,7 +113,7 @@ func TestProgramsReadNameParentAndCPUTimeFromStat(t *testing.T) {
 		t.Fatal(err)
 	}
 	programs, err := readings.System{Proc: proc}.Programs()
-	want := readings.Program{PID: 42, PPID: 7, Name: "Web Content", CPU: 2500 * time.Millisecond, Memory: 3 * uint64(os.Getpagesize()), Started: time.Unix(1700000002, 5e8)}
+	want := readings.Program{PID: 42, PPID: 7, Name: "Web Content", CPU: 2500 * time.Millisecond, Reaped: 500 * time.Millisecond, Memory: 3 * uint64(os.Getpagesize()), Started: time.Unix(1700000002, 5e8)}
 	if err != nil || len(programs) != 1 || programs[0] != want {
 		t.Errorf("Programs() = %+v, %v; want %+v", programs, err, want)
 	}
