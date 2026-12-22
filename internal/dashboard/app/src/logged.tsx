@@ -101,6 +101,7 @@ export function KeptRow({ run }: { run: LoggedRun }) {
   const about = [
     run.checkout ? shortPath(run.checkout) : projectName(run.project),
     run.agent,
+    run.session,
   ].filter(Boolean)
   return (
     <li data-logged={run.run} className={cn(keptRow, "rounded-lg px-2 py-2.5")}>

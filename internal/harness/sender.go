@@ -5,10 +5,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/QuantumFF/ibx/internal/session"
 )
 
 type Sender struct {
@@ -71,7 +74,7 @@ func NewSender(t testing.TB, machines ...*Machine) *Sender {
 	}
 	for _, kv := range os.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
-		if !overridden(env, name) && !strings.HasPrefix(name, "IBX_") && name != "SSH_AUTH_SOCK" {
+		if !overridden(env, name) && !strings.HasPrefix(name, "IBX_") && !slices.Contains(session.Variables(), name) && name != "SSH_AUTH_SOCK" {
 			env = append(env, kv)
 		}
 	}

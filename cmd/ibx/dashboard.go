@@ -7,10 +7,12 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/QuantumFF/ibx/internal/commandline"
 	"github.com/QuantumFF/ibx/internal/dashboard"
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/launcher"
 	"github.com/QuantumFF/ibx/internal/run"
+	"github.com/QuantumFF/ibx/internal/session"
 	"github.com/QuantumFF/ibx/internal/terminal"
 )
 
@@ -89,6 +91,9 @@ func showStatus() error {
 		fmt.Println(strings.Join([]string{m.Name, m.State, m.Load()}, "\t"))
 		for _, r := range m.Current() {
 			fmt.Println(strings.Join([]string{"", r.Run, r.Command, r.Reason}, "\t"))
+		}
+		for _, c := range m.Local() {
+			fmt.Println(strings.Join([]string{"", "outside ibx", commandline.Title(c.Command), session.Name(c.Session), c.Dir, run.Using(c), c.Reason}, "\t"))
 		}
 	}
 	return nil

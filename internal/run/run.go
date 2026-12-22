@@ -27,6 +27,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/remote"
 	"github.com/QuantumFF/ibx/internal/report"
 	"github.com/QuantumFF/ibx/internal/runlog"
+	"github.com/QuantumFF/ibx/internal/session"
 	"github.com/QuantumFF/ibx/internal/settings"
 	"github.com/QuantumFF/ibx/internal/setup"
 	"github.com/QuantumFF/ibx/internal/terminal"
@@ -51,6 +52,7 @@ func Execute(req Request, stdout, stderr io.Writer) (code int, err error) {
 		Dir:     req.Dir,
 		Sender:  sender(),
 		Agent:   req.Agent,
+		Session: session.Of(os.Getenv),
 	}
 	values := map[string]string{}
 	defer func() {

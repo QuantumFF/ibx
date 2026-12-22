@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/QuantumFF/ibx/internal/availability"
 	"github.com/QuantumFF/ibx/internal/chooser"
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/helper"
@@ -218,6 +219,11 @@ func Status(d dirs.Dirs) ([]MachineStatus, error) {
 					r.Mirrors[i].Mirror = checkout
 				}
 			}
+			if a.machine.Here {
+				if err := explainLocal(d.State, r.Local); err != nil {
+					return nil, err
+				}
+			}
 			s.Reached, s.Report = true, &r
 			m = chooserMachine(a.machine.Name, r, r.Ahead(""), chooser.MirrorMissing)
 		}
@@ -253,6 +259,17 @@ func (s MachineStatus) Current() []helper.RunInfo {
 		}
 	}
 	return going
+}
+
+func (s MachineStatus) Local() []availability.LocalCommand {
+	if s.Report == nil {
+		return nil
+	}
+	return s.Report.Local
+}
+
+func Using(c availability.LocalCommand) string {
+	return fmt.Sprintf("%.1f cores, %s of memory", c.Cores, gib(c.Memory))
 }
 
 func gib(bytes uint64) string {

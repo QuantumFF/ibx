@@ -7,6 +7,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/commandline"
 	"github.com/QuantumFF/ibx/internal/dashboard/api"
 	"github.com/QuantumFF/ibx/internal/runlog"
+	"github.com/QuantumFF/ibx/internal/session"
 )
 
 func (s *Server) stats(q url.Values) (any, error) {
@@ -77,7 +78,7 @@ func loggedJSON(runs []loggedRun) []api.LoggedRun {
 		e := r.Entry
 		all[i] = api.LoggedRun{
 			Run: e.Run, Kind: string(e.Kind), Start: e.Start, TookMs: ms(e.Duration()), Command: e.Command, Title: commandline.Title(e.Command), Checkout: e.Checkout, Project: e.Project,
-			Agent: e.Agent, Sender: e.Sender, Machine: e.Machine, Reason: e.Reason, Error: e.Error, ExitCode: e.ExitCode, Outcome: string(r.Outcome),
+			Agent: e.Agent, Session: session.Name(e.Session), Sender: e.Sender, Machine: e.Machine, Reason: e.Reason, Error: e.Error, ExitCode: e.ExitCode, Outcome: string(r.Outcome),
 			PeakMemory: e.Memory, Rejoined: e.Rejoined, Lost: e.Lost, Moved: e.Moved, Repeats: e.Repeats, Segments: make([]api.Segment, len(r.Segments)),
 		}
 		for j, seg := range r.Segments {
@@ -119,9 +120,12 @@ func (s *Server) pool(url.Values) (any, error) {
 
 func machineJSON(m machineCard) api.Machine {
 	b := m.Badge()
-	v := api.Machine{Name: m.Name, Sender: m.Sender, Reached: m.Reached, State: m.State, Load: m.Load(), Badge: api.Badge{Label: b.Label, Tone: b.Tone}, Current: []api.CurrentRun{}}
+	v := api.Machine{Name: m.Name, Sender: m.Sender, Reached: m.Reached, State: m.State, Load: m.Load(), Badge: api.Badge{Label: b.Label, Tone: b.Tone}, Current: []api.CurrentRun{}, Local: []api.LocalCommand{}}
 	for _, r := range m.Current() {
 		v.Current = append(v.Current, api.CurrentRun{Run: r.Run, Command: r.Command, Title: commandline.Title(r.Command), Checkout: r.Dir, Started: r.Started, From: r.From, Reason: r.Reason, SetupFor: r.SetupFor})
+	}
+	for _, c := range m.Local() {
+		v.Local = append(v.Local, api.LocalCommand{PID: c.PID, Title: commandline.Title(c.Command), Session: c.Session, SessionName: session.Name(c.Session), Reason: c.Reason, Dir: c.Dir, Started: c.Started, Cores: c.Cores, Memory: c.Memory})
 	}
 	if r := m.Report; r != nil {
 		v.Report = &api.Readings{

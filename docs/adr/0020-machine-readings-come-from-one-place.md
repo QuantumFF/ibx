@@ -9,7 +9,8 @@ The real readings come from `/proc`, `/sys` and `statfs`, with no library. A lib
 - CPU is the time all cores spent busy and in total since boot, not a percentage. A percentage needs two samples and a window, and the rule that wants one, idle for 10 minutes, owns that window. A test can supply growing totals together with a growing clock.
 - The load average is the first number in `/proc/loadavg`, the 1-minute average. The Chooser reads it once per request ([ADR 0035](0035-the-chooser-ranks-machines-by-free-cores.md)).
 - A Machine with no battery counts as plugged in. With a battery, the mains entry's `online` decides, and without a mains entry the battery's `status`, since some laptops name the mains entry `AC` or `ACAD` and some have none.
-- Programs are each process's ID and its name from `/proc/<pid>/comm`.
+- Programs are each process's ID, parent, name, CPU time, memory and start, all from `/proc/<pid>/stat`.
+- A program's detail is its arguments, its folder and the environment variables the caller names, and no others, because an environment holds secrets. Linux lets only the same user read it, so another person's programs have none.
 
 ## Test builds
 

@@ -102,6 +102,7 @@ type LoggedRun struct {
 	Checkout   string    `json:"checkout"`
 	Project    string    `json:"project"`
 	Agent      string    `json:"agent"`
+	Session    string    `json:"session"`
 	Sender     string    `json:"sender"`
 	Machine    string    `json:"machine"`
 	Reason     string    `json:"reason"`

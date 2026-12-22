@@ -30,6 +30,7 @@ type State struct {
 	InUse   bool
 	Power   readings.Power
 	Running []string
+	Local   []LocalCommand
 }
 
 type Sample struct {
@@ -37,6 +38,7 @@ type Sample struct {
 	Busy  time.Duration         `json:"busy"`
 	Total time.Duration         `json:"total"`
 	Runs  map[int]time.Duration `json:"runs,omitempty"`
+	Local map[int]time.Duration `json:"local,omitempty"`
 }
 
 func (m Meter) Read(supervisors []int, listed []string) (State, error) {
@@ -53,7 +55,8 @@ func (m Meter) Read(supervisors []int, listed []string) (State, error) {
 		return s, err
 	}
 	trees := under(programs, supervisors)
-	sample := Sample{At: m.Source.Now(), Busy: cpu.Busy, Total: cpu.Total, Runs: map[int]time.Duration{}}
+	work := findLocalWork(m.Source, programs, trees)
+	sample := Sample{At: m.Source.Now(), Busy: cpu.Busy, Total: cpu.Total, Runs: map[int]time.Duration{}, Local: work.spent()}
 	for _, p := range programs {
 		if root, ok := trees[p.PID]; ok {
 			sample.Runs[root] += p.CPU
@@ -65,6 +68,7 @@ func (m Meter) Read(supervisors []int, listed []string) (State, error) {
 	}
 	s.InUse = !idle(history)
 	s.Running = running(programs, trees, listed)
+	s.Local = work.commands(sample.At, sample.Local, comparedWith(history, sample.At))
 	return s, nil
 }
 
@@ -175,6 +179,9 @@ func (m Meter) add(sample Sample) ([]Sample, error) {
 	history = append(history, sample)
 	oldest := sample.At.Add(-IdleAfter - longestGap)
 	history = slices.DeleteFunc(history, func(s Sample) bool { return s.At.Before(oldest) })
+	for i := range history[:max(0, lastBefore(history, sample.At))] {
+		history[i].Local = nil
+	}
 	return history, write(m.History, history)
 }
 
