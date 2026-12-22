@@ -11,7 +11,17 @@ import (
 	"github.com/QuantumFF/ibx/internal/harness"
 )
 
-const manyTimes = 1000
+const (
+	manyTimes             = 1000
+	rsyncStoppedOverThere = `#!/bin/sh
+cat >&2 <<'END'
+rsync error: received SIGINT, SIGTERM, or SIGHUP (code 20) at rsync.c(874) [generator=3.5.2]
+rsync: connection unexpectedly closed (591 bytes received so far) [sender]
+rsync error: received SIGINT, SIGTERM, or SIGHUP (code 20) at io.c(303) [sender=3.5.2]
+END
+exit 20
+`
+)
 
 func lendSender(t *testing.T, ibx string, sender *harness.Sender) {
 	t.Helper()
@@ -200,11 +210,10 @@ func TestStoppingTheCopyOnTheSenderEndsTheRun(t *testing.T) {
 
 func TestACopyStoppedOnTheMachineSendsTheRunElsewhere(t *testing.T) {
 	t.Parallel()
-	p := newLostPool(t, 1, map[string]string{"a.txt": "a\n", "big": strings.Repeat("x", 64<<20)})
+	p := newLostPool(t, 1, map[string]string{"a.txt": "a\n"})
 	setLoad(t, p.machines[0], 0)
 	lendSender(t, p.ibx, p.sender)
-	p.machines[0].Exec(t, `nohup sh -c 'while [ ! -e ~/stop ]; do pkill -TERM -x rsync; sleep 0.02; done' >/dev/null 2>&1 &`)
-	t.Cleanup(func() { p.machines[0].Exec(t, "touch ~/stop") })
+	p.sender.InstallProgram(t, "rsync", rsyncStoppedOverThere)
 
 	e := <-p.startRun(t, "touch made-here")
 
