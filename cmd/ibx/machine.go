@@ -49,7 +49,9 @@ func machineCommand(args []string) error {
 	case len(args) == 2 && args[0] == "resume":
 		return showMachineSettings(d, args[1], helper.SettingChange{Name: "paused", Value: "false"})
 	case len(args) == 2 && args[0] == "env":
-		return machineEnv(d, args[1])
+		return showMachineEnv(d, args[1])
+	case len(args) == 3 && args[0] == "env" && args[1] == "set":
+		return setMachineEnv(d, args[2])
 	case len(args) >= 4 && args[0] == "set":
 		return showMachineSettings(d, args[1], helper.SettingChange{Name: args[2], Value: strings.Join(args[3:], " ")})
 	}
@@ -103,32 +105,31 @@ func addMachine(name string) error {
 	return nil
 }
 
-func machineEnv(d dirs.Dirs, name string) error {
-	var text *string
-	if !terminal.Is(os.Stdin) {
-		input, err := io.ReadAll(os.Stdin)
-		if err != nil {
-			return err
-		}
-		if len(input) > 0 {
-			text = new(string(input))
-		}
-	}
-	if text == nil {
-		env, err := machine.Env(d, name, nil, nil)
-		if err != nil {
-			return err
-		}
-		if env.Text == "" {
-			report.Say(fmt.Sprintf("%s has no Run Environment; `ibx machine env %[1]s < FILE` saves one", name))
-		}
-		fmt.Print(env.Text)
-		return nil
-	}
-	if err := warnMissingPrograms(d, name, text); err != nil {
+func showMachineEnv(d dirs.Dirs, name string) error {
+	env, err := machine.Env(d, name, nil, nil)
+	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(*text) == "" {
+	if env.Text == "" {
+		report.Say(fmt.Sprintf("%s has no Run Environment; `ibx machine env set %[1]s < FILE` saves one", name))
+	}
+	fmt.Print(env.Text)
+	return nil
+}
+
+func setMachineEnv(d dirs.Dirs, name string) error {
+	input, err := io.ReadAll(os.Stdin)
+	if err != nil {
+		return err
+	}
+	if len(input) == 0 {
+		return fmt.Errorf("standard input was empty, so the Run Environment of %s stays as it was; `echo | ibx machine env set %[1]s` empties it", name)
+	}
+	text := string(input)
+	if err := warnMissingPrograms(d, name, &text); err != nil {
+		return err
+	}
+	if strings.TrimSpace(text) == "" {
 		fmt.Printf("Emptied the Run Environment of %s.\n", name)
 	} else {
 		fmt.Printf("Saved the Run Environment of %s; its Runs and Setup Scripts source it first.\n", name)

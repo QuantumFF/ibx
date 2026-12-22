@@ -1,17 +1,38 @@
 package main_test
 
 import (
+	"errors"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/QuantumFF/ibx/internal/harness"
 )
 
-func machineEnv(t *testing.T, sender *harness.Sender, ibx, dir, name, stdin string) (int, string, string) {
+func machineEnv(t *testing.T, sender *harness.Sender, ibx, dir, name string) (int, string, string) {
 	t.Helper()
+	neverEnds, open, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = errors.Join(neverEnds.Close(), open.Close()) }()
 	cmd := sender.Command(ibx, "machine", "env", name)
 	cmd.Dir = dir
-	cmd.Stdin = strings.NewReader(stdin)
+	cmd.Stdin = neverEnds
+	stop := time.AfterFunc(30*time.Second, func() {
+		t.Error("ibx machine env waited for its standard input to end")
+		_ = open.Close()
+	})
+	defer stop.Stop()
+	return run(t, cmd)
+}
+
+func setMachineEnv(t *testing.T, sender *harness.Sender, ibx, dir, name, text string) (int, string, string) {
+	t.Helper()
+	cmd := sender.Command(ibx, "machine", "env", "set", name)
+	cmd.Dir = dir
+	cmd.Stdin = strings.NewReader(text)
 	return run(t, cmd)
 }
 
@@ -32,11 +53,15 @@ func TestRunsAndSetupScriptsGetTheMachinesRunEnvironment(t *testing.T) {
 	m := p.machines[0]
 	installGreet(t, m)
 
-	if exit, stdout, stderr := machineEnv(t, p.sender, p.ibx, p.checkout, m.Name, greetEnv); exit != 0 {
+	if exit, stdout, stderr := setMachineEnv(t, p.sender, p.ibx, p.checkout, m.Name, greetEnv); exit != 0 {
 		t.Fatalf("saving the Run Environment exited %d\nstdout %q\nstderr %q", exit, stdout, stderr)
 	}
-	if exit, stdout, stderr := machineEnv(t, p.sender, p.ibx, p.checkout, m.Name, ""); exit != 0 || stdout != greetEnv {
+	if exit, stdout, stderr := machineEnv(t, p.sender, p.ibx, p.checkout, m.Name); exit != 0 || stdout != greetEnv {
 		t.Errorf("ibx machine env exited %d and printed %q (stderr %q), want 0 and the saved Run Environment", exit, stdout, stderr)
+	}
+
+	if exit, _, stderr := setMachineEnv(t, p.sender, p.ibx, p.checkout, m.Name, ""); exit != ibxFailure || !strings.Contains(stderr, "stays as it was") {
+		t.Errorf("saving a Run Environment from an empty standard input exited %d with %q, want %d and no change", exit, stderr, ibxFailure)
 	}
 
 	p.save(t, p.checkout, "[setup]\nscript = \"greet > ~/setup-saw\"\n")
@@ -53,11 +78,11 @@ func TestARunEnvironmentThatFailsKeepsTheCommandFromRunning(t *testing.T) {
 	o := newOneMachine(t)
 	name := o.machine.Name
 
-	exit, _, stderr := machineEnv(t, o.sender, o.ibx, o.checkout, name, "export A=1\nfalse\n")
+	exit, _, stderr := setMachineEnv(t, o.sender, o.ibx, o.checkout, name, "export A=1\nfalse\n")
 	if exit != ibxFailure || !hasIBXPrefix(stderr) || !strings.Contains(stderr, "exit status 1") {
 		t.Errorf("saving a Run Environment that fails exited %d with %q, want %d and the failure", exit, stderr, ibxFailure)
 	}
-	if exit, stdout, stderr := machineEnv(t, o.sender, o.ibx, o.checkout, name, ""); exit != 0 || stdout != "" || !strings.Contains(stderr, "no Run Environment") {
+	if exit, stdout, stderr := machineEnv(t, o.sender, o.ibx, o.checkout, name); exit != 0 || stdout != "" || !strings.Contains(stderr, "no Run Environment") {
 		t.Errorf("ibx machine env after a refused save exited %d with stdout %q and stderr %q, want no Run Environment", exit, stdout, stderr)
 	}
 
@@ -72,7 +97,7 @@ func TestARunEnvironmentThatFailsKeepsTheCommandFromRunning(t *testing.T) {
 		}
 	}
 
-	if exit, stdout, stderr := machineEnv(t, o.sender, o.ibx, o.checkout, name, "\n"); exit != 0 {
+	if exit, stdout, stderr := setMachineEnv(t, o.sender, o.ibx, o.checkout, name, "\n"); exit != 0 {
 		t.Fatalf("emptying the Run Environment exited %d\nstdout %q\nstderr %q", exit, stdout, stderr)
 	}
 	if exit, stdout, stderr := o.ibxRun(t, "echo ran"); exit != 0 || stdout != "ran\n" {
@@ -131,7 +156,7 @@ func TestAddingAMachineWarnsWhenAProgramOfAHeavyCommandIsMissingFromItsRuns(t *t
 	}
 
 	installGreet(t, m)
-	_, _, stderr := machineEnv(t, sender, ibx, checkout, m.Name, greetEnv)
+	_, _, stderr := setMachineEnv(t, sender, ibx, checkout, m.Name, greetEnv)
 	if warning := missingWarning(stderr); strings.Contains(warning, "greet") || !strings.Contains(warning, "other-tool") {
 		t.Errorf("saving a Run Environment that finds greet warned %q, want only other-tool", stderr)
 	}
