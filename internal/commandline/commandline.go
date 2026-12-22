@@ -43,7 +43,7 @@ func Next(args []string) []string {
 		return rest
 	case "nice":
 		return skipOptions(rest, "-n")
-	case "nohup", "command", "exec", "time", "stdbuf", "chrt", "ionice", "corepack":
+	case "nohup", "setsid", "command", "exec", "time", "stdbuf", "chrt", "ionice", "corepack":
 		for len(rest) > 0 && strings.HasPrefix(rest[0], "-") {
 			rest = rest[1:]
 		}

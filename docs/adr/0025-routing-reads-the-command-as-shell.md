@@ -4,7 +4,7 @@ Routing takes an agent's command line and a Project, and answers "send", "keep l
 
 ## Parsing, not matching text
 
-The Bash version matched regular expressions against the raw command, so `git commit -m "fix pnpm"` looked like a `pnpm` call, and quoting, heredocs and `bash -c` fooled it. Routing parses the command with `mvdan.cc/sh/v3/syntax`, the parser behind `shfmt`, and looks at every simple command: inside pipelines, lists, subshells, `$(…)`, loops, and the script given to `bash -c` or `sh -c`. Words that aren't plain text, such as `$VAR`, never match anything. A command that doesn't parse stays local, since the agent's shell would reject it too. Wrappers that only start another command, such as `env`, `timeout`, `nice` and `nohup`, are looked through, and so are package runners, as the next section describes.
+The Bash version matched regular expressions against the raw command, so `git commit -m "fix pnpm"` looked like a `pnpm` call, and quoting, heredocs and `bash -c` fooled it. Routing parses the command with `mvdan.cc/sh/v3/syntax`, the parser behind `shfmt`, and looks at every simple command: inside pipelines, lists, subshells, `$(…)`, loops, and the script given to `bash -c` or `sh -c`. Words that aren't plain text, such as `$VAR`, never match anything. A command that doesn't parse stays local, since the agent's shell would reject it too. Wrappers that only start another command, such as `env`, `timeout`, `nice`, `nohup` and `setsid`, are looked through, and so are package runners, as the next section describes.
 
 ## Heavy commands come from the Project
 
