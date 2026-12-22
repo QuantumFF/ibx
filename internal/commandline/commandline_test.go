@@ -18,6 +18,7 @@ func TestACommandIsLookedAtInEachFormItStartsThroughRunnersAndWrappers(t *testin
 		"npm run --if-present test":                   {"npm run --if-present test", "npm run test"},
 		"yarn --cwd web workspace @shop/web exec tsc": {"yarn --cwd web workspace @shop/web exec tsc", "yarn workspace @shop/web exec tsc", "yarn exec tsc", "tsc"},
 		"bun run --filter web test":                   {"bun run --filter web test", "bun test"},
+		"setsid -f nohup pnpm test":                   {"setsid -f nohup pnpm test", "nohup pnpm test", "pnpm test"},
 		"pnpm add -D vitest":                          {"pnpm add -D vitest"},
 		"pnpm install":                                {"pnpm install"},
 		"pnpm exec":                                   {"pnpm exec"},

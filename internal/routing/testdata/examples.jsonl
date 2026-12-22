@@ -7,6 +7,9 @@
 {"command": "timeout 600 pnpm test", "expected": "send"}
 {"command": "env NODE_ENV=test pnpm test", "expected": "send"}
 {"command": "nice -n 10 go test ./...", "expected": "send"}
+{"command": "setsid pnpm test", "expected": "send"}
+{"command": "setsid -f nohup sh -c 'pnpm build && node server.js' > server.log 2>&1 &", "expected": "send"}
+{"command": "setsid -w sleep 5", "expected": "local"}
 {"command": "time go test ./internal/...", "expected": "send"}
 {"command": "go test ./... 2>&1 | tail -50", "expected": "send"}
 {"command": "pnpm test > out.txt; echo $?", "expected": "send"}
@@ -78,6 +81,7 @@
 {"command": "IBX_LOCAL='measures this laptop' git commit -m x && pnpm test", "expected": "local"}
 {"command": "IBX_LOCAL=1 pnpm test", "expected": "refuse"}
 {"command": "IBX_LOCAL= pnpm test", "expected": "refuse"}
+{"command": "export IBX_LOCAL=1; (setsid nohup sh -c 'pnpm build && exec node server.js' &)", "expected": "refuse"}
 {"command": "IBX_LOCAL=true pnpm test", "expected": "refuse"}
 {"command": "IBX_LOCAL=local pnpm test", "expected": "refuse"}
 {"command": "IBX_LOCAL='yes' go test ./...", "expected": "refuse"}
