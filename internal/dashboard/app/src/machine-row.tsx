@@ -11,11 +11,13 @@ import type { CurrentRun, Machine, Queued, Readings } from "./api.gen"
 import { SparkBars } from "./charts"
 import { cn } from "./cn"
 import { count, known, projectName, shortPath, span } from "./format"
+import { InfoTip } from "./info"
+import { named } from "./known-settings"
 import { OutcomeIcon } from "./logged"
 import { Gauges } from "./meter"
 import { useNow } from "./now"
 import { useMachineColour } from "./pool-context"
-import { Badge, MachineName, Prose } from "./ui"
+import { Badge, MachineName } from "./ui"
 
 export function Elapsed({ since }: { since: string }) {
   const now = useNow(1000)
@@ -62,7 +64,7 @@ export function heldBack(m: Machine) {
         ? `Limit of ${count(m.report.run_limit, "Run", "Runs")} reached`
         : "Every core has a Run"
   }
-  return stateOf(m)
+  return named(stateOf(m))
 }
 
 export function StateBadge({ m }: { m: Machine }) {
@@ -81,6 +83,9 @@ const wholeRow =
   "rounded-sm outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-[3px] focus-visible:after:ring-ring focus-visible:after:ring-inset"
 
 function Going({ c }: { c: CurrentRun }) {
+  const about = c.setup_for
+    ? `Setup Script for ${projectName(c.setup_for)}`
+    : [c.checkout && shortPath(c.checkout), c.from && `from ${c.from}`].filter(Boolean).join(" · ")
   return (
     <li data-run={c.run} className={cn(work, "focus-within:bg-accent/50 hover:bg-accent/50")}>
       <OutcomeIcon look="going" />
@@ -96,14 +101,18 @@ function Going({ c }: { c: CurrentRun }) {
             {c.title}
           </code>
         </Link>
-        <p data-reason className="truncate text-xs text-muted-foreground" title={c.reason}>
-          {c.setup_for ? (
-            `Setup Script for ${projectName(c.setup_for)}`
-          ) : (
-            <>
-              <span className="sr-only">Why here: </span>
-              {c.reason ? <Prose text={c.reason} /> : c.checkout && shortPath(c.checkout)}
-            </>
+        <p
+          data-reason
+          title={c.reason}
+          className="flex min-w-0 items-center text-xs text-muted-foreground"
+        >
+          <span className="truncate">{about}</span>
+          {c.reason && !c.setup_for && (
+            <span className="relative z-10">
+              <InfoTip id={`why-${c.run}`} name="why this Machine">
+                {named(c.reason)}
+              </InfoTip>
+            </span>
           )}
         </p>
       </div>
@@ -181,7 +190,7 @@ export function MachineRow({
         </div>
         {r && (
           <div className="grid grid-cols-3 gap-x-4 gap-y-3 sm:grid-cols-4">
-            <Gauges r={r} />
+            <Gauges r={r} short />
             <div className="hidden min-w-0 content-start gap-1.5 text-xs sm:grid">
               <span className="text-muted-foreground">Busy, last {period}</span>
               <SparkBars values={busy ?? []} colour={colour(m.name)} className="h-5" />

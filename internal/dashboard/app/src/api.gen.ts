@@ -24,6 +24,8 @@ export interface Approvals {
 export interface PasswordStep {
   machine: string;
   intro: string;
+  title: string;
+  command: string;
 }
 export interface Approval {
   id: string;

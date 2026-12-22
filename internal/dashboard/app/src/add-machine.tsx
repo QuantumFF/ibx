@@ -6,7 +6,7 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "rea
 import { ask, useAct } from "./act"
 import type { Install, MachineCheck, NamedMachine, Suggestions } from "./api.gen"
 import { cn } from "./cn"
-import { button, control, primary, smallButton } from "./controls"
+import { button, control, footer, primary, smallButton } from "./controls"
 import { size } from "./format"
 import { useTerminal } from "./terminal"
 import { Breakable, Callout, card, Panel } from "./ui"
@@ -100,7 +100,10 @@ function CheckReport({
             <Row term="System">{check.system}</Row>
             <Row term="Tools">
               {check.tools.map((t) => (
-                <span key={t.name} className="inline-flex items-center gap-1 font-mono text-xs">
+                <span
+                  key={t.name}
+                  className="inline-flex items-baseline gap-1 font-mono text-xs [&>svg]:self-center"
+                >
                   {t.found ? (
                     <Check aria-hidden="true" className="size-3.5 text-ok" />
                   ) : (
@@ -126,7 +129,7 @@ function CheckReport({
       <div className="grid gap-3 border-t px-4 py-3 lg:px-5">
         {check.problem && <p className="text-destructive">{check.problem}</p>}
         {check.approvable && terminal && (
-          <p className="flex flex-wrap gap-2">
+          <p className={cn(footer, "sm:flex-row-reverse sm:justify-start")}>
             <Button
               id="approve-add"
               className={primary}

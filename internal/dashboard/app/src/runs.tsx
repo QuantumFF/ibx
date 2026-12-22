@@ -4,12 +4,12 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react
 import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
 import { ChartScatter, ChevronDown, ListFilter, Search, SearchX, X } from "lucide-react"
-import { type FormEvent, useState } from "react"
+import { type FormEvent, type ReactNode, useState } from "react"
 import type { Runs as Found, LoggedRun } from "./api.gen"
 import { Legend, markLegend, RunDots } from "./charts"
 import { cn } from "./cn"
 import { button, Choice, control, primary, Segments } from "./controls"
-import { count, dayOf, share, shortPath, span } from "./format"
+import { count, dayOf, sentence, share, shortPath, span, when } from "./format"
 import { useLive } from "./live"
 import { KeptHead, KeptRow, LoggedRunHead, LoggedRunRow, longestOf, newestFirst } from "./logged"
 import { useNow } from "./now"
@@ -90,6 +90,14 @@ function draftOf(search: RunsSearch): Draft {
   return Object.fromEntries(searchFields.map((name) => [name, search[name] ?? ""])) as Draft
 }
 
+function moment(value: string) {
+  return /^\d{4}-\d\d-\d\d$/.test(value) ? `${value}T00:00` : value
+}
+
+function shownMoment(value?: string) {
+  return value && /^\d{4}-/.test(value) ? when(moment(value)).replace(/:00$/, "") : value
+}
+
 function misread(problem: string, value: string) {
   return problem !== "" && value !== "" && problem.startsWith(JSON.stringify(value))
 }
@@ -127,18 +135,28 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
       label: "Checkout",
       value: search.checkout && shortPath(search.checkout),
     },
-    { name: "since", label: "After", value: preset || unread("since") ? undefined : search.since },
-    { name: "until", label: "Before", value: unread("until") ? undefined : search.until },
+    {
+      name: "since",
+      label: "After",
+      value: preset || unread("since") ? undefined : shownMoment(search.since),
+    },
+    {
+      name: "until",
+      label: "Before",
+      value: unread("until") ? undefined : shownMoment(search.until),
+    },
     { name: "exit", label: "Exit code", value: typed && !unread("exit") ? search.exit : undefined },
   ]
   const chips = applied.filter((a) => a.value)
-  const text = (name: "exit" | "since" | "until", label: string, placeholder: string) => (
+  const text = (name: "exit" | "since" | "until", label: string, placeholder?: string) => (
     <Field invalid={unread(name)} className="grid min-w-0 content-start gap-1.5">
       <FieldLabel className="text-xs text-muted-foreground">{label}</FieldLabel>
       <Input
         id={name}
         name={name}
-        value={name === "exit" && listed ? "" : fields[name]}
+        type={name === "exit" ? "text" : "datetime-local"}
+        inputMode={name === "exit" ? "numeric" : undefined}
+        value={name === "exit" ? (listed ? "" : fields.exit) : moment(fields[name])}
         onValueChange={(value) => type(name, value)}
         placeholder={placeholder}
         autoComplete="off"
@@ -146,7 +164,7 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
       />
       {unread(name) && (
         <FieldError match role="alert" className="text-xs text-destructive">
-          {problem}
+          {sentence(problem.split(";")[0] ?? problem)}
         </FieldError>
       )}
     </Field>
@@ -162,7 +180,7 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
             <div className="relative min-w-24 flex-1">
               <Search
                 aria-hidden="true"
-                className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground"
+                className="pointer-events-none absolute inset-y-0 left-3 my-auto size-4 text-muted-foreground"
               />
               <Input
                 id="command"
@@ -215,9 +233,9 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
                   onChange={(checkout) => go({ checkout })}
                 />
               </Field>
-              {text("since", "Started after", "2h, 2026-12-18 or 2026-12-18T14:00")}
-              {text("until", "Started before", "2h, 2026-12-18 or 2026-12-18T14:00")}
-              {text("exit", "Exit code", "any number")}
+              {text("since", "Started after")}
+              {text("until", "Started before")}
+              {text("exit", "Exit code", "Any")}
             </div>
           </CollapsiblePanel>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -295,30 +313,36 @@ function Matched({ found, all }: { found: Found; all: boolean }) {
   )
 }
 
-function Lasted({ runs, of }: { runs: LoggedRun[]; of: number }) {
+function Lasted({ runs, of, children }: { runs: LoggedRun[]; of: number; children: ReactNode }) {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const newest = runs.length < of ? `newest ${runs.length} of ${of.toLocaleString("en-GB")}` : ""
   return (
-    <section aria-label="How long Runs took" className="grid gap-3 border-t pt-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h2 className="text-xs text-muted-foreground max-sm:hidden">
-          How long each took{newest && `, ${newest}`}
-        </h2>
-        <Button
-          id="show-lasted"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="flex w-full items-center gap-2 rounded-sm text-xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring sm:hidden [&>svg]:size-4"
-        >
-          <ChartScatter aria-hidden="true" />
-          How long each took{newest && `, ${newest}`}
-          <ChevronDown aria-hidden="true" className={cn("ml-auto", open && "rotate-180")} />
-        </Button>
-        <div className={open ? "" : "max-sm:hidden"}>
+    <section aria-label="How long Runs took" className="grid gap-3">
+      <div className="flex items-end justify-between gap-4">
+        {children}
+        <div className="grid justify-items-end gap-1 max-sm:hidden">
+          <h2 className="text-xs text-muted-foreground">
+            How long each took{newest && `, ${newest}`}
+          </h2>
           <Legend items={markLegend(runs)} />
         </div>
       </div>
+      <Button
+        id="show-lasted"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="flex min-h-11 w-full items-center gap-2 rounded-sm border-t text-xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring sm:hidden [&>svg]:size-4"
+      >
+        <ChartScatter aria-hidden="true" />
+        How long each took{newest && `, ${newest}`}
+        <ChevronDown aria-hidden="true" className={cn("ml-auto", open && "rotate-180")} />
+      </Button>
+      {open && (
+        <div className="sm:hidden">
+          <Legend items={markLegend(runs)} />
+        </div>
+      )}
       <div className={open ? "" : "max-sm:hidden"}>
         <RunDots runs={runs} open={(id) => navigate({ to: "/run", search: { id } })} />
       </div>
@@ -376,6 +400,13 @@ export function Runs({ search }: { search: RunsSearch }) {
             {found.problem}
           </Callout>
         )}
+        {found?.problem && misreadIn(search, found.problem) && (
+          <section aria-label="Found Runs" className={card}>
+            <Empty icon={SearchX} title="ibx can't search with that filter">
+              Correct it above, or clear every filter.
+            </Empty>
+          </section>
+        )}
         {!found && !live.problem && <Loading what="the log" rows={6} />}
         {found && !found.problem && (
           <section id="found" aria-label="Found Runs" className={cn(card, "@container")}>
@@ -386,16 +417,17 @@ export function Runs({ search }: { search: RunsSearch }) {
             ) : (
               <>
                 {ran.length > 1 && !kept && (
-                  <div className="grid gap-4 border-b p-4 lg:p-5">
-                    <Matched found={found} all={!search.exit} />
-                    <Lasted runs={ran} of={found.matched.runs} />
+                  <div className="border-b p-4 max-sm:pb-0 lg:px-5">
+                    <Lasted runs={ran} of={found.matched.runs}>
+                      <Matched found={found} all={!search.exit} />
+                    </Lasted>
                   </div>
                 )}
-                <div className="px-2 pt-4 pb-3 lg:px-3">
+                <div className="px-2 pt-3 pb-3 lg:px-3">
                   {kept ? <KeptHead /> : <LoggedRunHead />}
                   {byDay(runs, now).map(({ day, runs: of }) => (
                     <section key={day} aria-label={day}>
-                      <h2 className="px-2 pt-4 pb-1 text-xs font-medium text-muted-foreground">
+                      <h2 className="px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">
                         {day}
                       </h2>
                       <ul className="grid">

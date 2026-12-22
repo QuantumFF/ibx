@@ -139,7 +139,7 @@ const readMachines = `[...document.querySelectorAll("[data-machine]")].map(m => 
 	runs: [...m.querySelectorAll("[data-run]")].map(r => ({
 		run: r.dataset.run,
 		command: r.querySelector("[data-command]").textContent,
-		reason: r.querySelector("[data-reason]")?.textContent ?? "",
+		reason: r.querySelector("[data-reason]")?.title ?? "",
 	})),
 }))`
 
@@ -157,7 +157,7 @@ func statusOf(t *testing.T, s *senderOnly) []shownMachine {
 			machines = append(machines, shownMachine{Name: fields[0], State: fields[1], Load: fields[2]})
 		case len(fields) == 4 && fields[0] == "" && len(machines) > 0:
 			last := &machines[len(machines)-1]
-			last.Runs = append(last.Runs, shownRun{Run: fields[1], Command: fields[2], Reason: "Why here: " + fields[3]})
+			last.Runs = append(last.Runs, shownRun{Run: fields[1], Command: fields[2], Reason: fields[3]})
 		default:
 			t.Fatalf("ibx status printed a line it shouldn't: %q\nall of it:\n%s", line, out)
 		}

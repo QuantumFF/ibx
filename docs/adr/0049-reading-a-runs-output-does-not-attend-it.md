@@ -14,6 +14,8 @@ Once the helper has deleted a finished Run's folder, its output is gone. The Run
 
 ## Searching the log
 
+The Runs page picks a time with the browser's date and time field, and the address and `ibx log` also take a duration such as `2h`.
+
 `runlog.Filter` matches part of the command, the Machine, the Checkout, an exit code or any failure, and the time the Run started. Failure means an exit code other than 0, or an ibx error such as a lost Machine. `ibx log` takes them as flags, and the dashboard's Runs page, `/api/runs` and `/api/log` as query parameters with the same names, so a search moves between them unchanged and the page's address holds the search. The page asks for the Runs that went to a Machine unless `kind` in its address says otherwise, since commands kept on the Sender outnumber them and have no result. They all parse times with `runlog.ParseWhen`. The dashboard offers the Machines and Checkouts that appear in the log as choices, because a person comparing past Runs wants the ones that ran, and a Machine that has left the Pool still has Runs in the log. `/api/runs` gives the Runs page what `/api/log` finds, newest first, with those choices and, in `matched`, the count, failures, median and total time of every match, however few it lists. A search it can't read is part of its answer rather than an error, so the page keeps its choices and says what was wrong.
 
 ## Considered options

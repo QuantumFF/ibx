@@ -91,7 +91,7 @@ function Installed({ state }: { state: State }) {
           <div className="flex flex-wrap gap-2">
             <Button
               id="update-now"
-              className={newest ? button : primary}
+              className={newest || stale ? button : primary}
               onClick={() => act("/api/updates/install", {})}
             >
               {newest ? "Check and update" : "Update now"}

@@ -14,7 +14,7 @@ import type {
   Approvals as Waiting,
 } from "./api.gen"
 import { cn } from "./cn"
-import { button, control, primary } from "./controls"
+import { button, control, footer, primary } from "./controls"
 import { InfoTip } from "./info"
 import { useLive } from "./live"
 import { useTerminal } from "./terminal"
@@ -56,8 +56,16 @@ function PasswordForm({ step }: { step: PasswordStep }) {
         <KeyRound aria-hidden="true" className="size-4 text-busy" />
         sudo password on {step.machine}
       </h2>
-      <form className="grid max-w-xl gap-4" onSubmit={(e) => e.preventDefault()}>
-        <Field invalid={refused !== ""} className="grid gap-1.5">
+      <div className="grid gap-1.5">
+        <p className="text-muted-foreground">
+          {step.title} on <MachineName name={step.machine} className="align-bottom" />
+        </p>
+        <pre className="overflow-auto rounded-md border bg-background px-3 py-2 font-mono text-[0.8125rem] whitespace-pre-wrap [overflow-wrap:anywhere]">
+          <code>{step.command.trimEnd()}</code>
+        </pre>
+      </div>
+      <form className="grid gap-4" onSubmit={(e) => e.preventDefault()}>
+        <Field invalid={refused !== ""} className="grid max-w-xl gap-1.5">
           <FieldLabel className="font-medium">Password</FieldLabel>
           <Input
             ref={password}
@@ -89,7 +97,7 @@ function PasswordForm({ step }: { step: PasswordStep }) {
           </Checkbox>
           <FieldLabel>Save it in my keyring</FieldLabel>
         </Field>
-        <p className="flex flex-wrap gap-2">
+        <p className={cn(footer, "sm:flex-row-reverse sm:justify-start")}>
           <Button id={`use-${step.machine}`} type="submit" className={primary} onClick={use}>
             Use this password
           </Button>
@@ -119,10 +127,11 @@ function ApprovalCard({ approval, give }: { approval: Approval; give: boolean })
               <Path path={approval.file} />
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-            {approval.machine && <MachineName name={approval.machine} />}
-            <span className="font-mono text-muted-foreground">{approval.id}</span>
-          </div>
+          {approval.machine && (
+            <p className="text-xs">
+              <MachineName name={approval.machine} />
+            </p>
+          )}
         </div>
       </div>
       <pre
@@ -131,8 +140,14 @@ function ApprovalCard({ approval, give }: { approval: Approval; give: boolean })
       >
         <code>{approval.detail}</code>
       </pre>
+      {!give && (
+        <p className="px-4 py-3 text-muted-foreground lg:px-5">
+          In a terminal, run{" "}
+          <code className="font-mono text-foreground">ibx approve {approval.id}</code>
+        </p>
+      )}
       {give && (
-        <p className="flex flex-wrap gap-2 p-4 lg:px-5">
+        <p className="flex flex-wrap gap-2 px-4 py-3 sm:flex-row-reverse lg:px-5">
           {approval.choices.map((c, i) => {
             const request: Approve = { id: approval.id, answer: c.answer }
             return (
@@ -179,8 +194,8 @@ export function Approvals() {
         {agents && (
           <Callout tone="warn">
             This dashboard started without an interactive terminal, so it only lists what waits.
-            Approve with <code className="font-mono">ibx approve NAME</code> in a terminal, or start{" "}
-            <code className="font-mono">ibx dashboard</code> in one.
+            Approve with the command under each one, or start{" "}
+            <code className="font-mono">ibx dashboard</code> in a terminal.
           </Callout>
         )}
         {live.problem && (

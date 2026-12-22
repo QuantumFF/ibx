@@ -17,24 +17,28 @@ import { Check, ChevronDown } from "lucide-react"
 const pressable =
   "inline-flex w-fit shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-[3px] focus-visible:ring-ring data-pending:opacity-50 [&>svg]:size-4 [&>svg]:shrink-0"
 
-const outlined = `${pressable} border border-input bg-control/30 hover:bg-control/50 focus-visible:border-ring aria-disabled:text-muted-foreground aria-disabled:hover:bg-control/30`
+const outlined = `${pressable} border border-input bg-control/30 text-foreground hover:bg-control/50 focus-visible:border-ring aria-disabled:text-muted-foreground aria-disabled:hover:bg-control/30`
 
-export const button = `${outlined} h-9 px-4`
+const tall = "h-9 max-sm:h-11"
 
-export const smallButton = `${outlined} h-8 px-3 max-sm:h-10`
+export const button = `${outlined} ${tall} px-4`
 
-export const primary = `${pressable} h-9 bg-primary px-4 text-primary-foreground hover:bg-primary/90 aria-disabled:bg-primary/50 aria-disabled:hover:bg-primary/50`
+export const smallButton = `${outlined} h-8 px-3 max-sm:h-11`
 
-export const destructive = `${pressable} disabled:opacity-50 aria-disabled:opacity-50 h-9 border border-destructive bg-destructive/15 px-4 text-destructive hover:bg-destructive/25 focus-visible:ring-destructive aria-disabled:text-destructive/60 aria-disabled:hover:bg-destructive/15`
+export const primary = `${pressable} ${tall} bg-primary px-4 text-primary-foreground hover:bg-primary/90 aria-disabled:bg-primary/50 aria-disabled:hover:bg-primary/50`
+
+export const destructive = `${pressable} disabled:opacity-50 aria-disabled:opacity-50 ${tall} border border-destructive bg-destructive/15 px-4 text-destructive hover:bg-destructive/25 focus-visible:ring-destructive aria-disabled:text-destructive/60 aria-disabled:hover:bg-destructive/15`
 
 export const field =
   "w-full min-w-0 rounded-md border border-input bg-control/30 px-3 py-1 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring aria-invalid:border-destructive md:text-sm"
 
-export const control = `${field} h-9`
+export const control = `${field} ${tall}`
 
-export const iconButton = `${pressable} size-8 text-muted-foreground hover:bg-accent hover:text-foreground`
+export const iconButton = `${pressable} relative size-8 max-sm:after:absolute max-sm:after:-inset-1.5 text-muted-foreground hover:bg-accent hover:text-foreground`
 
 export const outlinedIconButton = `${outlined} size-9`
+
+export const footer = "flex flex-wrap items-center justify-end gap-2 max-sm:[&>button]:flex-1"
 
 export const textLink =
   "rounded-sm text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
@@ -105,7 +109,7 @@ export function Segments({ id, name, items, value, readOnly, onChange }: Segment
       value={value}
       readOnly={readOnly}
       onValueChange={(chosen) => typeof chosen === "string" && onChange(chosen)}
-      className="relative isolate inline-flex h-9 w-fit max-w-full rounded-md max-sm:h-10 max-sm:w-full border border-input bg-control/30 p-0.5"
+      className="relative isolate inline-flex h-9 w-fit max-w-full rounded-md max-sm:h-11 max-sm:w-full border border-input bg-control/30 p-0.5"
     >
       <SegmentedControlIndicator className="absolute top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left) -z-10 h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) rounded-[5px] bg-primary not-data-visible:hidden data-[activation-direction=left]:transition-[left,width] data-[activation-direction=right]:transition-[left,width] motion-reduce:transition-none" />
       {items.map((item) => (
@@ -136,7 +140,7 @@ export function Toggle({ id, on, readOnly, onChange }: ToggleProps) {
       checked={on}
       readOnly={readOnly}
       onCheckedChange={onChange}
-      className="inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-input bg-control/30 p-0.5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring data-checked:border-primary data-checked:bg-primary"
+      className="relative inline-flex h-6 w-11 after:absolute after:-inset-2.5 shrink-0 items-center rounded-full border border-input bg-control/30 p-0.5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring data-checked:border-primary data-checked:bg-primary"
     >
       <SwitchThumb className="block size-4.5 rounded-full bg-foreground transition-transform data-checked:translate-x-5 data-checked:bg-primary-foreground motion-reduce:transition-none" />
     </Switch>

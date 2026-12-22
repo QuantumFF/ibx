@@ -18,8 +18,8 @@ import type {
   SetSecret,
 } from "./api.gen"
 import { cn } from "./cn"
-import { button, control, field, onward, primary, smallButton, textLink } from "./controls"
-import { count, projectName } from "./format"
+import { button, control, field, footer, onward, primary, smallButton, textLink } from "./controls"
+import { count, projectName, sentence } from "./format"
 import { InfoTip } from "./info"
 import { useLive } from "./live"
 import { Roster } from "./machines"
@@ -42,15 +42,6 @@ export type ProjectsSearch = { project?: string }
 
 export function projectsSearch(search: Record<string, unknown>): ProjectsSearch {
   return search.project === undefined ? {} : { project: String(search.project) }
-}
-
-function NeedsTerminal({ command }: { command: string }) {
-  return (
-    <p className="mt-3 text-xs text-muted-foreground">
-      This dashboard started without an interactive terminal. Run{" "}
-      <code className="font-mono text-foreground">{command}</code> in a Checkout instead.
-    </p>
-  )
 }
 
 const standings: Record<string, { tone: string; label: string }> = {
@@ -119,12 +110,12 @@ function SettingsForm({ checkout, id }: { checkout: Checkout; id: string }) {
         />
         {refused && (
           <FieldError match role="alert" className="text-destructive [overflow-wrap:anywhere]">
-            {refused}
+            Not saved. {sentence(refused.replace(`${checkout.root}/ibx.toml: `, ""))}
           </FieldError>
         )}
       </Field>
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <p role="status" className="mr-auto text-muted-foreground">
+      <div className={footer}>
+        <p role="status" className="mr-auto text-muted-foreground max-sm:w-full">
           {busy ? "Saving…" : unsaved ? "Unsaved changes" : ""}
         </p>
         {unsaved && !busy && (
@@ -276,7 +267,7 @@ function SecretForm({
       <Button
         id={`save-secret-${id}`}
         type="submit"
-        className={primary}
+        className={cn(primary, "max-sm:w-full")}
         disabled={busy || !filled}
         focusableWhenDisabled
       >
@@ -302,7 +293,7 @@ function PermissionItem({
   return (
     <li
       data-permission={permission.machine}
-      className="flex min-h-13 items-center justify-between gap-3 py-2 sm:grid sm:justify-stretch sm:rounded-lg sm:border sm:p-3"
+      className="flex min-h-13 items-center justify-between gap-3 py-2 sm:grid sm:content-start sm:justify-stretch sm:rounded-lg sm:border sm:p-3"
     >
       <div className="grid min-w-0 gap-0.5">
         <MachineName name={permission.machine} className="font-medium" />
@@ -426,7 +417,6 @@ function Detail({ project, index, shown }: { project: Project; index: number; sh
             ))}
           </ul>
         )}
-        {terminal === false && <NeedsTerminal command="ibx permission allow MACHINE" />}
       </Panel>
       <Panel
         id={`secrets-${index}`}
@@ -459,7 +449,6 @@ function Detail({ project, index, shown }: { project: Project; index: number; sh
             <p className="text-muted-foreground">The Project settings name none.</p>
           )
         )}
-        {terminal === false && <NeedsTerminal command="ibx secret set NAME" />}
         {terminal && <SecretForm project={project.id} id={index} form={form} />}
       </Panel>
       <section aria-labelledby={`checkouts-${index}`} className={card}>
@@ -486,13 +475,14 @@ function Detail({ project, index, shown }: { project: Project; index: number; sh
 
 export function Projects({ search }: { search: ProjectsSearch }) {
   const live = useLive<Project[]>("/api/projects")
+  const terminal = useTerminal()
   const projects = live.data ?? []
   const asked = search.project !== undefined
   const chosen = projects.find((p) => p.id === search.project) ?? (asked ? undefined : projects[0])
   const only = projects.length === 1
   return (
     <>
-      <PageHead title="Projects" />
+      <PageHead title="Projects" inside={asked && !only} />
       {live.problem && (
         <div className="mb-4">
           <Callout tone="bad" alert>
@@ -502,6 +492,15 @@ export function Projects({ search }: { search: ProjectsSearch }) {
         </div>
       )}
       {!live.data && !live.problem && <Loading what="the Projects" />}
+      {terminal === false && projects.length > 0 && (
+        <div className="mb-4">
+          <Callout tone="warn">
+            This dashboard started without an interactive terminal. To allow a Machine or save a
+            Project Secret, run <code className="font-mono">ibx permission allow MACHINE</code> or{" "}
+            <code className="font-mono">ibx secret set NAME</code> in a Checkout.
+          </Callout>
+        </div>
+      )}
       {live.data?.length === 0 && (
         <section aria-label="Projects" className={card}>
           <Empty icon={FolderGit2} title="ibx knows no Projects yet">

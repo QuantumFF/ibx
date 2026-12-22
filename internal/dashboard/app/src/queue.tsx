@@ -17,7 +17,7 @@ import { InfoTip } from "./info"
 import { useLive } from "./live"
 import { Elapsed, StateBadge } from "./machine-row"
 import { usePool } from "./pool-context"
-import { Callout, card, Empty, Loading, MachineName, PageHead, Words } from "./ui"
+import { Callout, card, Empty, Loading, MachineName, PageHead, Prose, Words } from "./ui"
 
 type MachineQueue = { machine: string; runs: Queued[] }
 
@@ -91,23 +91,31 @@ function QueuedRow({ q, first, last }: { q: Queued; first: boolean; last: boolea
         >
           <Words text={q.title} />
         </code>
-        <p className="flex min-w-0 flex-wrap gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+        <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
           <span data-reason title={q.reason} className="text-warn tabular-nums">
             waiting <Elapsed since={q.since} />
           </span>
-          {q.from && <span>· from {q.from}</span>}
-          {q.checkout && (
-            <span className="max-w-full truncate max-sm:w-full" title={q.checkout}>
-              <span className="max-sm:hidden">· </span>
-              {shortPath(q.checkout)}
-            </span>
+          {q.from && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>from {q.from}</span>
+            </>
           )}
-          <span className="font-mono max-sm:hidden">· {q.run}</span>
+          {q.checkout && (
+            <>
+              <span aria-hidden="true" className="max-sm:hidden">
+                ·
+              </span>
+              <span className="max-w-full truncate max-sm:w-full" title={q.checkout}>
+                {shortPath(q.checkout)}
+              </span>
+            </>
+          )}
         </p>
         {!q.reason.startsWith(`${q.machine} is full`) && (
           <p className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
             <span className="sr-only">Why it waits: </span>
-            {q.reason}
+            <Prose text={q.reason} />
           </p>
         )}
       </div>

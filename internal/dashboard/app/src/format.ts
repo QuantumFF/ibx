@@ -105,14 +105,10 @@ export function size(bytes: number) {
   return `${(gib / 1024).toFixed(1).replace(/\.0$/, "")} TiB`
 }
 
-export function signed(n: number) {
-  if (n > 0) {
-    return `+${n}`
-  }
-  if (n < 0) {
-    return `−${-n}`
-  }
-  return "±0"
+export function sentence(text: string) {
+  const program = /^[a-z]+: /.test(text)
+  const said = program ? text : text.charAt(0).toUpperCase() + text.slice(1)
+  return /[.!?]$/.test(said) ? said : `${said}.`
 }
 
 export function count(n: number, one: string, many: string) {

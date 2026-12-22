@@ -18,12 +18,14 @@ export function Gauge({
   value,
   of,
   full = 95,
+  short = false,
 }: {
   label: string
   percent: number
   value: string
   of?: string
   full?: number
+  short?: boolean
 }) {
   return (
     <Meter
@@ -37,13 +39,13 @@ export function Gauge({
       </MeterTrack>
       <span aria-hidden="true" className="text-xs leading-tight tabular-nums">
         <span className="font-medium">{value}</span>
-        {of && <span className="text-muted-foreground"> {of}</span>}
+        {of && <span className={cn("text-muted-foreground", short && "max-sm:hidden")}> {of}</span>}
       </span>
     </Meter>
   )
 }
 
-export function StorageGauge({ r }: { r: Readings }) {
+function StorageGauge({ r, short }: { r: Readings; short?: boolean }) {
   if (r.disk_total === 0) {
     return <Unread label="Storage" />
   }
@@ -54,6 +56,7 @@ export function StorageGauge({ r }: { r: Readings }) {
       value={`${size(r.disk_free)} free`}
       of={`of ${size(r.disk_total)}`}
       full={90}
+      short={short}
     />
   )
 }
@@ -67,7 +70,7 @@ function Unread({ label }: { label: string }) {
   )
 }
 
-export function Gauges({ r }: { r: Readings }) {
+export function Gauges({ r, short = false }: { r: Readings; short?: boolean }) {
   return (
     <>
       <Gauge
@@ -82,8 +85,9 @@ export function Gauges({ r }: { r: Readings }) {
         percent={r.memory_percent}
         value={`${size(r.memory_total - r.memory_used)} free`}
         of={`of ${size(r.memory_total)}`}
+        short={short}
       />
-      <StorageGauge r={r} />
+      <StorageGauge r={r} short={short} />
     </>
   )
 }

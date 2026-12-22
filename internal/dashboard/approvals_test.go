@@ -138,7 +138,7 @@ func askedForThePassword(t *testing.T, w *waiting) session {
 	if status != http.StatusOK || strings.TrimSpace(body) != `{"notice":"Approved on desk. sudo needs a password there, so give it below."}` {
 		t.Fatalf("approving answered %d %q, want it to ask for the password", status, body)
 	}
-	if a := approvals(t, s); len(a.Passwords) != 1 || a.Passwords[0] != (api.PasswordStep{Machine: "desk", Intro: "ibx saves it in your keyring unless you say no."}) {
+	if a := approvals(t, s); len(a.Passwords) != 1 || a.Passwords[0] != (api.PasswordStep{Machine: "desk", Intro: "ibx saves it in your keyring unless you say no.", Title: "shop's Setup Script wants to run sudo", Command: "sudo apk add <nodejs> && echo \"done\"\n"}) {
 		t.Fatalf("after approving the API asks for %+v, want the password on desk", a.Passwords)
 	}
 	return s

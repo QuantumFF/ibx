@@ -21,7 +21,7 @@ import type {
   RemoveMachine,
 } from "./api.gen"
 import { cn } from "./cn"
-import { button, destructive, textLink } from "./controls"
+import { button, destructive, primary, textLink } from "./controls"
 import { count, homePath, size } from "./format"
 import { useLive } from "./live"
 import { Conditions, heldBack, StateBadge } from "./machine-row"
@@ -249,7 +249,7 @@ function Detail({
     waiting,
     mirrors: r?.mirrors.length ?? 0,
   }
-  const why = read && !machine.unchangeable ? heldBack(read) : ""
+  const why = read && !machine.unchangeable && read.badge.label !== "Full" ? heldBack(read) : ""
   return (
     <section
       data-machine={machine.name}
@@ -274,13 +274,20 @@ function Detail({
         {r && (
           <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
             <Gauges r={r} />
-            <Gauge
-              label="Runs"
-              percent={r.slots_percent}
-              value={String(r.going)}
-              of={r.run_limit ? `of ${r.slots} allowed` : `of ${r.slots} places`}
-              full={101}
-            />
+            {r.run_limit ? (
+              <Gauge
+                label="Runs"
+                percent={r.slots_percent}
+                value={String(r.going)}
+                of={`of ${r.run_limit} allowed`}
+                full={101}
+              />
+            ) : (
+              <div className="grid content-start gap-1.5 text-xs">
+                <span className="text-muted-foreground">Runs</span>
+                <span className="font-medium tabular-nums">{r.going} going, no limit</span>
+              </div>
+            )}
           </div>
         )}
         {machine.unchangeable && (
@@ -361,9 +368,14 @@ export function Machines({ search }: { search: MachinesSearch }) {
   const empty = live.data?.length === 0
   return (
     <>
-      <PageHead title="Machines">
+      <PageHead title="Machines" inside={asked || adding}>
         {!adding && !empty && (
-          <Link id="add-machine" to="/machines" search={{ add: "true" }} className={button}>
+          <Link
+            id="add-machine"
+            to="/machines"
+            search={{ add: "true" }}
+            className={cn(button, asked && "max-lg:hidden")}
+          >
             <Plus aria-hidden="true" />
             Add a Machine
           </Link>
@@ -384,7 +396,7 @@ export function Machines({ search }: { search: MachinesSearch }) {
               id="add-machine"
               to="/machines"
               search={{ add: "true" }}
-              className={cn(button, "mt-2")}
+              className={cn(primary, "mt-2")}
             >
               <Plus aria-hidden="true" />
               Add a Machine

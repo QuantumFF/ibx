@@ -8,9 +8,9 @@ import { useAct } from "./act"
 import type { Chunk, LoggedRun, Output, Segment, Run as Shown, Stop } from "./api.gen"
 import { Legend, PastRuns, pastLegend } from "./charts"
 import { cn } from "./cn"
-import { destructive, onward, textLink } from "./controls"
+import { button, destructive, onward, textLink } from "./controls"
 import { CopyButton } from "./copy"
-import { known, shortPath, size, span } from "./format"
+import { clock, known, sentence, shortPath, size, span } from "./format"
 import { useLive } from "./live"
 import { lookOf, Marks, OutcomeIcon, phaseColour, result } from "./logged"
 import { Elapsed } from "./machine-row"
@@ -289,7 +289,11 @@ function Facts({ head, shown }: { head: Head; shown: Shown }) {
         </Fact>
         {head.started && known(head.started) && (
           <Fact term="Started">
-            <Moment time={head.started} now={now} />
+            {head.took === undefined ? (
+              clock(head.started)
+            ) : (
+              <Moment time={head.started} now={now} />
+            )}
           </Fact>
         )}
         {checkout && (
@@ -321,9 +325,9 @@ function Facts({ head, shown }: { head: Head; shown: Shown }) {
           aria-expanded={open}
           aria-controls="facts"
           onClick={() => setOpen(!open)}
-          className="flex w-full items-center justify-center gap-1.5 border-t py-2 text-xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset sm:hidden"
+          className="flex min-h-11 w-full items-center justify-center gap-1.5 border-t text-xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset sm:hidden"
         >
-          {open ? "Fewer details" : "Checkout, Sender and memory"}
+          {open ? "Fewer details" : l ? "Checkout, Sender and memory" : "Checkout and Sender"}
           <ChevronDown aria-hidden="true" className={cn("size-3.5", open && "rotate-180")} />
         </Button>
       )}
@@ -457,7 +461,10 @@ export function Run({ search }: { search: RunSearch }) {
         <section className={card}>
           <h1 className="sr-only">Run {shown.id}</h1>
           <Empty icon={SearchX} title={`No Run ${shown.id}`}>
-            <p data-output-error>{shown.unread}</p>
+            <p data-output-error>{sentence(shown.unread)}</p>
+            <Link to="/runs" className={cn(button, "mt-3")}>
+              All Runs
+            </Link>
           </Empty>
         </section>
       )}

@@ -104,7 +104,7 @@ function tick(start: string, period: string) {
     const weekday = new Date(start).toLocaleDateString("en-GB", { weekday: "short" })
     return `${weekday} ${clock(start)}`
   }
-  return clock(start)
+  return `${clock(start).slice(0, 3)}00`
 }
 
 export function HiddenTable({
@@ -149,6 +149,17 @@ export function HiddenTable({
   )
 }
 
+const countSteps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000]
+const minuteSteps = [1, 2, 5, 10, 15, 20, 30, 60, 120, 180, 240, 360, 720]
+const hourSteps = [1, 2, 3, 5, 6, 10, 12, 20, 24, 50, 100]
+
+function scaled(values: number[], steps: number[]) {
+  const most = Math.max(0, ...values)
+  const step = steps.find((s) => most / s <= 4) ?? Math.ceil(most / 4)
+  const ticks = Array.from({ length: Math.max(1, Math.ceil(most / step)) + 1 }, (_, i) => i * step)
+  return { ticks, domain: [0, ticks.at(-1) ?? 1] }
+}
+
 const plot = "aspect-auto h-52 w-full"
 const margin = { left: 0, right: 4, top: 6, bottom: 0 }
 
@@ -186,8 +197,16 @@ export function RunsPerBucket({ activity, period }: { activity: Activity; period
         <BarChart data={data} margin={margin} barCategoryGap="18%">
           <Hatching />
           <CartesianGrid vertical={false} />
-          <XAxis dataKey="from" tickLine={false} axisLine={false} minTickGap={32} />
-          <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={28} />
+          <XAxis height={22} dataKey="from" tickLine={false} axisLine={false} minTickGap={32} />
+          <YAxis
+            {...scaled(
+              data.map((d) => d.succeeded + d.failed),
+              countSteps,
+            )}
+            tickLine={false}
+            axisLine={false}
+            width={48}
+          />
           <ChartTooltip
             cursor={{ fill: "var(--accent)", opacity: 0.6 }}
             content={<ChartTooltipContent />}
@@ -240,9 +259,9 @@ export function MachineTime({
       <ChartContainer config={configOf(series)} className={plot}>
         <BarChart data={data} margin={margin} barCategoryGap="18%">
           <CartesianGrid vertical={false} />
-          <XAxis dataKey="from" tickLine={false} axisLine={false} minTickGap={32} />
+          <XAxis height={22} dataKey="from" tickLine={false} axisLine={false} minTickGap={32} />
           <YAxis
-            allowDecimals={false}
+            {...scaled([most / unit], unit === hour ? hourSteps : minuteSteps)}
             tickLine={false}
             axisLine={false}
             width={48}
@@ -302,9 +321,12 @@ export function DurationTrend({ activity, period }: { activity: Activity; period
       <ChartContainer config={configOf(trend)} className={plot}>
         <LineChart data={data} margin={margin}>
           <CartesianGrid vertical={false} />
-          <XAxis dataKey="from" tickLine={false} axisLine={false} minTickGap={32} />
+          <XAxis height={22} dataKey="from" tickLine={false} axisLine={false} minTickGap={32} />
           <YAxis
-            allowDecimals={false}
+            {...scaled(
+              data.map((d) => d.p95 ?? 0),
+              minuteSteps,
+            )}
             tickLine={false}
             axisLine={false}
             width={48}
@@ -348,8 +370,23 @@ export function Lengths({ bands }: { bands: Band[] }) {
         <BarChart data={bands} margin={margin} barCategoryGap="14%">
           <Hatching />
           <CartesianGrid vertical={false} />
-          <XAxis dataKey="label" tickLine={false} axisLine={false} interval={0} tickMargin={6} />
-          <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={28} />
+          <XAxis
+            height={24}
+            dataKey="label"
+            tickLine={false}
+            axisLine={false}
+            interval={0}
+            tickMargin={6}
+          />
+          <YAxis
+            {...scaled(
+              bands.map((b) => b.succeeded + b.failed),
+              countSteps,
+            )}
+            tickLine={false}
+            axisLine={false}
+            width={48}
+          />
           <ChartTooltip
             cursor={{ fill: "var(--accent)", opacity: 0.6 }}
             content={<ChartTooltipContent />}
@@ -482,10 +519,11 @@ export function RunDots({ runs, open }: { runs: LoggedRun[]; open: (run: string)
       role="img"
       aria-label={`${dots.length} Runs by when they started and how long they took, from ${span(shortest)} to ${span(longest)}. The list below has each of them.`}
     >
-      <ChartContainer config={{}} className="aspect-auto h-40 w-full">
+      <ChartContainer config={{}} className="aspect-auto h-28 w-full max-sm:h-40">
         <ScatterChart margin={{ left: 0, right: 8, top: 8, bottom: 0 }} accessibilityLayer={false}>
           <CartesianGrid vertical={false} />
           <XAxis
+            height={22}
             type="number"
             dataKey="at"
             domain={["dataMin", "dataMax"]}

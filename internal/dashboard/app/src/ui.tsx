@@ -2,14 +2,30 @@ import { type LucideIcon, TriangleAlert } from "lucide-react"
 import { Fragment, type ReactNode } from "react"
 import { cn } from "./cn"
 import { ago, homePath, when } from "./format"
+import { named } from "./known-settings"
 import { useMachineColour } from "./pool-context"
 
 export const card = "min-w-0 rounded-xl border bg-card text-card-foreground"
 
-export function PageHead({ title, children }: { title: ReactNode; children?: ReactNode }) {
+export function PageHead({
+  title,
+  inside = false,
+  children,
+}: {
+  title: ReactNode
+  inside?: boolean
+  children?: ReactNode
+}) {
   return (
-    <div className="mb-5 flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-3">
-      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+    <div
+      className={cn(
+        "mb-5 flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-3",
+        inside && "max-lg:mb-0 max-lg:min-h-0",
+      )}
+    >
+      <h1 className={cn("text-2xl font-semibold tracking-tight", inside && "max-lg:sr-only")}>
+        {title}
+      </h1>
       {children}
     </div>
   )
@@ -170,14 +186,17 @@ export function Loading({
   tiles?: number
   what: string
 }) {
-  const block = "block animate-pulse rounded-xl border bg-card motion-reduce:animate-none"
+  const block = "block animate-pulse rounded-xl border bg-secondary/70 motion-reduce:animate-none"
   return (
     <div role="status" className="grid gap-3">
       <span className="sr-only">Loading {what}</span>
       {tiles > 0 && (
-        <span aria-hidden="true" className="grid grid-cols-2 gap-3 md:grid-cols-5">
+        <span aria-hidden="true" className="grid grid-cols-6 gap-2 md:grid-cols-5 md:gap-3">
           {Array.from({ length: tiles }, (_, i) => `tile-${i}`).map((tile) => (
-            <span key={tile} className={cn(block, "h-26 last:odd:max-md:col-span-2")} />
+            <span
+              key={tile}
+              className={cn(block, "h-26 max-md:col-span-2 max-md:nth-[n+4]:col-span-3")}
+            />
           ))}
         </span>
       )}
@@ -193,9 +212,9 @@ export function Path({ path }: { path: string }) {
 }
 
 export function Prose({ text }: { text: string }) {
-  const parts = text.split("`")
+  const parts = named(text).split("`")
   if (parts.length % 2 === 0) {
-    return text
+    return named(text)
   }
   return parts
     .map((part, i) => ({ part, code: i % 2 === 1, at: parts.slice(0, i + 1).join("`") }))

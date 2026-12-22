@@ -8,6 +8,8 @@ type Approvals struct {
 type PasswordStep struct {
 	Machine string `json:"machine"`
 	Intro   string `json:"intro"`
+	Title   string `json:"title"`
+	Command string `json:"command"`
 }
 
 type Approval struct {

@@ -18,6 +18,8 @@ A Machine's report carries the disk that holds its Mirrors, from [ADR 0020](0020
 
 - A page starts with its state: figures, meters and badges. An explanation goes behind the information button beside the figure it explains, and a page has no introduction.
 - A Machine's state is its badge. A sentence follows only when it says what the badge and the meters can't, such as which setting holds Runs off, because "can take Runs, with 10.6 of 32 cores free" beside the meters repeated them and, measured a moment apart, contradicted them.
+- A Run that is going shows its Checkout and Sender on the Pool page, with the Chooser's reason behind the information button and on the Run's page. The reason quotes how much room each Machine had when the Run started, which reads as wrong beside the current meters.
+- A setting named in a sentence shows its label, such as "Only when plugged in", though `ibx` prints its name.
 - A link that leads on is white with an arrow, and grey is for text that does nothing.
 - Each Machine keeps one colour in every chart, given by its place in the Pool.
 - Colour never carries a meaning alone. An outcome has an icon and a word, a mark in a chart has a shape, a failed bar is hatched, a lost one is striped, standard error has a bar beside it, and each chart has a visually hidden table.

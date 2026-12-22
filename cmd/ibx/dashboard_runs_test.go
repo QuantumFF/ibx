@@ -81,14 +81,14 @@ func TestTheDashboardReadsStopsAndSearchesRuns(t *testing.T) {
 		t.Errorf("after a reload the search shows %q, want the search in the address: %v", typed, err)
 	}
 
-	if err := chromedp.Do(ctx, chromedp.Click(chromedp.CSS("#more-filters")), chromedp.SetValue(chromedp.CSS("#since"), "2h"), chromedp.SetValue(chromedp.CSS("#command"), "ech")); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Click(chromedp.CSS("#more-filters")), chromedp.SetValue(chromedp.CSS("#since"), "2026-01-02T03:04"), chromedp.SetValue(chromedp.CSS("#command"), "ech")); err != nil {
 		t.Fatal(err)
 	}
 	if exit, _, stderr := s.ibxRun(t, s.checkout, "echo later; exit 4"); exit != 4 {
 		t.Fatalf("the last Run exited %d\nstderr %q", exit, stderr)
 	}
 	waitForFound(t, ctx, commandline.Title("echo later; exit 4"), title, commandline.Title("echo earlier; exit 3"))
-	if typed, err := chromedp.Run(ctx, chromedp.Evaluate[[]string](`["command", "since"].map(id => document.getElementById(id).value)`)); err != nil || !slices.Equal(typed, []string{"ech", "2h"}) {
+	if typed, err := chromedp.Run(ctx, chromedp.Evaluate[[]string](`["command", "since"].map(id => document.getElementById(id).value)`)); err != nil || !slices.Equal(typed, []string{"ech", "2026-01-02T03:04"}) {
 		t.Errorf("after a live update the typed fields hold %q, want what was typed: %v", typed, err)
 	}
 }

@@ -13,8 +13,9 @@ import { type FormEvent, type ReactNode, useEffect, useState } from "react"
 import { useFormAct } from "./act"
 import type { ChangeSettings, MachineSettings, Setting } from "./api.gen"
 import { cn } from "./cn"
-import { button, Choice, control, primary, Segments, Toggle } from "./controls"
-import { count } from "./format"
+import { button, Choice, control, footer, primary, Segments, Toggle } from "./controls"
+import { count, sentence } from "./format"
+import { groups } from "./known-settings"
 import { card } from "./ui"
 
 type Sent = { value: string; was: string }
@@ -25,57 +26,11 @@ function keep<T>(record: Record<string, T>, wanted: (name: string, value: T) => 
   return Object.fromEntries(Object.entries(record).filter(([name, value]) => wanted(name, value)))
 }
 
-type Known = { name: string; label: string; help: string }
-
-const groups: { title: string; settings: Known[] }[] = [
-  {
-    title: "When it takes Runs",
-    settings: [
-      {
-        name: "only_when_idle",
-        label: "Only when idle",
-        help: "No new Runs while someone is using this Machine.",
-      },
-      {
-        name: "only_when_plugged_in",
-        label: "Only when plugged in",
-        help: "No new Runs on battery.",
-      },
-      {
-        name: "only_when_others_are_full",
-        label: "Last choice",
-        help: "Takes a Run only when no other Machine has a free core.",
-      },
-      {
-        name: "not_while_running",
-        label: "Not while these programs run",
-        help: "Process names, separated by commas.",
-      },
-    ],
-  },
-  {
-    title: "Limits",
-    settings: [
-      { name: "run_limit", label: "Runs at once", help: "Further Runs wait in its Queue." },
-      {
-        name: "unattended_limit",
-        label: "Stop unattended Runs after",
-        help: "How long a Run goes on after its Sender disconnects.",
-      },
-      {
-        name: "low_priority",
-        label: "Low priority",
-        help: "Runs give way to everything else on this Machine.",
-      },
-    ],
-  },
-]
-
 const heading = new Set(["paused", ...groups.flatMap((g) => g.settings.map((s) => s.name))])
 
 const none = "none"
 const stepper =
-  "grid size-9 shrink-0 place-items-center text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset data-disabled:opacity-40 [&>svg]:size-3.5"
+  "grid size-9 shrink-0 place-items-center text-muted-foreground max-sm:h-full max-sm:w-11 outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset data-disabled:opacity-40 [&>svg]:size-3.5"
 
 type ControlProps = {
   id: string
@@ -101,7 +56,7 @@ function Stepper({
 }) {
   return (
     <NumberInput value={value} min={min} readOnly={readOnly} onValueChange={onChange}>
-      <NumberInputGroup className="flex h-9 w-36 overflow-hidden rounded-md border border-input bg-control/30 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring">
+      <NumberInputGroup className="flex h-9 w-36 max-sm:h-11 max-sm:w-40 overflow-hidden rounded-md border border-input bg-control/30 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring">
         <NumberInputDecrement aria-label="Decrease" className={cn(stepper, "border-r")}>
           <Minus aria-hidden="true" />
         </NumberInputDecrement>
@@ -288,7 +243,7 @@ function SettingRow({
         )}
         {problem && (
           <FieldError match role="alert" className="text-xs text-destructive">
-            {problem}
+            Not saved. {sentence(problem)}
           </FieldError>
         )}
       </div>
@@ -403,16 +358,17 @@ export function SettingsForm({ machine }: { machine: MachineSettings }) {
       )}
       <div
         className={cn(
-          "flex flex-wrap items-center justify-end gap-2 rounded-b-xl bg-card px-4 py-3 lg:px-5",
+          footer,
+          "rounded-b-xl bg-card px-4 py-3 lg:px-5",
           unsaved > 0 && "sticky bottom-16 z-10 border-t lg:bottom-0",
         )}
       >
         {unplaced && (
           <p role="alert" className="w-full text-destructive">
-            {refused}
+            Not saved. {sentence(refused)}
           </p>
         )}
-        <p role="status" className="mr-auto text-muted-foreground">
+        <p role="status" className="mr-auto text-muted-foreground max-sm:w-full">
           {saving
             ? "Saving…"
             : unsaved > 0

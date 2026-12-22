@@ -75,7 +75,7 @@ func TestADashboardAnAgentStartedOnlyListsApprovals(t *testing.T) {
 		t.Errorf("the page offers %d controls to approve with: %v", buttons, err)
 	}
 	text, err := chromedp.Run(ctx, chromedp.Text(chromedp.CSS("#content")))
-	if err != nil || !strings.Contains(text, "started without an interactive terminal") || !strings.Contains(text, "ibx approve NAME") {
+	if err != nil || !strings.Contains(text, "started without an interactive terminal") || !strings.Contains(text, "ibx approve "+id) {
 		t.Errorf("the page says %q, want how to approve in a terminal: %v", text, err)
 	}
 

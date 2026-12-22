@@ -32,8 +32,8 @@ import {
   trend,
 } from "./charts"
 import { cn } from "./cn"
-import { button, onward } from "./controls"
-import { count, projectName, share, signed, size, span } from "./format"
+import { button, onward, primary } from "./controls"
+import { count, projectName, share, size, span } from "./format"
 import { InfoTip } from "./info"
 import { useLive } from "./live"
 import { LoggedRunRow, longestOf, newestFirst, phaseColour } from "./logged"
@@ -147,7 +147,7 @@ function RightNow({ pool }: { pool: PoolData }) {
       <h2 id="now-heading" className="sr-only">
         Right now
       </h2>
-      <ul className="grid grid-cols-2 gap-3 md:grid-cols-5 [&>li:last-child]:max-md:col-span-2">
+      <ul className="grid grid-cols-6 gap-2 md:grid-cols-5 md:gap-3 [&>li]:max-md:col-span-2 [&>li]:max-md:p-3 [&>li:nth-child(n+4)]:max-md:col-span-3 [&_button]:max-md:hidden [&_h3+span]:max-md:hidden">
         <Stat
           name="going"
           title="Running"
@@ -263,16 +263,18 @@ function Totals({ stats }: { stats: Stats }) {
       >
         <span
           className={cn(
-            "inline-flex items-center gap-1 [&>svg]:size-3",
+            "[&>svg]:mr-1 [&>svg]:inline [&>svg]:size-3 [&>svg]:align-[-1.5px]",
             t.change > 0 && "text-ok",
             t.change < 0 && "text-warn",
           )}
         >
           {t.change > 0 && <TrendingUp aria-hidden="true" />}
           {t.change < 0 && <TrendingDown aria-hidden="true" />}
-          {signed(t.change)}
+          {t.change === 0
+            ? "as many as"
+            : `${Math.abs(t.change)} ${t.change > 0 ? "more" : "fewer"}`}
         </span>{" "}
-        on the {stats.period.label} before
+        {t.change !== 0 && "than "}the {stats.period.label} before
       </Stat>
       <Stat
         name="succeeded"
@@ -737,7 +739,7 @@ export function Pool() {
                 id="add-machine"
                 to="/machines"
                 search={{ add: "true" }}
-                className={cn(button, "mt-2")}
+                className={cn(primary, "mt-2")}
               >
                 Add a Machine
               </Link>
