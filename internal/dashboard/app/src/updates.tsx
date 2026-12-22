@@ -3,13 +3,15 @@ import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field"
 import { CircleFadingArrowUp, RotateCcw } from "lucide-react"
 import { useState } from "react"
 import { useAct } from "./act"
+import { Trouble } from "./alerts"
 import type { SetAutomaticUpdates, Updates as State } from "./api.gen"
 import { cn } from "./cn"
 import { button, primary, Toggle } from "./controls"
+import { sentence } from "./format"
 import { InfoTip } from "./info"
 import { useLive } from "./live"
 import { useNow } from "./now"
-import { Badge, Callout, card, Fact, Loading, Moment, PageHead, Path } from "./ui"
+import { Badge, card, Fact, Loading, Moment, PageHead, Path } from "./ui"
 
 function AutomaticSwitch({ on }: { on: boolean }) {
   const act = useAct()
@@ -70,7 +72,7 @@ function Installed({ state }: { state: State }) {
   return (
     <section aria-labelledby="installed-heading" className={cn(card, "overflow-hidden")}>
       <div className="flex flex-wrap items-center gap-4 p-4 lg:p-5">
-        <span className="grid size-10 shrink-0 place-items-center rounded-full border border-busy/45 bg-busy/10 text-busy">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full border text-muted-foreground">
           <CircleFadingArrowUp aria-hidden="true" className="size-5" />
         </span>
         <div className="grid min-w-0 flex-1 basis-52 gap-1">
@@ -81,14 +83,10 @@ function Installed({ state }: { state: State }) {
           >
             <span data-installed>{state.installed}</span>
           </h2>
-          {newest && (
-            <Badge tone="ok" dot>
-              Newest build
-            </Badge>
-          )}
+          {newest && <Badge tone="ok">Newest build</Badge>}
         </div>
         {!state.refusal && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:w-full">
             <Button
               id="update-now"
               className={newest || stale ? button : primary}
@@ -116,17 +114,16 @@ function Installed({ state }: { state: State }) {
       {(stale || state.problem || state.skipping || state.refusal) && (
         <div className="grid gap-2 px-4 pb-4 lg:px-5">
           {stale && (
-            <Callout tone="warn">
-              <p data-restart>
-                This dashboard still runs <Build id={state.running} />. Start{" "}
-                <code className="font-mono">ibx dashboard</code> again to use the installed build.
-              </p>
-            </Callout>
+            <p data-restart>
+              This dashboard still runs <Build id={state.running} />. Start{" "}
+              <code className="font-mono">ibx dashboard</code> again to use the installed build.
+            </p>
           )}
           {state.problem && (
-            <Callout tone="bad">
-              <p data-update-problem>The last update didn't work: {state.problem}</p>
-            </Callout>
+            <p data-update-problem>
+              <span className="text-destructive">The last update didn't work.</span>{" "}
+              <span className="text-muted-foreground">{sentence(state.problem)}</span>
+            </p>
           )}
           {state.skipping && (
             <p data-skipping className="text-muted-foreground">
@@ -140,7 +137,7 @@ function Installed({ state }: { state: State }) {
           )}
         </div>
       )}
-      <dl className="grid gap-x-6 gap-y-4 border-t p-4 sm:grid-cols-3 lg:p-5">
+      <dl className="grid gap-x-6 gap-y-4 border-t p-4 max-sm:grid-cols-2 sm:grid-cols-3 lg:p-5">
         {!state.refusal && (
           <Fact term="Last looked for a newer build">
             <Checked state={state} />
@@ -191,11 +188,7 @@ export function Updates() {
         }
       />
       <div className="grid gap-4">
-        {live.problem && (
-          <Callout tone="bad" alert>
-            <strong className="font-semibold">ibx couldn't read its updates.</strong> {live.problem}
-          </Callout>
-        )}
+        <Trouble what="its updates" live={live} />
         {!state && !live.problem && <Loading what="the updates" rows={1} />}
         {state && <Installed state={state} />}
       </div>

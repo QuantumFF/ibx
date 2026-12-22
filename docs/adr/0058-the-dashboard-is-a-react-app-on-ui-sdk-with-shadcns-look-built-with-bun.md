@@ -52,7 +52,15 @@ A `sudo` password travels only in the body of its action. It never goes in a URL
 
 The layout draws the navigation, the skip link and the status line. A wide screen has a sidebar, and a phone has a bar along the bottom with the four pages used daily and the rest under More, where a thumb reaches it and the content keeps the width. Each page draws its own `h1`, since some put controls beside it. The layout holds the `/api/pool` stream for the counts on the navigation, the state of the connection and the pages that need the Machines, and closes it while the tab is hidden, so a forgotten tab's layout asks no Machine anything; each page's own stream stays open and keeps the dashboard running ([ADR 0046](0046-the-dashboard-answers-only-its-opening-link-and-stops-when-the-page-closes.md)).
 
-The status line is a persistent `#notice` paragraph, `role="status"`, `role="alert"` for a problem, that floats over the page while it says something, so it is seen wherever the person has scrolled. It isn't ui-sdk's Toast, because a problem has to stay until the person dismisses it, removing a Machine moves the focus to it, and the browser tests read it. A success leaves after 12 seconds. A page writes to it through `useNotice`, and it clears when the page changes. A form that shows a refusal at its field uses `useFormAct`, which leaves the refusal off the status line, so it isn't said twice.
+The status line is a persistent `#notice` paragraph, `role="status"`, `role="alert"` for a problem, that floats over the page while it says something, so it is seen wherever the person has scrolled. It isn't ui-sdk's Toast, because a problem has to stay until the person dismisses it, removing a Machine moves the focus to it, and the browser tests read it. A success leaves after 12 seconds. A page writes to it through `useNotice`, and it clears when the page changes. ### Alerts
+
+What needs the person, such as a waiting approval, a Machine that doesn't answer or storage that is nearly full, is in a tray behind the bell at the top of every page, not in banners. A banner pushed the page down on each visit, stood on one page while its cause concerned them all, and stayed as loud after it was read. The bell counts what holds now, coloured by the worst until the person opens the tray, and an alert leaves when its cause does. Each links to where it is settled. The tray also lists the last actions and their answers, so a status line that has gone can be read again.
+
+`poolAlerts` works most of them out from the Pool the layout holds. A page adds one with `Trouble` when it can't read its own data, and shows it in place of its content only when it has nothing older to show. A refused form still says so at its field, and a page still says in plain text what is missing from it, such as the Queue of a Machine that doesn't answer.
+
+### Refusals in a form
+
+A form that shows a refusal at its field uses `useFormAct`, which leaves the refusal off the status line, so it isn't said twice.
 
 Geist and Geist Mono come from npm and are built into the app, because the policy allows only the dashboard's own files and the page has to look the same on a phone.
 

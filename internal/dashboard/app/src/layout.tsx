@@ -2,6 +2,7 @@ import { Link, Outlet, useRouterState } from "@tanstack/react-router"
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu"
 import { Ellipsis } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
+import { type Alert, gathered, type Past, poolAlerts, RaiseContext, Tray } from "./alerts"
 import type { Pool } from "./api.gen"
 import { cn } from "./cn"
 import { count } from "./format"
@@ -9,7 +10,6 @@ import { type Live, useLiveWhileVisible } from "./live"
 import { type Notice, NoticeContext, StatusLine } from "./notice"
 import { type Page, pageAt, pages } from "./pages"
 import { PoolContext } from "./pool-context"
-import { Callout } from "./ui"
 
 const tab =
   "relative flex min-w-0 flex-col items-center gap-1 rounded-lg px-1 py-1.5 text-[0.6875rem] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring data-[here=true]:text-foreground lg:flex-row lg:gap-3 lg:px-3 lg:py-2 lg:text-sm lg:hover:bg-accent/60 lg:data-[here=true]:bg-accent lg:data-[here=true]:font-medium [&>svg]:size-5 [&>svg]:shrink-0 lg:[&>svg]:size-4"
@@ -22,7 +22,7 @@ function Waiting({ n, what, urgent }: { n: number; what: string; urgent: boolean
     <span
       className={cn(
         "absolute top-0.5 left-1/2 ml-1.5 min-w-4 rounded-full px-1 text-center text-[0.625rem] leading-4 font-semibold tabular-nums lg:static lg:ml-auto lg:px-1.5 lg:text-xs lg:leading-5",
-        urgent ? "bg-warn text-background" : "bg-secondary text-foreground",
+        urgent ? "bg-warn/15 text-warn max-lg:bg-secondary" : "bg-secondary text-foreground",
       )}
     >
       {n}
@@ -103,7 +103,7 @@ function LiveState({ pool }: { pool: Live<Pool> }) {
 function PoolState({ pool }: { pool: Live<Pool> }) {
   const p = pool.data
   return (
-    <div className="flex items-center gap-3 lg:mt-auto lg:grid lg:gap-2 lg:border-t lg:px-3 lg:pt-4 lg:pb-1">
+    <div className="ml-auto flex items-center gap-3 lg:mt-auto lg:ml-0 lg:grid lg:gap-2 lg:px-3 lg:pt-4 lg:pb-1">
       {p && (
         <p className="hidden text-xs text-muted-foreground lg:block">
           {count(p.going, "Run", "Runs")} going, {p.waiting} waiting
@@ -121,7 +121,18 @@ export function Layout() {
   const here = pageAt(path)
   const pool = useLiveWhileVisible<Pool>("/api/pool")
   const [notice, setNotice] = useState<{ path: string; notice: Notice }>()
+  const [past, setPast] = useState<Past[]>([])
+  const [raised, setRaised] = useState<Record<string, Alert>>({})
   const dismiss = useCallback(() => setNotice(undefined), [])
+  const say = (n?: Notice) => {
+    setNotice(n && { path, notice: n })
+    if (n) {
+      setPast((all) => [{ ...n, at: Date.now() }, ...all].slice(0, 8))
+    }
+  }
+  const raise = useCallback((id: string, alert?: Alert) => {
+    setRaised(({ [id]: _, ...others }) => (alert ? { ...others, [id]: alert } : others))
+  }, [])
   if (notice && notice.path !== path) {
     setNotice(undefined)
   }
@@ -137,11 +148,18 @@ export function Layout() {
         >
           Skip to the content
         </a>
-        <header className="flex items-center justify-between border-b px-4 py-3 lg:sticky lg:top-0 lg:h-dvh lg:flex-col lg:items-stretch lg:justify-start lg:gap-6 lg:border-r lg:border-b-0 lg:bg-panel lg:p-3 lg:pt-5">
-          <p className="font-mono text-lg font-semibold tracking-tight lg:px-3">ibx</p>
+        <header className="flex items-center justify-between border-b px-4 py-3 lg:sticky lg:top-0 lg:h-dvh lg:flex-col lg:items-stretch lg:justify-start lg:gap-6 lg:border-r lg:border-b-0 lg:p-3 lg:pt-5">
+          <div className="contents lg:flex lg:items-center lg:justify-between lg:pr-1">
+            <p className="font-mono text-lg font-semibold tracking-tight lg:px-3">ibx</p>
+            <Tray
+              alerts={gathered([...poolAlerts(pool), ...Object.values(raised)])}
+              past={past}
+              className="max-lg:order-last max-lg:ml-3"
+            />
+          </div>
           <nav
             aria-label="Pages"
-            className="fixed inset-x-0 bottom-0 z-30 border-t bg-panel px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:static lg:border-0 lg:bg-transparent lg:p-0"
+            className="fixed inset-x-0 bottom-0 z-30 border-t bg-background px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:static lg:border-0 lg:bg-transparent lg:p-0"
           >
             <ul className="grid grid-cols-5 gap-1 lg:grid-cols-1 lg:gap-0.5">
               {pages.map((page) => (
@@ -169,17 +187,13 @@ export function Layout() {
           className="mx-auto w-full max-w-[90rem] min-w-0 px-4 pt-5 pb-24 outline-none lg:px-8 lg:pt-6 lg:pb-12"
         >
           <StatusLine notice={notice?.notice} dismiss={dismiss} />
-          {pool.connection === "lost" && (
-            <div className="mb-4">
-              <Callout tone="bad" alert>
-                Not connected, so this page is out of date. ibx stops when its last page closes; run{" "}
-                <code className="font-mono">ibx dashboard</code> for a new link.
-              </Callout>
-            </div>
-          )}
-          <NoticeContext value={(n) => setNotice(n && { path, notice: n })}>
-            <Outlet />
-          </NoticeContext>
+          <RaiseContext value={raise}>
+            <NoticeContext value={say}>
+              <div className={cn(pool.connection === "lost" && "opacity-60")}>
+                <Outlet />
+              </div>
+            </NoticeContext>
+          </RaiseContext>
         </main>
       </div>
     </PoolContext>

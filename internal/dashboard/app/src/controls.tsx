@@ -13,6 +13,7 @@ import {
 } from "@ui-sdk/react/select"
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch"
 import { Check, ChevronDown } from "lucide-react"
+import type { ReactNode } from "react"
 
 const pressable =
   "inline-flex w-fit shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-[3px] focus-visible:ring-ring data-pending:opacity-50 [&>svg]:size-4 [&>svg]:shrink-0"
@@ -25,9 +26,9 @@ export const button = `${outlined} ${tall} px-4`
 
 export const smallButton = `${outlined} h-8 px-3 max-sm:h-11`
 
-export const primary = `${pressable} ${tall} bg-primary px-4 text-primary-foreground hover:bg-primary/90 aria-disabled:bg-primary/50 aria-disabled:hover:bg-primary/50`
+export const primary = `${pressable} ${tall} bg-primary px-4 text-primary-foreground hover:bg-primary/85 aria-disabled:bg-secondary aria-disabled:text-muted-foreground aria-disabled:hover:bg-secondary`
 
-export const destructive = `${pressable} disabled:opacity-50 aria-disabled:opacity-50 ${tall} border border-destructive bg-destructive/15 px-4 text-destructive hover:bg-destructive/25 focus-visible:ring-destructive aria-disabled:text-destructive/60 aria-disabled:hover:bg-destructive/15`
+export const destructive = `${pressable} disabled:opacity-50 aria-disabled:opacity-50 ${tall} border border-destructive/70 px-4 text-destructive hover:bg-destructive/15 focus-visible:ring-destructive aria-disabled:text-destructive/60 aria-disabled:hover:bg-transparent`
 
 export const field =
   "w-full min-w-0 rounded-md border border-input bg-control/30 px-3 py-1 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring aria-invalid:border-destructive md:text-sm"
@@ -36,15 +37,30 @@ export const control = `${field} ${tall}`
 
 export const iconButton = `${pressable} relative size-8 max-sm:after:absolute max-sm:after:-inset-1.5 text-muted-foreground hover:bg-accent hover:text-foreground`
 
+export const quiet = `${pressable} h-8 px-2.5 text-muted-foreground hover:bg-accent hover:text-foreground aria-expanded:text-foreground max-sm:h-11`
+
 export const outlinedIconButton = `${outlined} size-9`
 
 export const footer = "flex flex-wrap items-center justify-end gap-2 max-sm:[&>button]:flex-1"
 
 export const textLink =
-  "rounded-sm text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
+  "relative rounded-sm max-sm:after:absolute max-sm:after:-inset-3 text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
 
 export const onward =
-  "inline-flex shrink-0 items-center gap-0.5 rounded-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring [&>svg]:size-4 [&>svg]:text-muted-foreground"
+  "relative max-sm:after:absolute max-sm:after:-inset-3 inline-flex shrink-0 items-center gap-0.5 rounded-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring [&>svg]:size-4 [&>svg]:text-muted-foreground"
+
+const tabs = "flex w-fit gap-0.5 rounded-lg border bg-card p-0.5"
+
+export function Tabs({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <nav aria-label={label} className={tabs}>
+      {children}
+    </nav>
+  )
+}
+
+export const tabLink =
+  "inline-flex items-center rounded-md px-3 py-1.5 text-muted-foreground outline-none max-sm:min-h-11 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring aria-[current]:bg-secondary aria-[current]:font-medium aria-[current]:text-foreground"
 
 export type Item = { value: string; label: string }
 
@@ -79,7 +95,7 @@ export function Choice({ id, items, value, readOnly, name, onChange }: ChoicePro
             key={item.value}
             value={item.value}
             data-choice={item.value}
-            className="flex cursor-default items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-sm [overflow-wrap:anywhere] outline-none data-highlighted:bg-accent"
+            className="flex cursor-default items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-sm max-sm:min-h-11 [overflow-wrap:anywhere] outline-none data-highlighted:bg-accent"
           >
             {item.label}
             <SelectItemIndicator>
@@ -111,13 +127,13 @@ export function Segments({ id, name, items, value, readOnly, onChange }: Segment
       onValueChange={(chosen) => typeof chosen === "string" && onChange(chosen)}
       className="relative isolate inline-flex h-9 w-fit max-w-full rounded-md max-sm:h-11 max-sm:w-full border border-input bg-control/30 p-0.5"
     >
-      <SegmentedControlIndicator className="absolute top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left) -z-10 h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) rounded-[5px] bg-primary not-data-visible:hidden data-[activation-direction=left]:transition-[left,width] data-[activation-direction=right]:transition-[left,width] motion-reduce:transition-none" />
+      <SegmentedControlIndicator className="absolute top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left) -z-10 h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) rounded-[5px] bg-secondary not-data-visible:hidden data-[activation-direction=left]:transition-[left,width] data-[activation-direction=right]:transition-[left,width] motion-reduce:transition-none" />
       {items.map((item) => (
         <SegmentedControlItem
           key={item.value}
           id={`${id}-${item.value.replaceAll(" ", "-")}`}
           value={item.value}
-          className="inline-flex items-center justify-center rounded-[5px] px-3 text-sm max-sm:flex-1 max-sm:px-1.5 max-sm:text-[0.8125rem] whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring data-checked:font-medium data-checked:text-primary-foreground"
+          className="inline-flex items-center justify-center rounded-[5px] px-3 text-sm max-sm:flex-1 max-sm:px-1.5 max-sm:text-[0.8125rem] whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring data-checked:font-medium data-checked:text-foreground"
         >
           {item.label}
         </SegmentedControlItem>

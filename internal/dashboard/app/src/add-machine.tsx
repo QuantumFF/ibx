@@ -9,7 +9,7 @@ import { cn } from "./cn"
 import { button, control, footer, primary, smallButton } from "./controls"
 import { size } from "./format"
 import { useTerminal } from "./terminal"
-import { Breakable, Callout, card, Panel } from "./ui"
+import { Aside, Breakable, card, Panel, Reason } from "./ui"
 
 function useSuggestions() {
   const [suggestions, setSuggestions] = useState<Suggestions>()
@@ -105,7 +105,7 @@ function CheckReport({
                   className="inline-flex items-baseline gap-1 font-mono text-xs [&>svg]:self-center"
                 >
                   {t.found ? (
-                    <Check aria-hidden="true" className="size-3.5 text-ok" />
+                    <Check aria-hidden="true" className="size-3.5" />
                   ) : (
                     <X aria-hidden="true" className="size-3.5 text-destructive" />
                   )}
@@ -129,20 +129,20 @@ function CheckReport({
       <div className="grid gap-3 border-t px-4 py-3 lg:px-5">
         {check.problem && <p className="text-destructive">{check.problem}</p>}
         {check.approvable && terminal && (
-          <p className={cn(footer, "sm:flex-row-reverse sm:justify-start")}>
-            <Button
-              id="approve-add"
-              className={primary}
-              onClick={() => answer("/api/machines/add", true)}
-            >
-              Install and add {check.machine}
-            </Button>
+          <p className={footer}>
             <Button
               id="decline-add"
               className={button}
               onClick={() => answer("/api/machines/decline", false)}
             >
               Don't add it
+            </Button>
+            <Button
+              id="approve-add"
+              className={primary}
+              onClick={() => answer("/api/machines/add", true)}
+            >
+              Install and add {check.machine}
             </Button>
           </p>
         )}
@@ -194,10 +194,10 @@ export function AddMachine({ added }: { added: (machine: string) => void }) {
   return (
     <div className="grid gap-4">
       {terminal === false && (
-        <Callout tone="warn">
+        <Aside>
           This dashboard started without an interactive terminal, so it checks Machines but doesn't
           add them. Use <code className="font-mono">ibx machine add NAME</code> in a terminal.
-        </Callout>
+        </Aside>
       )}
       <Panel id="add" title="Add a Machine">
         <form onSubmit={submit}>
@@ -227,7 +227,7 @@ export function AddMachine({ added }: { added: (machine: string) => void }) {
             </div>
             {refused && (
               <FieldError match role="alert" className="text-xs text-destructive">
-                {refused}
+                <Reason text={refused} />
               </FieldError>
             )}
             <FieldDescription className="text-xs text-muted-foreground">

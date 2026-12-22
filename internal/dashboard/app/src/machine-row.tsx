@@ -1,14 +1,6 @@
 import { Link } from "@tanstack/react-router"
-import {
-  BatteryMedium,
-  ChevronRight,
-  Hourglass,
-  type LucideIcon,
-  MonitorPlay,
-  UserRound,
-} from "lucide-react"
+import { ChevronRight } from "lucide-react"
 import type { CurrentRun, Machine, Queued, Readings } from "./api.gen"
-import { SparkBars } from "./charts"
 import { cn } from "./cn"
 import { count, known, projectName, shortPath, span } from "./format"
 import { InfoTip } from "./info"
@@ -16,36 +8,26 @@ import { named } from "./known-settings"
 import { OutcomeIcon } from "./logged"
 import { Gauges } from "./meter"
 import { useNow } from "./now"
-import { useMachineColour } from "./pool-context"
-import { Badge, MachineName } from "./ui"
+import { Badge } from "./ui"
 
 export function Elapsed({ since }: { since: string }) {
   const now = useNow(1000)
   return <>{span(Math.floor(Math.max(0, now - Date.parse(since)) / 1000) * 1000)}</>
 }
 
-function Condition({ icon: Icon, children }: { icon: LucideIcon; children: string }) {
-  return (
-    <span className="inline-flex items-center gap-1 text-xs whitespace-nowrap text-muted-foreground [&>svg]:size-3">
-      <Icon aria-hidden="true" />
-      {children}
-    </span>
-  )
-}
-
-export function Conditions({ r }: { r: Readings }) {
-  const onBattery = r.battery && !r.plugged
-  if (!r.in_use && !onBattery && r.running.length === 0) {
+export function Conditions({ r, sender = false }: { r?: Readings; sender?: boolean }) {
+  const said = [
+    sender && "this computer",
+    r?.in_use && "in use",
+    r?.battery && !r.plugged && "on battery",
+    ...(r?.running ?? []).map((program) => `${program} running`),
+  ].filter((each) => typeof each === "string")
+  if (said.length === 0) {
     return null
   }
+  const text = said.join(", ")
   return (
-    <span className="flex flex-wrap gap-x-3 gap-y-1">
-      {r.in_use && <Condition icon={UserRound}>In use</Condition>}
-      {onBattery && <Condition icon={BatteryMedium}>On battery</Condition>}
-      {r.running.map((program) => (
-        <Condition key={program} icon={MonitorPlay}>{`${program} running`}</Condition>
-      ))}
-    </span>
+    <p className="text-xs text-muted-foreground">{text.charAt(0).toUpperCase() + text.slice(1)}</p>
   )
 }
 
@@ -70,9 +52,7 @@ export function heldBack(m: Machine) {
 export function StateBadge({ m }: { m: Machine }) {
   return (
     <span data-state title={m.state} className="inline-flex">
-      <Badge tone={m.badge.tone} dot>
-        {m.badge.label}
-      </Badge>
+      <Badge tone={m.badge.tone}>{m.badge.label}</Badge>
     </span>
   )
 }
@@ -116,7 +96,7 @@ function Going({ c }: { c: CurrentRun }) {
           )}
         </p>
       </div>
-      <span className="flex items-center gap-1 text-sm text-busy tabular-nums [&>svg]:size-4 [&>svg]:text-muted-foreground">
+      <span className="flex items-center gap-1 text-sm tabular-nums [&>svg]:size-4 [&>svg]:text-muted-foreground">
         {known(c.started) && <Elapsed since={c.started ?? ""} />}
         <ChevronRight aria-hidden="true" />
       </span>
@@ -129,7 +109,7 @@ function InQueue({ q }: { q: Queued }) {
     <li data-queued={q.run} className={work}>
       <span
         aria-hidden="true"
-        className="grid size-6 place-items-center rounded-full border border-warn/45 bg-warn/10 text-xs font-medium text-warn tabular-nums"
+        className="grid size-6 place-items-center rounded-full border text-xs text-muted-foreground tabular-nums"
       >
         {q.position}
       </span>
@@ -139,63 +119,43 @@ function InQueue({ q }: { q: Queued }) {
           {q.title}
         </code>
       </div>
-      <span className="flex items-center gap-1.5 text-sm text-warn tabular-nums [&>svg]:size-3.5">
-        <Hourglass aria-hidden="true" />
-        <span className="sr-only">waiting for</span>
-        <Elapsed since={q.since} />
+      <span className="pr-5 text-sm whitespace-nowrap text-muted-foreground tabular-nums">
+        waiting <Elapsed since={q.since} />
       </span>
     </li>
   )
 }
 
-export function MachineRow({
-  m,
-  queue,
-  busy,
-  period,
-}: {
-  m: Machine
-  queue: Queued[]
-  busy?: number[]
-  period: string
-}) {
-  const colour = useMachineColour()
+export function MachineRow({ m, queue }: { m: Machine; queue: Queued[] }) {
   const r = m.report
   const held = heldBack(m)
-  const time = busy?.reduce((sum, ms) => sum + ms, 0) ?? 0
   return (
     <li data-machine={m.name} className="px-4 py-4 lg:px-5">
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,2fr)] xl:items-start">
+      <div className="grid gap-x-8 gap-y-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:items-start">
         <div className="grid min-w-0 grid-cols-1 content-start gap-1">
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 items-baseline gap-3">
             <h3 className="min-w-0 text-base font-semibold">
               <Link
                 id={`machine-${m.name}`}
                 to="/machines"
                 search={{ machine: m.name }}
-                className="block min-w-0 rounded-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
+                className="block truncate rounded-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
               >
-                <MachineName name={m.name} className="max-w-full" />
+                {m.name}
               </Link>
             </h3>
             <StateBadge m={m} />
-            {m.sender && <span className="text-xs text-muted-foreground">this computer</span>}
           </div>
           {held && (
             <p className="text-xs [overflow-wrap:anywhere] text-muted-foreground lg:line-clamp-2">
               {held}
             </p>
           )}
-          {r && <Conditions r={r} />}
+          <Conditions r={r} sender={m.sender} />
         </div>
         {r && (
-          <div className="grid grid-cols-3 gap-x-4 gap-y-3 sm:grid-cols-4">
+          <div className="grid grid-cols-3 gap-x-4 lg:gap-x-6">
             <Gauges r={r} short />
-            <div className="hidden min-w-0 content-start gap-1.5 text-xs sm:grid">
-              <span className="text-muted-foreground">Busy, last {period}</span>
-              <SparkBars values={busy ?? []} colour={colour(m.name)} className="h-5" />
-              <span className="font-medium tabular-nums">{time > 0 ? span(time) : "Idle"}</span>
-            </div>
           </div>
         )}
       </div>

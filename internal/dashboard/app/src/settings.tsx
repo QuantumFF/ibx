@@ -16,7 +16,7 @@ import { cn } from "./cn"
 import { button, Choice, control, footer, primary, Segments, Toggle } from "./controls"
 import { count, sentence } from "./format"
 import { groups } from "./known-settings"
-import { card } from "./ui"
+import { card, Reason } from "./ui"
 
 type Sent = { value: string; was: string }
 
@@ -78,10 +78,10 @@ function RunLimit({ id, value, readOnly, onChange }: ControlProps) {
     <Stepper
       id={id}
       value={value === none ? null : Number(value)}
-      min={1}
+      min={0}
       placeholder="No limit"
       readOnly={readOnly}
-      onChange={(n) => onChange(n === null ? none : String(n))}
+      onChange={(n) => onChange(n || value === none ? String(n || 1) : none)}
     />
   )
 }
@@ -233,7 +233,7 @@ function SettingRow({
         <span className="flex items-center gap-2">
           <FieldLabel className="font-medium">{label}</FieldLabel>
           {changed && (
-            <span className="size-1.5 rounded-full bg-busy" title="Not saved yet">
+            <span className="size-1.5 rounded-full bg-brand" title="Not saved yet">
               <span className="sr-only">Not saved yet</span>
             </span>
           )}
@@ -365,7 +365,7 @@ export function SettingsForm({ machine }: { machine: MachineSettings }) {
       >
         {unplaced && (
           <p role="alert" className="w-full text-destructive">
-            Not saved. {sentence(refused)}
+            Not saved. <Reason text={refused} />
           </p>
         )}
         <p role="status" className="mr-auto text-muted-foreground max-sm:w-full">

@@ -113,7 +113,7 @@ func TestTheDashboardChangesProjectSettingsSecretsAndPermissions(t *testing.T) {
 	})
 
 	t.Run("a Project Secret is saved and never shown", func(t *testing.T) {
-		if err := chromedp.Do(ctx, chromedp.SetValue(chromedp.CSS("#secret-name-0"), "DB_URL"), chromedp.SetValue(chromedp.CSS("#secret-value-0"), projectSecret)); err != nil {
+		if err := chromedp.Do(ctx, chromedp.Click(chromedp.CSS(`[data-secret="DB_URL"] button`)), chromedp.SendKeys(chromedp.CSS("#secret-value-0"), projectSecret)); err != nil {
 			t.Fatal(err)
 		}
 		if text, problem := submit(t, ctx, "#save-secret-0"); problem {
@@ -124,7 +124,8 @@ func TestTheDashboardChangesProjectSettingsSecretsAndPermissions(t *testing.T) {
 		if _, stdout, _ := run(t, list); !strings.Contains(stdout, "DB_URL\tsaved") {
 			t.Errorf("ibx secret list printed %q, want DB_URL saved", stdout)
 		}
-		if pageHolds(t, ctx, projectSecret) || valueOf(t, ctx, "#secret-value-0") != "" {
+		held, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`[...document.querySelectorAll("input")].some((i) => i.value === "`+projectSecret+`")`))
+		if err != nil || held || pageHolds(t, ctx, projectSecret) {
 			t.Error("the page holds the Project Secret's value")
 		}
 		if location, err := chromedp.Run(ctx, chromedp.Evaluate[string](`location.href`)); err != nil || strings.Contains(location, projectSecret) {

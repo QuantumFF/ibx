@@ -13,6 +13,7 @@ import { ChevronLeft, ChevronRight, Pause, Play, Plus, Server, Trash2 } from "lu
 import { type ReactNode, useRef } from "react"
 import { useAct } from "./act"
 import { AddMachine } from "./add-machine"
+import { Trouble } from "./alerts"
 import type {
   MachineSettings,
   Pause as PauseRequest,
@@ -21,7 +22,7 @@ import type {
   RemoveMachine,
 } from "./api.gen"
 import { cn } from "./cn"
-import { button, destructive, primary, textLink } from "./controls"
+import { button, destructive, footer, primary, textLink } from "./controls"
 import { count, homePath, size } from "./format"
 import { useLive } from "./live"
 import { Conditions, heldBack, StateBadge } from "./machine-row"
@@ -29,18 +30,7 @@ import { Gauge, Gauges } from "./meter"
 import { useNow } from "./now"
 import { usePool } from "./pool-context"
 import { SettingsForm } from "./settings"
-import {
-  Badge,
-  Callout,
-  card,
-  Empty,
-  Loading,
-  MachineName,
-  Moment,
-  PageHead,
-  Panel,
-  toneText,
-} from "./ui"
+import { Badge, card, Empty, Loading, Moment, PageHead, Panel, Reason } from "./ui"
 
 export type MachinesSearch = { machine?: string; add?: string }
 
@@ -126,14 +116,12 @@ function RemoveButton({
             : `ibx deletes ${held.mirrors > 0 ? `${count(held.mirrors, "Mirror", "Mirrors")} and its helper` : "its helper"} on ${machine}, and forgets the Machine on this computer.`}
         </AlertDialogDescription>
         {active.length > 0 && (
-          <Callout tone="warn">
-            <p id="active-runs">
-              <strong className="font-semibold">{active.join(" and ")}.</strong>
-              {going && ` ibx removes ${machine} once no Run is going: wait, or stop them first.`}
-            </p>
-          </Callout>
+          <p id="active-runs">
+            <strong className="font-semibold text-warn">{active.join(" and ")}.</strong>
+            {going && ` ibx removes ${machine} once no Run is going: wait, or stop them first.`}
+          </p>
         )}
-        <p className="flex flex-wrap justify-end gap-2">
+        <p className={footer}>
           <AlertDialogClose className={button}>Keep {machine}</AlertDialogClose>
           <AlertDialogClose
             id="confirm-remove"
@@ -259,15 +247,12 @@ function Detail({
       <div className={cn(card, "grid gap-5 p-4 lg:p-5")}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="grid min-w-0 gap-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg leading-tight font-semibold">
-                <MachineName name={machine.name} />
-              </h2>
+            <div className="flex flex-wrap items-baseline gap-3">
+              <h2 className="text-lg leading-tight font-semibold">{machine.name}</h2>
               {read && <StateBadge m={read} />}
-              {machine.sender && <Badge>this computer</Badge>}
             </div>
             {why && <p className="text-xs [overflow-wrap:anywhere] text-muted-foreground">{why}</p>}
-            {r && <Conditions r={r} />}
+            <Conditions r={r} sender={machine.sender} />
           </div>
           {!machine.unchangeable && <PauseButton machine={machine} />}
         </div>
@@ -280,22 +265,20 @@ function Detail({
                 percent={r.slots_percent}
                 value={String(r.going)}
                 of={`of ${r.run_limit} allowed`}
-                full={101}
               />
             ) : (
               <div className="grid content-start gap-1.5 text-xs">
                 <span className="text-muted-foreground">Runs</span>
+                <span aria-hidden="true" className="h-1" />
                 <span className="font-medium tabular-nums">{r.going} going, no limit</span>
               </div>
             )}
           </div>
         )}
         {machine.unchangeable && (
-          <Callout tone="bad">
-            <p data-unchangeable>
-              {machine.unchangeable.charAt(0).toUpperCase() + machine.unchangeable.slice(1)}
-            </p>
-          </Callout>
+          <p data-unchangeable className="max-w-prose text-muted-foreground">
+            <Reason text={machine.unchangeable} />
+          </p>
         )}
       </div>
       {!machine.unchangeable && <SettingsForm machine={machine} />}
@@ -347,7 +330,10 @@ export function Roster({
   return (
     <nav
       aria-label={label}
-      className={cn(card, "h-fit p-1.5 lg:sticky lg:top-6", chosen && "hidden lg:block")}
+      className={cn(
+        "h-fit max-lg:rounded-xl max-lg:border max-lg:bg-card max-lg:p-1.5 lg:sticky lg:top-6",
+        chosen && "hidden lg:block",
+      )}
     >
       {children}
     </nav>
@@ -381,13 +367,7 @@ export function Machines({ search }: { search: MachinesSearch }) {
           </Link>
         )}
       </PageHead>
-      {live.problem && (
-        <div className="mb-4">
-          <Callout tone="bad" alert>
-            <strong className="font-semibold">ibx couldn't read the Pool.</strong> {live.problem}
-          </Callout>
-        </div>
-      )}
+      <Trouble what="the Machines" live={live} />
       {!live.data && !live.problem && <Loading what="the Machines" />}
       {empty && !adding && (
         <section aria-label="Machines" className={card}>
@@ -405,7 +385,9 @@ export function Machines({ search }: { search: MachinesSearch }) {
         </section>
       )}
       {live.data && (!empty || adding) && (
-        <div className={cn("grid gap-4", !empty && "lg:grid-cols-[15rem_minmax(0,1fr)]")}>
+        <div
+          className={cn("grid gap-4", !empty && "lg:grid-cols-[12.5rem_minmax(0,1fr)] lg:gap-8")}
+        >
           {!empty && (
             <Roster chosen={asked || adding} label="Machines in the Pool">
               <ul className="grid gap-0.5">
@@ -423,14 +405,17 @@ export function Machines({ search }: { search: MachinesSearch }) {
                         className={item}
                       >
                         <span className="grid min-w-0 flex-1 gap-0.5">
-                          <MachineName name={m.name} className="font-medium" />
-                          <span className="truncate pl-3.5 text-xs text-muted-foreground">
-                            <span className={read && toneText[read.badge.tone]}>
-                              {read?.badge.label ?? (m.paused ? "Paused" : "")}
-                            </span>
-                            {read &&
-                              read.current.length > 0 &&
-                              `, ${count(read.current.length, "Run", "Runs")}`}
+                          <span className="truncate font-medium">{m.name}</span>
+                          <span className="flex min-w-0 text-xs text-muted-foreground">
+                            {read ? (
+                              <Badge tone={read.badge.tone}>
+                                {read.badge.label}
+                                {read.current.length > 0 &&
+                                  `, ${count(read.current.length, "Run", "Runs")}`}
+                              </Badge>
+                            ) : (
+                              m.paused && "Paused"
+                            )}
                           </span>
                         </span>
                         <ChevronRight

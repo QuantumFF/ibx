@@ -12,7 +12,7 @@ Both are worked out on the Sender when the page asks, and the log keeps the comm
 
 ## Storage
 
-A Machine's report carries the disk that holds its Mirrors, from [ADR 0020](0020-machine-readings-come-from-one-place.md)'s readings, and the Mirrors from the helper's records with when each was last used ([ADR 0021](0021-the-helper-deletes-old-mirrors.md)). It doesn't say how large each Mirror is, because measuring one means walking a tree with `node_modules` in it, and the report is read every 2 seconds. The storage meter turns amber at 80% and red at 90%, where the helper begins deleting Mirrors.
+A Machine's report carries the disk that holds its Mirrors, from [ADR 0020](0020-machine-readings-come-from-one-place.md)'s readings, and the Mirrors from the helper's records with when each was last used ([ADR 0021](0021-the-helper-deletes-old-mirrors.md)). It doesn't say how large each Mirror is, because measuring one means walking a tree with `node_modules` in it, and the report is read every 2 seconds. The storage meter turns amber at 80% and red at 90%, where the helper begins deleting Mirrors. The memory meter turns at 90% and 97%, and the load meter never does, because a busy Machine is what the Pool is for.
 
 ## Figures first
 
@@ -21,10 +21,25 @@ A Machine's report carries the disk that holds its Mirrors, from [ADR 0020](0020
 - A Run that is going shows its Checkout and Sender on the Pool page, with the Chooser's reason behind the information button and on the Run's page. The reason quotes how much room each Machine had when the Run started, which reads as wrong beside the current meters.
 - A setting named in a sentence shows its label, such as "Only when plugged in", though `ibx` prints its name.
 - A link that leads on is white with an arrow, and grey is for text that does nothing.
-- Each Machine keeps one colour in every chart, given by its place in the Pool.
-- Colour never carries a meaning alone. An outcome has an icon and a word, a mark in a chart has a shape, a failed bar is hatched, a lost one is striped, standard error has a bar beside it, and each chart has a visually hidden table.
 - Charts answer a question a person has: whether Runs fail more than before, which Machine does the work and when, how long Runs take, where the time goes, and what stays on the Sender and why.
 - A list and the thing chosen from it sit side by side on Machines and Projects, with the choice in the address, instead of every form on one long page.
+
+## Colour
+
+The first palette gave each Machine, phase and outcome a saturated hue on pure black: 14 of them, as bright as each other. The person said it hurt to look at. Bright, saturated colour on black glows at its edges, and when everything is coloured nothing stands out. A Machine's orange also read as a warning.
+
+- Greys carry the page. The lightest text is at 90% lightness, not white, because white on black has the same glow.
+- One muted blue is for what a person can press, what is going and the data in charts. Amber means something may need the person, and red means something failed. Success has no colour beyond the small dot of a Machine that takes Runs.
+- Raised surfaces get lighter instead of getting a shadow or a coloured edge.
+- Colour never carries a meaning alone. An outcome has an icon and a word, a point in a chart has a shape, a failed bar is always at the bottom of its stack, standard error has a bar beside it, and each chart has a visually hidden table. Blue against red also survives the common kinds of colour blindness, which green against red doesn't.
+
+## Charts
+
+- Failed Runs sit on the baseline of a stacked bar, because only the series on the baseline can be compared from bar to bar.
+- Machine time is a row of bars per Machine on one scale. Stacked, only the lowest Machine could be read, and each needed its own colour.
+- How long Runs take is a point for the median and a bar up to the slowest 5%, one per hour or day. A line joined hours that had no Runs in between.
+- The time of each step is a bar from a shared baseline instead of a slice of one bar.
+- A figure has no small chart beside it when a full chart of the same numbers follows.
 
 ## Considered options
 

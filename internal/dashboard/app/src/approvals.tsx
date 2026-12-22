@@ -5,6 +5,7 @@ import { Input } from "@ui-sdk/react/input"
 import { CheckIcon, FileCog, KeyRound, ShieldCheck, SquareTerminal } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { useAct, useFormAct } from "./act"
+import { Trouble } from "./alerts"
 import type {
   Approval,
   Approve,
@@ -15,10 +16,11 @@ import type {
 } from "./api.gen"
 import { cn } from "./cn"
 import { button, control, footer, primary } from "./controls"
+import { sentence } from "./format"
 import { InfoTip } from "./info"
 import { useLive } from "./live"
 import { useTerminal } from "./terminal"
-import { Callout, card, Empty, Loading, MachineName, PageHead, Path } from "./ui"
+import { Aside, card, Empty, Loading, PageHead, Path } from "./ui"
 
 function PasswordForm({ step }: { step: PasswordStep }) {
   const act = useFormAct()
@@ -47,19 +49,13 @@ function PasswordForm({ step }: { step: PasswordStep }) {
   }
   const heading = `password-${step.machine}-heading`
   return (
-    <section
-      data-password
-      aria-labelledby={heading}
-      className={cn(card, "grid gap-4 border-busy/50 p-4 lg:p-5")}
-    >
+    <section data-password aria-labelledby={heading} className={cn(card, "grid gap-4 p-4 lg:p-5")}>
       <h2 id={heading} className="flex items-center gap-2 text-[0.9375rem] font-semibold">
-        <KeyRound aria-hidden="true" className="size-4 text-busy" />
+        <KeyRound aria-hidden="true" className="size-4 text-muted-foreground" />
         sudo password on {step.machine}
       </h2>
       <div className="grid gap-1.5">
-        <p className="text-muted-foreground">
-          {step.title} on <MachineName name={step.machine} className="align-bottom" />
-        </p>
+        <p className="text-muted-foreground">{step.title}</p>
         <pre className="overflow-auto rounded-md border bg-background px-3 py-2 font-mono text-[0.8125rem] whitespace-pre-wrap [overflow-wrap:anywhere]">
           <code>{step.command.trimEnd()}</code>
         </pre>
@@ -77,11 +73,11 @@ function PasswordForm({ step }: { step: PasswordStep }) {
           />
           {refused && (
             <FieldError match role="alert" className="text-destructive">
-              {refused}
+              {sentence(refused)}
             </FieldError>
           )}
           <FieldDescription className="text-xs text-muted-foreground">
-            {step.intro}
+            {step.intro.replace(/^sudo on \S+ needs a password\. /, "")}
           </FieldDescription>
         </Field>
         <Field className="flex w-fit items-center gap-3">
@@ -97,12 +93,12 @@ function PasswordForm({ step }: { step: PasswordStep }) {
           </Checkbox>
           <FieldLabel>Save it in my keyring</FieldLabel>
         </Field>
-        <p className={cn(footer, "sm:flex-row-reverse sm:justify-start")}>
-          <Button id={`use-${step.machine}`} type="submit" className={primary} onClick={use}>
-            Use this password
-          </Button>
+        <p className={footer}>
           <Button id={`skip-${step.machine}`} className={button} onClick={skip}>
             Not now
+          </Button>
+          <Button id={`use-${step.machine}`} type="submit" className={primary} onClick={use}>
+            Use this password
           </Button>
         </p>
       </form>
@@ -117,10 +113,8 @@ function ApprovalCard({ approval, give }: { approval: Approval; give: boolean })
   return (
     <li data-approval={approval.id} className={cn(card, "overflow-hidden")}>
       <div className="flex items-start gap-3 p-4 lg:px-5">
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-warn/45 bg-warn/10 text-warn">
-          <Icon aria-hidden="true" className="size-4.5" />
-        </span>
-        <div className="grid min-w-0 gap-1.5 [overflow-wrap:anywhere]">
+        <Icon aria-hidden="true" className="mt-0.5 size-4.5 shrink-0 text-muted-foreground" />
+        <div className="grid min-w-0 gap-0.5 [overflow-wrap:anywhere]">
           <h2 className="font-semibold">{approval.title}</h2>
           {approval.file && (
             <p className="text-xs text-muted-foreground" title={approval.file}>
@@ -128,9 +122,7 @@ function ApprovalCard({ approval, give }: { approval: Approval; give: boolean })
             </p>
           )}
           {approval.machine && (
-            <p className="text-xs">
-              <MachineName name={approval.machine} />
-            </p>
+            <p className="text-xs text-muted-foreground">on {approval.machine}</p>
           )}
         </div>
       </div>
@@ -192,21 +184,15 @@ export function Approvals() {
       />
       <div className="grid gap-4">
         {agents && (
-          <Callout tone="warn">
+          <Aside>
             This dashboard started without an interactive terminal, so it only lists what waits.
-            Approve with the command under each one, or start{" "}
-            <code className="font-mono">ibx dashboard</code> in a terminal.
-          </Callout>
+          </Aside>
         )}
-        {live.problem && (
-          <Callout tone="bad" alert>
-            <strong className="font-semibold">ibx couldn't list what waits.</strong> {live.problem}
-          </Callout>
-        )}
+        <Trouble what="the approvals" live={live} />
         {!live.data && !live.problem && <Loading what="the approvals" />}
         {terminal &&
           live.data?.passwords.map((step) => <PasswordForm key={step.machine} step={step} />)}
-        {live.data && !live.problem && requests.length === 0 && (
+        {live.data && requests.length === 0 && (
           <section aria-label="Waiting for approval" className={card}>
             <Empty icon={ShieldCheck} title="Nothing waits for approval">
               sudo commands and changed Project settings show up here.

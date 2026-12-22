@@ -2,33 +2,24 @@ import { Link } from "@tanstack/react-router"
 import { Check, CircleDashed, type LucideIcon, Undo2, X, Zap } from "lucide-react"
 import type { LoggedRun } from "./api.gen"
 import { cn } from "./cn"
-import { ago, clock, projectName, shortPath, size, span, when } from "./format"
-import { Badge, MachineName, Prose, Words } from "./ui"
-
-export const phaseColour: Record<string, string> = {
-  connect: "var(--phase-connect)",
-  push: "var(--phase-push)",
-  setup: "var(--phase-setup)",
-  queue: "var(--phase-queue)",
-  command: "var(--phase-command)",
-  return: "var(--phase-return)",
-}
+import { ago, clock, ended, projectName, shortPath, size, span, when } from "./format"
+import { Prose, Words } from "./ui"
 
 type Look = { icon: LucideIcon; tone: string; text: string }
 
 const looks: Record<string, Look> = {
-  ok: { icon: Check, tone: "border-ok/40 bg-ok/10 text-ok", text: "text-muted-foreground" },
+  ok: { icon: Check, tone: "text-muted-foreground", text: "text-muted-foreground" },
   failed: {
     icon: X,
-    tone: "border-destructive/45 bg-destructive/10 text-destructive",
+    tone: "bg-destructive/15 text-destructive",
     text: "text-destructive",
   },
-  broke: { icon: Zap, tone: "border-warn/45 bg-warn/10 text-warn", text: "text-warn" },
+  broke: { icon: Zap, tone: "bg-warn/15 text-warn", text: "text-warn" },
   local: { icon: Undo2, tone: "text-muted-foreground", text: "text-muted-foreground" },
   going: {
     icon: CircleDashed,
-    tone: "border-busy/45 bg-busy/10 text-busy [&>svg]:animate-spin [&>svg]:[animation-duration:3s] motion-reduce:[&>svg]:animate-none",
-    text: "text-busy",
+    tone: "text-brand [&>svg]:animate-spin [&>svg]:[animation-duration:3s] motion-reduce:[&>svg]:animate-none",
+    text: "text-brand",
   },
 }
 
@@ -42,8 +33,8 @@ export function OutcomeIcon({ look, large = false }: { look: string; large?: boo
     <span
       aria-hidden="true"
       className={cn(
-        "grid shrink-0 place-items-center rounded-full border",
-        large ? "size-10 [&>svg]:size-5" : "size-6 [&>svg]:size-3.5",
+        "grid shrink-0 place-items-center rounded-full",
+        large ? "size-9 [&>svg]:size-5" : "size-6 [&>svg]:size-4",
         tone,
       )}
     >
@@ -68,14 +59,14 @@ export function result(run: LoggedRun) {
   return run.exit_code === undefined ? "No exit code" : `Exit code ${run.exit_code}`
 }
 
-export function Marks({ run }: { run: LoggedRun }) {
-  return (
-    <>
-      {run.rejoined && <Badge>Rejoined</Badge>}
-      {run.moved && <Badge>Moved</Badge>}
-      {run.repeats && <Badge>Started again</Badge>}
-    </>
+export function marksOf(run: LoggedRun) {
+  return [run.rejoined && "rejoined", run.moved && "moved", run.repeats && "started again"].filter(
+    (mark) => mark !== false && mark !== "",
   )
+}
+
+function shortly(run: LoggedRun) {
+  return run.lost ? `${run.machine} stopped answering` : run.error
 }
 
 export function loggedID(run: LoggedRun) {
@@ -170,7 +161,7 @@ function Took({ run, longest }: { run: LoggedRun; longest: number }) {
       <span className="tabular-nums">{span(run.took_ms)}</span>
       <span aria-hidden="true" className="block h-1 rounded-full bg-secondary">
         <span
-          className="block h-full rounded-full bg-muted-foreground"
+          className="block h-full rounded-full bg-level"
           style={{ width: `${Math.max(2, (run.took_ms / longest) * 100)}%` }}
         />
       </span>
@@ -201,9 +192,11 @@ export function LoggedRunRow({
     </code>
   )
   const place = run.checkout ? shortPath(run.checkout) : projectName(run.project)
-  const about = [run.agent, run.peak_memory > 0 ? `${size(run.peak_memory)} peak` : ""].filter(
-    Boolean,
-  )
+  const about = [
+    run.agent,
+    run.peak_memory > 0 ? `${size(run.peak_memory)} peak` : "",
+    ...marksOf(run),
+  ].filter(Boolean)
   return (
     <li
       data-logged={run.run}
@@ -231,14 +224,9 @@ export function LoggedRunRow({
         {look !== "local" && (
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs @3xl:hidden">
             <span className={text}>{result(run)}</span>
-            <MachineName name={run.machine} />
+            <span>{run.machine}</span>
             <span className="tabular-nums">{span(run.took_ms)}</span>
             <span className="text-muted-foreground">{started}</span>
-          </p>
-        )}
-        {run.error && (
-          <p className="text-xs text-warn line-clamp-2 @3xl:block @3xl:truncate" title={run.error}>
-            <Prose text={run.error} />
           </p>
         )}
         {look === "local" && (
@@ -247,21 +235,17 @@ export function LoggedRunRow({
             <Prose text={run.reason} />
           </p>
         )}
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground empty:hidden">
-          <span className="flex max-w-full min-w-0">
-            <span className="truncate" title={run.checkout}>
-              {place}
-            </span>
-            <span className="shrink-0 whitespace-pre">
-              {about.map((a) => (place || a !== about[0] ? ` · ${a}` : a)).join("")}
-              {look === "local" && <span className="@3xl:hidden"> · {started}</span>}
-            </span>
-          </span>
-          <Marks run={run} />
-        </div>
+        <p
+          title={[run.error, run.checkout].filter(Boolean).join("\n")}
+          className="truncate text-xs text-muted-foreground"
+        >
+          {run.error && <span className="text-foreground">{ended(shortly(run))} </span>}
+          {[place, ...about].filter(Boolean).join(" · ")}
+          {look === "local" && <span className="@3xl:hidden"> · {started}</span>}
+        </p>
       </div>
       <div className="hidden text-sm @3xl:block">
-        {look !== "local" && <MachineName name={run.machine} className="max-w-full" />}
+        {look !== "local" && <span className="block truncate">{run.machine}</span>}
       </div>
       <div className={cn("hidden text-sm @3xl:block", text)}>{result(run)}</div>
       <div className="hidden text-sm @3xl:block">

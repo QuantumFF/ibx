@@ -5,15 +5,16 @@ import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
 import { ChartScatter, ChevronDown, ListFilter, Search, SearchX, X } from "lucide-react"
 import { type FormEvent, type ReactNode, useState } from "react"
+import { Trouble } from "./alerts"
 import type { Runs as Found, LoggedRun } from "./api.gen"
 import { Legend, markLegend, RunDots } from "./charts"
 import { cn } from "./cn"
-import { button, Choice, control, primary, Segments } from "./controls"
+import { button, Choice, control, primary, Segments, Tabs, tabLink } from "./controls"
 import { count, dayOf, sentence, share, shortPath, span, when } from "./format"
 import { useLive } from "./live"
 import { KeptHead, KeptRow, LoggedRunHead, LoggedRunRow, longestOf, newestFirst } from "./logged"
 import { useNow } from "./now"
-import { Callout, card, Empty, Loading, PageHead } from "./ui"
+import { card, Empty, Loading, PageHead } from "./ui"
 
 export const searchFields = [
   "command",
@@ -46,7 +47,7 @@ const kinds = [
 
 function Kinds({ search }: { search: RunsSearch }) {
   return (
-    <nav aria-label="Kind of Run" className="flex w-fit gap-0.5 rounded-lg border bg-card p-0.5">
+    <Tabs label="Kind of Run">
       {kinds.map(({ kind, label }) => (
         <Link
           key={label}
@@ -54,17 +55,12 @@ function Kinds({ search }: { search: RunsSearch }) {
           search={runsSearch({ ...search, kind, exit: kind === "local" ? "" : search.exit })}
           activeOptions={{ exact: true, includeSearch: true }}
           aria-current={search.kind === kind ? "page" : undefined}
-          className={cn(
-            "rounded-md px-3 py-1.5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
-            search.kind === kind
-              ? "bg-primary font-medium text-primary-foreground"
-              : "text-muted-foreground hover:text-foreground",
-          )}
+          className={tabLink}
         >
           {label}
         </Link>
       ))}
-    </nav>
+    </Tabs>
   )
 }
 
@@ -90,12 +86,10 @@ function draftOf(search: RunsSearch): Draft {
   return Object.fromEntries(searchFields.map((name) => [name, search[name] ?? ""])) as Draft
 }
 
-function moment(value: string) {
-  return /^\d{4}-\d\d-\d\d$/.test(value) ? `${value}T00:00` : value
-}
-
 function shownMoment(value?: string) {
-  return value && /^\d{4}-/.test(value) ? when(moment(value)).replace(/:00$/, "") : value
+  return value && /^\d{4}-/.test(value)
+    ? when(value.length === 10 ? `${value}T00:00` : value).replace(/(, 00:00)?:00$/, "")
+    : value
 }
 
 function misread(problem: string, value: string) {
@@ -154,10 +148,11 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
       <Input
         id={name}
         name={name}
-        type={name === "exit" ? "text" : "datetime-local"}
+        type={name === "exit" ? "text" : "date"}
         inputMode={name === "exit" ? "numeric" : undefined}
-        value={name === "exit" ? (listed ? "" : fields.exit) : moment(fields[name])}
+        value={name === "exit" ? (listed ? "" : fields.exit) : fields[name].slice(0, 10)}
         onValueChange={(value) => type(name, value)}
+        onBlur={() => fields[name] !== (search[name] ?? "") && go()}
         placeholder={placeholder}
         autoComplete="off"
         className={control}
@@ -197,7 +192,7 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
               <ListFilter aria-hidden="true" />
               <span className="max-sm:sr-only">Filters</span>
               {chips.length > 0 && (
-                <span className="rounded-full bg-primary px-1.5 text-xs leading-5 text-primary-foreground tabular-nums">
+                <span className="rounded-full bg-secondary px-1.5 text-xs leading-5 tabular-nums">
                   {chips.length}
                   <span className="sr-only"> in use</span>
                 </span>
@@ -206,6 +201,35 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
             <Button type="submit" className={cn(primary, "max-sm:px-3")}>
               Search
             </Button>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {search.kind !== "local" && (
+              <Segments
+                id="result"
+                name="Result"
+                items={results}
+                value={listed ? fields.exit : null}
+                onChange={(exit) => go({ exit })}
+              />
+            )}
+            <Segments
+              id="started"
+              name="Started in the last"
+              items={recent}
+              value={preset && !search.until ? (search.since ?? "") : null}
+              onChange={(since) => go({ since, until: "" })}
+            />
+            {Object.keys(search).some((name) => name !== "kind") && (
+              <Link
+                id="clear-filters"
+                to="/runs"
+                search={runsSearch({ kind: search.kind })}
+                className="ml-auto inline-flex h-8 max-sm:h-11 items-center gap-1.5 rounded-md px-2 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring [&>svg]:size-3.5"
+              >
+                <X aria-hidden="true" />
+                Clear
+              </Link>
+            )}
           </div>
           <CollapsiblePanel keepMounted className="grid gap-3 border-t pt-3 not-data-open:hidden">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -238,35 +262,6 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
               {text("exit", "Exit code", "Any")}
             </div>
           </CollapsiblePanel>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            {search.kind !== "local" && (
-              <Segments
-                id="result"
-                name="Result"
-                items={results}
-                value={listed ? fields.exit : null}
-                onChange={(exit) => go({ exit })}
-              />
-            )}
-            <Segments
-              id="started"
-              name="Started in the last"
-              items={recent}
-              value={preset && !search.until ? (search.since ?? "") : null}
-              onChange={(since) => go({ since, until: "" })}
-            />
-            {Object.keys(search).some((name) => name !== "kind") && (
-              <Link
-                id="clear-filters"
-                to="/runs"
-                search={runsSearch({ kind: search.kind })}
-                className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring [&>svg]:size-3.5"
-              >
-                <X aria-hidden="true" />
-                Clear
-              </Link>
-            )}
-          </div>
           {chips.length > 0 && (
             <ul aria-label="Filters in use" className="flex flex-wrap gap-2 border-t pt-3">
               {chips.map((a) => (
@@ -274,7 +269,7 @@ function SearchForm({ search, found }: { search: RunsSearch; found?: Found }) {
                   <Button
                     id={`remove-${a.name}`}
                     onClick={() => go({ [a.name]: "" })}
-                    className="flex h-8 items-center gap-1.5 rounded-full border border-input bg-accent pr-2.5 pl-3 text-xs outline-none hover:bg-secondary focus-visible:ring-[3px] focus-visible:ring-ring [&>svg]:size-3.5"
+                    className="flex h-8 max-sm:h-11 items-center gap-1.5 rounded-full bg-secondary pr-2.5 pl-3 text-xs outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring [&>svg]:size-3.5"
                   >
                     <span className="sr-only">Remove </span>
                     <span className="text-muted-foreground">{a.label}</span>
@@ -332,7 +327,7 @@ function Lasted({ runs, of, children }: { runs: LoggedRun[]; of: number; childre
         id="show-lasted"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="flex min-h-11 w-full items-center gap-2 rounded-sm border-t text-xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring sm:hidden [&>svg]:size-4"
+        className="flex min-h-11 w-full items-center gap-2 border-t text-xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring sm:hidden [&>svg]:size-4"
       >
         <ChartScatter aria-hidden="true" />
         How long each took{newest && `, ${newest}`}
@@ -390,20 +385,13 @@ export function Runs({ search }: { search: RunsSearch }) {
       </PageHead>
       <div className="grid gap-4">
         <SearchForm search={search} found={found} />
-        {live.problem && (
-          <Callout tone="bad" alert>
-            <strong className="font-semibold">ibx couldn't read the log.</strong> {live.problem}
-          </Callout>
-        )}
-        {found?.problem && !misreadIn(search, found.problem) && (
-          <Callout tone="bad" alert>
-            {found.problem}
-          </Callout>
-        )}
-        {found?.problem && misreadIn(search, found.problem) && (
+        <Trouble what="the Run log" live={live} />
+        {found?.problem && (
           <section aria-label="Found Runs" className={card}>
             <Empty icon={SearchX} title="ibx can't search with that filter">
-              Correct it above, or clear every filter.
+              {misreadIn(search, found.problem)
+                ? "Correct it above, or clear every filter."
+                : sentence(found.problem)}
             </Empty>
           </section>
         )}

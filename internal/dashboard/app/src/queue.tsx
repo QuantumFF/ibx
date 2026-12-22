@@ -1,14 +1,8 @@
 import { Link } from "@tanstack/react-router"
 import { Button } from "@ui-sdk/react/button"
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpToLine,
-  ListChecks,
-  type LucideIcon,
-  WifiOff,
-} from "lucide-react"
+import { ArrowDown, ArrowUp, ArrowUpToLine, ListChecks, type LucideIcon } from "lucide-react"
 import { useAct } from "./act"
+import { Trouble } from "./alerts"
 import type { Machine, Move, Queued } from "./api.gen"
 import { cn } from "./cn"
 import { outlinedIconButton, smallButton } from "./controls"
@@ -17,7 +11,7 @@ import { InfoTip } from "./info"
 import { useLive } from "./live"
 import { Elapsed, StateBadge } from "./machine-row"
 import { usePool } from "./pool-context"
-import { Callout, card, Empty, Loading, MachineName, PageHead, Prose, Words } from "./ui"
+import { Aside, card, Empty, Loading, PageHead, Prose, Words } from "./ui"
 
 type MachineQueue = { machine: string; runs: Queued[] }
 
@@ -76,7 +70,7 @@ function QueuedRow({ q, first, last }: { q: Queued; first: boolean; last: boolea
     >
       <span
         data-position
-        className="grid size-8 place-items-center rounded-full border border-warn/45 bg-warn/10 font-semibold text-warn tabular-nums"
+        className="grid size-8 place-items-center rounded-full border text-muted-foreground tabular-nums"
       >
         <span>
           <span className="sr-only">Number </span>
@@ -92,7 +86,7 @@ function QueuedRow({ q, first, last }: { q: Queued; first: boolean; last: boolea
           <Words text={q.title} />
         </code>
         <p className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-          <span data-reason title={q.reason} className="text-warn tabular-nums">
+          <span data-reason title={q.reason} className="text-foreground tabular-nums">
             waiting <Elapsed since={q.since} />
           </span>
           {q.from && (
@@ -171,9 +165,9 @@ function MachineQueueCard({ machine, runs }: MachineQueue) {
   return (
     <section aria-labelledby={`queue-${machine}`} data-queue={machine} className={card}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 py-3 lg:px-5">
-        <div className="flex items-center gap-2">
+        <div className="flex items-baseline gap-3">
           <h2 id={`queue-${machine}`} className="text-[0.9375rem] font-semibold">
-            <MachineName name={machine} />
+            {machine}
           </h2>
           {m && <StateBadge m={m} />}
         </div>
@@ -194,6 +188,9 @@ export function Queue() {
   const live = useLive<Queued[] | null>("/api/queue")
   const pool = usePool().data
   const queued = live.data === null ? [] : live.data
+  const silent = live.problem
+    ? (pool?.machines ?? []).filter((m) => !m.reached).map((m) => m.name)
+    : []
   return (
     <>
       <PageHead
@@ -208,13 +205,9 @@ export function Queue() {
         }
       />
       <div className="grid gap-4">
-        {live.problem && (
-          <Callout tone="bad" icon={WifiOff} alert>
-            <strong className="font-semibold">Not every Machine answered.</strong> {live.problem}
-          </Callout>
-        )}
+        {!queued && <Trouble what="the Queue" live={live} />}
         {!queued && !live.problem && <Loading what="the Queue" />}
-        {queued?.length === 0 && !live.problem && (
+        {queued?.length === 0 && (
           <section aria-label="Queue" className={card}>
             <Empty icon={ListChecks} title="No Runs are waiting">
               {pool && pool.machines.length > 0 && (
@@ -232,6 +225,12 @@ export function Queue() {
         {byMachine(queued ?? []).map((q) => (
           <MachineQueueCard key={q.machine} {...q} />
         ))}
+        {queued && silent.length > 0 && (
+          <Aside>
+            {silent.join(" and ")} {silent.length === 1 ? "doesn't" : "don't"} answer, so Runs
+            waiting there aren't listed.
+          </Aside>
+        )}
       </div>
     </>
   )

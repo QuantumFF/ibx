@@ -1,10 +1,8 @@
-import type { ReactNode } from "react"
+import { Fragment, type ReactNode } from "react"
 import {
   Bar,
   BarChart,
   CartesianGrid,
-  Line,
-  LineChart,
   ReferenceLine,
   Scatter,
   ScatterChart,
@@ -12,69 +10,33 @@ import {
   YAxis,
   ZAxis,
 } from "recharts"
-import type { Activity, Band, LoggedRun, PastRun } from "./api.gen"
+import type { Activity, Band, LoggedRun, PastRun, Share } from "./api.gen"
 import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "./chart"
 import { cn } from "./cn"
-import { clock, date, roughly, span, when } from "./format"
-import { useMachineColour } from "./pool-context"
+import { clock, count, date, roughly, span, when } from "./format"
 
 const hour = 3_600_000
 const minute = 60_000
 
-export type Series = { key: string; label: string; colour: string; mark?: Mark }
+export type Series = { key: string; label: string; colour: string }
 
-type Mark = "square" | "hatched" | "striped" | "circle" | "cross" | "triangle" | "line" | "dashes"
+type Mark = "square" | "circle" | "cross" | "triangle" | "dashes" | "range"
 
-const drawn: Partial<Record<Mark, string>> = {
-  circle: "M5 0.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9z",
+const drawn: Record<Mark, string> = {
+  square: "M0.5 0.5h9v9h-9z",
+  circle: "M5 1a4 4 0 1 1 0 8a4 4 0 1 1 0-8z",
   cross: "M3.4 0h3.2v3.4H10v3.2H6.6V10H3.4V6.6H0V3.4h3.4z",
   triangle: "M5 0.5L10 9.5H0z",
-  line: "M0 4h10v2H0z",
   dashes: "M0 4h4v2H0zM6 4h4v2H6z",
+  range: "M3 0h4v10H3z",
 }
 
 export function Key({ mark = "square", colour }: { mark?: Mark; colour: string }) {
-  const path = drawn[mark]
-  return path ? (
-    <svg aria-hidden="true" viewBox="0 0 10 10" className="size-2.5" fill={colour}>
-      <path d={path} />
-    </svg>
-  ) : (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "block size-2.5 rounded-[3px]",
-        mark === "hatched" && "bg-failed",
-        mark === "striped" && "bg-broke",
-      )}
-      style={mark === "square" ? { background: colour } : undefined}
-    />
-  )
-}
-
-function Hatching() {
   return (
-    <defs>
-      <pattern
-        id="failed"
-        width="5"
-        height="5"
-        patternUnits="userSpaceOnUse"
-        patternTransform="rotate(45)"
-      >
-        <rect width="5" height="5" fill="var(--destructive)" fillOpacity="0.4" />
-        <rect width="3" height="5" fill="var(--destructive)" />
-      </pattern>
-      <pattern id="broke" width="4" height="4" patternUnits="userSpaceOnUse">
-        <rect width="4" height="4" fill="var(--warn)" fillOpacity="0.4" />
-        <rect width="2" height="4" fill="var(--warn)" />
-      </pattern>
-    </defs>
+    <svg aria-hidden="true" viewBox="0 0 10 10" className="size-2.5" fill={colour}>
+      <path d={drawn[mark]} />
+    </svg>
   )
-}
-
-function fillOf(s: Series) {
-  return s.mark === "hatched" ? "url(#failed)" : `var(--color-${s.key})`
 }
 
 type LegendItem = { label: string; colour: string; mark?: Mark }
@@ -151,7 +113,6 @@ export function HiddenTable({
 
 const countSteps = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000]
 const minuteSteps = [1, 2, 5, 10, 15, 20, 30, 60, 120, 180, 240, 360, 720]
-const hourSteps = [1, 2, 3, 5, 6, 10, 12, 20, 24, 50, 100]
 
 function scaled(values: number[], steps: number[]) {
   const most = Math.max(0, ...values)
@@ -161,28 +122,13 @@ function scaled(values: number[], steps: number[]) {
 }
 
 const plot = "aspect-auto h-52 w-full"
+const tip = "grid gap-0.5 rounded-lg border bg-popover px-2.5 py-1.5 text-xs shadow-xl"
 const margin = { left: 0, right: 4, top: 6, bottom: 0 }
 
 export const outcomes: Series[] = [
-  { key: "succeeded", label: "Succeeded", colour: "var(--ok)" },
-  { key: "failed", label: "Failed", colour: "var(--destructive)", mark: "hatched" },
+  { key: "failed", label: "Failed", colour: "var(--destructive)" },
+  { key: "succeeded", label: "Succeeded", colour: "var(--data)" },
 ]
-
-function spanTip(series: Series[], unit: number) {
-  return (value: unknown, name: unknown) => {
-    const s = series.find((each) => each.key === name)
-    return (
-      <>
-        <span
-          className="size-2.5 shrink-0 rounded-[2px]"
-          style={{ background: s?.colour ?? "var(--muted-foreground)" }}
-        />
-        <span className="text-muted-foreground">{s?.label}</span>
-        <span className="ml-auto pl-3 font-medium tabular-nums">{span(Number(value) * unit)}</span>
-      </>
-    )
-  }
-}
 
 export function RunsPerBucket({ activity, period }: { activity: Activity; period: string }) {
   const data = activity.columns.map((c) => ({
@@ -195,7 +141,6 @@ export function RunsPerBucket({ activity, period }: { activity: Activity; period
     <>
       <ChartContainer config={configOf(outcomes)} className={plot}>
         <BarChart data={data} margin={margin} barCategoryGap="18%">
-          <Hatching />
           <CartesianGrid vertical={false} />
           <XAxis height={22} dataKey="from" tickLine={false} axisLine={false} minTickGap={32} />
           <YAxis
@@ -207,16 +152,14 @@ export function RunsPerBucket({ activity, period }: { activity: Activity; period
             axisLine={false}
             width={48}
           />
-          <ChartTooltip
-            cursor={{ fill: "var(--accent)", opacity: 0.6 }}
-            content={<ChartTooltipContent />}
-          />
+          <ChartTooltip cursor={{ fill: "var(--accent)" }} content={<ChartTooltipContent />} />
           {outcomes.map((s) => (
             <Bar
               key={s.key}
               dataKey={s.key}
               stackId="runs"
-              fill={fillOf(s)}
+              fill={s.colour}
+              stroke="var(--card)"
               isAnimationActive={false}
             />
           ))}
@@ -241,90 +184,131 @@ export function MachineTime({
 }: {
   activity: Activity
   period: string
-  machines: string[]
+  machines: Share[]
 }) {
-  const colour = useMachineColour()
-  const series = machines.map((m, i) => ({ key: `m${i}`, label: m, colour: colour(m) }))
-  const most = Math.max(
-    0,
-    ...activity.columns.map((c) => Object.values(c.busy_ms).reduce((sum, ms) => sum + ms, 0)),
-  )
-  const unit = most < 3 * hour ? minute : hour
-  const data = activity.columns.map((c) => ({
-    from: tick(c.start, period),
-    ...Object.fromEntries(machines.map((m, i) => [`m${i}`, (c.busy_ms[m] ?? 0) / unit])),
-  }))
+  const { columns, every } = activity
+  const most = Math.max(1, ...columns.flatMap((c) => machines.map((m) => c.busy_ms[m.name] ?? 0)))
+  const marks = [0, Math.floor(columns.length / 2), columns.length - 1]
   return (
-    <>
-      <ChartContainer config={configOf(series)} className={plot}>
-        <BarChart data={data} margin={margin} barCategoryGap="18%">
-          <CartesianGrid vertical={false} />
-          <XAxis height={22} dataKey="from" tickLine={false} axisLine={false} minTickGap={32} />
-          <YAxis
-            {...scaled([most / unit], unit === hour ? hourSteps : minuteSteps)}
-            tickLine={false}
-            axisLine={false}
-            width={48}
-            tickFormatter={(v) => `${v} ${unit === hour ? "h" : "min"}`}
-          />
-          <ChartTooltip
-            cursor={{ fill: "var(--accent)", opacity: 0.6 }}
-            content={<ChartTooltipContent formatter={spanTip(series, unit)} />}
-          />
-          {series.map((s) => (
-            <Bar
-              key={s.key}
-              dataKey={s.key}
-              stackId="machines"
-              fill={`var(--color-${s.key})`}
-              isAnimationActive={false}
-            />
-          ))}
-        </BarChart>
-      </ChartContainer>
-      <HiddenTable
-        caption={`Machine time per ${activity.every}`}
-        head={["From", ...machines]}
-        rows={activity.columns
-          .filter((c) => Object.keys(c.busy_ms).length > 0)
-          .map((c) => ({
-            key: c.start,
-            cells: [when(c.start), ...machines.map((m) => span(c.busy_ms[m] ?? 0))],
-          }))}
-      />
-    </>
+    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-end gap-x-4 gap-y-3">
+      {machines.map((m) => (
+        <Fragment key={m.name}>
+          <div className="grid gap-0.5 self-center">
+            <span className="font-medium">{m.name}</span>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {count(m.runs, "Run", "Runs")}
+              {m.failed > 0 && `, ${m.failed} failed`}
+            </span>
+          </div>
+          <svg
+            role="img"
+            aria-label={`${m.name} worked ${span(m.spent_ms)}`}
+            viewBox={`0 0 ${columns.length} 1`}
+            preserveAspectRatio="none"
+            className="h-9 w-full border-b"
+          >
+            {columns.map((c, i) => {
+              const ms = c.busy_ms[m.name] ?? 0
+              const height = ms > 0 ? Math.max(0.05, ms / most) : 0
+              return (
+                <rect
+                  key={c.start}
+                  x={i + 0.12}
+                  y={1 - height}
+                  width={0.76}
+                  height={height}
+                  fill="var(--data)"
+                >
+                  <title>{`${tick(c.start, period)}: ${span(ms)}`}</title>
+                </rect>
+              )
+            })}
+          </svg>
+          <span className="self-center text-right tabular-nums">{span(m.spent_ms)}</span>
+        </Fragment>
+      ))}
+      <div
+        aria-hidden="true"
+        className="col-start-2 -mt-2 flex justify-between text-xs text-muted-foreground"
+      >
+        {marks.map((i) => (
+          <span key={i}>{columns[i] && tick(columns[i].start, period)}</span>
+        ))}
+      </div>
+      <p className="col-span-3 text-xs text-muted-foreground">
+        One scale for all: the tallest bar is {span(most)} in{" "}
+        {{ hour: "an hour", day: "a day" }[every] ?? every}.
+      </p>
+      <div className="col-span-3 contents">
+        <HiddenTable
+          caption={`Machine time per ${every}`}
+          head={["From", ...machines.map((m) => m.name)]}
+          rows={columns
+            .filter((c) => Object.keys(c.busy_ms).length > 0)
+            .map((c) => ({
+              key: c.start,
+              cells: [when(c.start), ...machines.map((m) => span(c.busy_ms[m.name] ?? 0))],
+            }))}
+        />
+      </div>
+    </div>
   )
 }
 
-export const trend: Series[] = [
-  { key: "median", label: "Median", colour: "var(--phase-command)", mark: "line" },
-  {
-    key: "p95",
-    label: "Slowest 5% take longer than",
-    colour: "var(--phase-return)",
-    mark: "dashes",
-  },
+export const durations: LegendItem[] = [
+  { label: "Median", colour: "var(--data-strong)", mark: "circle" },
+  { label: "Up to the slowest 5%", colour: "var(--data-soft)", mark: "range" },
 ]
 
-export function DurationTrend({ activity, period }: { activity: Activity; period: string }) {
+type Range = { from: string; median: number; p95: number; runs: number; took: number[] | null }
+
+function RangeMark(props: unknown) {
+  const { x, y, width, height, payload } = props as {
+    x: number
+    y: number
+    width: number
+    height: number
+    payload: Range
+  }
+  if (!payload.took) {
+    return <g />
+  }
+  const middle = x + width / 2
+  const wide = Math.min(8, width)
+  const top = Math.min(y, y + height)
+  const tall = Math.abs(height)
+  return (
+    <g>
+      <rect
+        x={middle - wide / 2}
+        y={top}
+        width={wide}
+        height={tall}
+        rx={wide / 2}
+        fill="var(--data-soft)"
+      />
+      <circle cx={middle} cy={top + tall} r={3.5} fill="var(--data-strong)" />
+    </g>
+  )
+}
+
+export function DurationRange({ activity, period }: { activity: Activity; period: string }) {
   const ran = activity.columns.filter((c) => c.succeeded + c.failed > 0)
-  const data = activity.columns.map((c) => {
-    const any = c.succeeded + c.failed > 0
-    return {
-      from: tick(c.start, period),
-      median: any ? c.median_ms / minute : null,
-      p95: any ? c.p95_ms / minute : null,
-    }
+  const data: Range[] = activity.columns.map((c) => {
+    const runs = c.succeeded + c.failed
+    const median = c.median_ms / minute
+    const p95 = c.p95_ms / minute
+    return { from: tick(c.start, period), median, p95, runs, took: runs > 0 ? [median, p95] : null }
   })
   return (
     <>
-      <ChartContainer config={configOf(trend)} className={plot}>
-        <LineChart data={data} margin={margin}>
+      <ChartContainer config={{}} className={plot}>
+        <BarChart data={data} margin={margin}>
           <CartesianGrid vertical={false} />
           <XAxis height={22} dataKey="from" tickLine={false} axisLine={false} minTickGap={32} />
           <YAxis
             {...scaled(
-              data.map((d) => d.p95 ?? 0),
+              data.map((d) => (d.took ? d.p95 : 0)),
               minuteSteps,
             )}
             tickLine={false}
@@ -333,23 +317,22 @@ export function DurationTrend({ activity, period }: { activity: Activity; period
             tickFormatter={(v) => `${v} min`}
           />
           <ChartTooltip
-            cursor={{ stroke: "var(--border)" }}
-            content={<ChartTooltipContent formatter={spanTip(trend, minute)} />}
+            cursor={{ fill: "var(--accent)" }}
+            content={({ payload }) => {
+              const d = payload?.[0]?.payload as Range | undefined
+              return d?.took ? (
+                <div className={tip}>
+                  <span className="font-medium">
+                    {d.from}, {count(d.runs, "Run", "Runs")}
+                  </span>
+                  <span className="text-muted-foreground">median {span(d.median * minute)}</span>
+                  <span className="text-muted-foreground">95% within {span(d.p95 * minute)}</span>
+                </div>
+              ) : null
+            }}
           />
-          {trend.map((s) => (
-            <Line
-              key={s.key}
-              dataKey={s.key}
-              type="monotone"
-              stroke={`var(--color-${s.key})`}
-              strokeWidth={2}
-              strokeDasharray={s.key === "p95" ? "5 4" : undefined}
-              dot={{ r: 2, fill: `var(--color-${s.key})`, strokeWidth: 0 }}
-              connectNulls
-              isAnimationActive={false}
-            />
-          ))}
-        </LineChart>
+          <Bar dataKey="took" shape={RangeMark} isAnimationActive={false} />
+        </BarChart>
       </ChartContainer>
       <HiddenTable
         caption={`How long Runs took per ${activity.every}`}
@@ -367,8 +350,7 @@ export function Lengths({ bands }: { bands: Band[] }) {
   return (
     <>
       <ChartContainer config={configOf(outcomes)} className={plot}>
-        <BarChart data={bands} margin={margin} barCategoryGap="14%">
-          <Hatching />
+        <BarChart data={bands} margin={margin} barCategoryGap="4%">
           <CartesianGrid vertical={false} />
           <XAxis
             height={24}
@@ -387,16 +369,14 @@ export function Lengths({ bands }: { bands: Band[] }) {
             axisLine={false}
             width={48}
           />
-          <ChartTooltip
-            cursor={{ fill: "var(--accent)", opacity: 0.6 }}
-            content={<ChartTooltipContent />}
-          />
+          <ChartTooltip cursor={{ fill: "var(--accent)" }} content={<ChartTooltipContent />} />
           {outcomes.map((s) => (
             <Bar
               key={s.key}
               dataKey={s.key}
               stackId="runs"
-              fill={fillOf(s)}
+              fill={s.colour}
+              stroke="var(--card)"
               isAnimationActive={false}
             />
           ))}
@@ -411,68 +391,39 @@ export function Lengths({ bands }: { bands: Band[] }) {
   )
 }
 
-export function SparkBars({
-  values,
-  colour,
+export function ShareBar({
+  part,
+  failed = 0,
+  most,
   className,
 }: {
-  values: number[]
-  colour: string
-  className?: string
-}) {
-  const most = Math.max(...values, 0)
-  const bars = (wanted: (v: number) => boolean) =>
-    values
-      .map((v, i) => {
-        const height = v > 0 ? Math.max(0.06, v / most) : 0.03
-        return wanted(v) ? `M${i + 0.12} 1v${-height}h0.76v${height}z` : ""
-      })
-      .join("")
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox={`0 0 ${Math.max(1, values.length)} 1`}
-      preserveAspectRatio="none"
-      className={cn("h-8 w-full", className)}
-    >
-      <path d={bars((v) => v <= 0)} fill="var(--secondary)" />
-      <path d={bars((v) => v > 0)} fill={colour} />
-    </svg>
-  )
-}
-
-export function Shareline({
-  parts,
-  label,
-  className,
-}: {
-  parts: { key: string; share: number; colour: string }[]
-  label: string
+  part: number
+  failed?: number
+  most: number
   className?: string
 }) {
   return (
-    <div
-      role="img"
-      aria-label={label}
-      className={cn("flex h-3 w-full gap-px overflow-hidden rounded-full", className)}
-    >
-      {parts
-        .filter((p) => p.share > 0)
-        .map((p) => (
-          <span
-            key={p.key}
-            className="min-w-px"
-            style={{ flex: `${p.share} 1 0`, background: p.colour }}
-          />
-        ))}
-    </div>
+    <span aria-hidden="true" className={cn("flex h-1.5 gap-px", className)}>
+      {failed > 0 && (
+        <span
+          className="min-w-0.5 rounded-[1px] bg-destructive"
+          style={{ width: `${(failed / most) * 100}%` }}
+        />
+      )}
+      {part > failed && (
+        <span
+          className="min-w-0.5 rounded-[1px] bg-data"
+          style={{ width: `${((part - failed) / most) * 100}%` }}
+        />
+      )}
+    </span>
   )
 }
 
 type Dot = { at: number; took: number; run: string; title: string; outcome: string }
 
 const marks = [
-  { outcome: "ok", label: "Succeeded", colour: "var(--ok)", mark: "circle" },
+  { outcome: "ok", label: "Succeeded", colour: "var(--data)", mark: "circle" },
   { outcome: "failed", label: "Failed", colour: "var(--destructive)", mark: "cross" },
   { outcome: "broke", label: "Lost or ibx error", colour: "var(--warn)", mark: "triangle" },
 ] as const
@@ -487,7 +438,7 @@ function DotTip({ payload }: { payload?: readonly { payload?: Dot }[] }) {
     return null
   }
   return (
-    <div className="grid max-w-80 gap-1 rounded-lg border bg-popover px-2.5 py-1.5 text-xs shadow-xl">
+    <div className={cn(tip, "max-w-80")}>
       <code className="line-clamp-2 font-mono">{dot.title}</code>
       <span className="text-muted-foreground">
         {when(dot.at)}, took {span(dot.took)}
@@ -520,10 +471,11 @@ export function RunDots({ runs, open }: { runs: LoggedRun[]; open: (run: string)
       aria-label={`${dots.length} Runs by when they started and how long they took, from ${span(shortest)} to ${span(longest)}. The list below has each of them.`}
     >
       <ChartContainer config={{}} className="aspect-auto h-28 w-full max-sm:h-40">
-        <ScatterChart margin={{ left: 0, right: 8, top: 8, bottom: 0 }} accessibilityLayer={false}>
+        <ScatterChart margin={{ left: 0, right: 16, top: 8, bottom: 0 }} accessibilityLayer={false}>
           <CartesianGrid vertical={false} />
           <XAxis
-            height={22}
+            height={26}
+            tickMargin={8}
             type="number"
             dataKey="at"
             domain={["dataMin", "dataMax"]}
@@ -543,7 +495,7 @@ export function RunDots({ runs, open }: { runs: LoggedRun[]; open: (run: string)
             width={52}
             tickFormatter={(t: number) => roughly(t).replace(".0", "")}
           />
-          <ZAxis range={[36, 36]} />
+          <ZAxis range={[28, 28]} />
           <ChartTooltip cursor={false} content={<DotTip />} />
           {marks.map((m) => (
             <Scatter
@@ -568,22 +520,13 @@ export function RunDots({ runs, open }: { runs: LoggedRun[]; open: (run: string)
   )
 }
 
-const pastMarks: (LegendItem & { outcome: string; fill: string; said: string })[] = [
-  { outcome: "ok", label: "Succeeded", colour: "var(--ok)", fill: "var(--ok)", said: "succeeded" },
-  {
-    outcome: "failed",
-    label: "Failed",
-    colour: "var(--destructive)",
-    mark: "hatched",
-    fill: "url(#failed)",
-    said: "failed",
-  },
+const pastMarks: (LegendItem & { outcome: string; said: string })[] = [
+  { outcome: "ok", label: "Succeeded", colour: "var(--data)", said: "succeeded" },
+  { outcome: "failed", label: "Failed", colour: "var(--destructive)", said: "failed" },
   {
     outcome: "broke",
-    label: "Lost or ibx error",
+    label: "Lost",
     colour: "var(--warn)",
-    mark: "striped",
-    fill: "url(#broke)",
     said: "lost or stopped by an ibx error",
   },
 ]
@@ -592,16 +535,16 @@ function pastMark(p: PastRun) {
   return pastMarks.find((m) => m.outcome === p.outcome)
 }
 
+export function usual(past: PastRun[]) {
+  return past.toSorted((a, b) => a.took_ms - b.took_ms)[Math.floor(past.length / 2)]?.took_ms ?? 0
+}
+
 export function pastLegend(past: PastRun[]): LegendItem[] {
-  return [
-    ...pastMarks.filter((m) => past.some((p) => p.outcome === m.outcome)),
-    { label: "Median", colour: "var(--muted-foreground)", mark: "dashes" },
-  ]
+  return pastMarks.filter((m) => past.some((p) => p.outcome === m.outcome))
 }
 
 export function PastRuns({ past, shown }: { past: PastRun[]; shown: string }) {
   const data = past.map((p) => ({ ...p, took: p.took_ms / minute }))
-  const usual = [...past].sort((a, b) => a.took_ms - b.took_ms)[Math.floor(past.length / 2)]
   return (
     <div
       role="img"
@@ -614,7 +557,6 @@ export function PastRuns({ past, shown }: { past: PastRun[]; shown: string }) {
           barCategoryGap="16%"
           accessibilityLayer={false}
         >
-          <Hatching />
           <YAxis
             tickLine={false}
             axisLine={false}
@@ -623,11 +565,11 @@ export function PastRuns({ past, shown }: { past: PastRun[]; shown: string }) {
             tickFormatter={(v: number) => roughly(v * minute)}
           />
           <ChartTooltip
-            cursor={{ fill: "var(--accent)", opacity: 0.6 }}
+            cursor={{ fill: "var(--accent)" }}
             content={({ payload }) => {
               const p = payload?.[0]?.payload as PastRun | undefined
               return p ? (
-                <div className="grid gap-0.5 rounded-lg border bg-popover px-2.5 py-1.5 text-xs shadow-xl">
+                <div className={tip}>
                   <span className="font-medium">
                     {span(p.took_ms)} on {p.machine}
                   </span>
@@ -636,13 +578,6 @@ export function PastRuns({ past, shown }: { past: PastRun[]; shown: string }) {
               ) : null
             }}
           />
-          {usual && (
-            <ReferenceLine
-              y={usual.took_ms / minute}
-              stroke="var(--muted-foreground)"
-              strokeDasharray="4 4"
-            />
-          )}
           <Bar
             dataKey="took"
             isAnimationActive={false}
@@ -655,7 +590,7 @@ export function PastRuns({ past, shown }: { past: PastRun[]; shown: string }) {
                 height: number
                 payload: PastRun
               }
-              const colour = pastMark(payload)?.fill ?? "var(--muted-foreground)"
+              const colour = pastMark(payload)?.colour ?? "var(--muted-foreground)"
               const here = payload.run === shown
               return (
                 <rect
@@ -663,13 +598,19 @@ export function PastRuns({ past, shown }: { past: PastRun[]; shown: string }) {
                   y={y}
                   width={width}
                   height={Math.max(1, height)}
-                  rx={2}
+                  rx={1}
                   fill={colour}
-                  fillOpacity={here ? 1 : 0.6}
+                  fillOpacity={here ? 1 : 0.55}
                   stroke={here ? "var(--foreground)" : "none"}
                 />
               )
             }}
+          />
+          <ReferenceLine
+            y={usual(past) / minute}
+            stroke="var(--foreground)"
+            strokeOpacity={0.7}
+            strokeDasharray="4 4"
           />
         </BarChart>
       </ChartContainer>

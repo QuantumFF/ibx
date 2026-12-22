@@ -5,29 +5,30 @@ import { ScrollArea, ScrollAreaContent, ScrollAreaViewport } from "@ui-sdk/react
 import { ChevronDown, ChevronRight, SearchX, Square } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { useAct } from "./act"
+import { Trouble } from "./alerts"
 import type { Chunk, LoggedRun, Output, Segment, Run as Shown, Stop } from "./api.gen"
-import { Legend, PastRuns, pastLegend } from "./charts"
+import { Key, Legend, PastRuns, pastLegend, usual } from "./charts"
 import { cn } from "./cn"
 import { button, destructive, onward, textLink } from "./controls"
 import { CopyButton } from "./copy"
-import { clock, known, sentence, shortPath, size, span } from "./format"
+import {
+  ago,
+  clock,
+  date,
+  dayOf,
+  ended,
+  known,
+  sentence,
+  shortPath,
+  size,
+  span,
+  when,
+} from "./format"
 import { useLive } from "./live"
-import { lookOf, Marks, OutcomeIcon, phaseColour, result } from "./logged"
+import { lookOf, marksOf, OutcomeIcon, result } from "./logged"
 import { Elapsed } from "./machine-row"
 import { useNow } from "./now"
-import {
-  Badge,
-  Callout,
-  card,
-  Empty,
-  Fact,
-  Loading,
-  MachineName,
-  Moment,
-  Panel,
-  Prose,
-  Words,
-} from "./ui"
+import { card, Empty, Fact, Loading, Panel, Prose, Words } from "./ui"
 
 export type RunSearch = { id: string }
 
@@ -83,7 +84,7 @@ function OutputPane({ id, o }: { id: string; o: Output }) {
         </h2>
         {errors && (
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            {mixed && <span aria-hidden="true" className="h-3 w-0.5 bg-warn" />}
+            {mixed && <span aria-hidden="true" className="h-3 w-0.5 bg-muted-foreground" />}
             {mixed ? "Standard error" : "All of it standard error"}
           </span>
         )}
@@ -125,7 +126,7 @@ function OutputPane({ id, o }: { id: string; o: Output }) {
                     data-stderr={stderr}
                     className={cn(
                       "block",
-                      stderr && mixed && "-ml-3 border-l-2 border-warn pl-[0.625rem]",
+                      stderr && mixed && "-ml-3 border-l-2 border-muted-foreground pl-[0.625rem]",
                     )}
                   >
                     {text.length > 1 && text.endsWith("\n") ? text.slice(0, -1) : text}
@@ -144,7 +145,11 @@ function StopButton({ id }: { id: string }) {
   const act = useAct()
   const request: Stop = { run: id }
   return (
-    <Button id="stop" onClick={() => act("/api/run/stop", request)} className={destructive}>
+    <Button
+      id="stop"
+      onClick={() => act("/api/run/stop", request)}
+      className={cn(destructive, "max-sm:w-full")}
+    >
       <Square aria-hidden="true" />
       Stop this Run
     </Button>
@@ -193,13 +198,15 @@ function Waterfall({ segments }: { segments: Segment[] }) {
         <div key={s.tone} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1">
           <dt>{s.name}</dt>
           <dd className="text-right tabular-nums">{span(s.took_ms)}</dd>
-          <dd aria-hidden="true" className="relative col-span-2 h-1.5 rounded-full bg-secondary">
+          <dd aria-hidden="true" className="relative col-span-2 h-1.5 rounded-[1px] bg-secondary">
             <span
-              className="absolute inset-y-0 max-w-full min-w-1 rounded-full"
+              className={cn(
+                "absolute inset-y-0 max-w-full min-w-1 rounded-[1px]",
+                s.tone === "command" ? "bg-data" : "bg-level",
+              )}
               style={{
                 left: `${Math.min(s.at, 98.5)}%`,
                 width: `${s.width}%`,
-                background: phaseColour[s.tone],
               }}
             />
           </dd>
@@ -244,12 +251,10 @@ function headOf(shown: Shown): Head | undefined {
   }
 }
 
-const tones: Record<string, string> = {
-  ok: "ok",
-  failed: "bad",
-  broke: "warn",
-  going: "busy",
-  local: "idle",
+const said: Record<string, string> = {
+  failed: "text-destructive",
+  broke: "text-warn",
+  going: "text-brand",
 }
 
 function Facts({ head, shown }: { head: Head; shown: Shown }) {
@@ -259,6 +264,7 @@ function Facts({ head, shown }: { head: Head; shown: Shown }) {
   const checkout = l?.checkout || o?.checkout
   const from = l?.sender || o?.from
   const more = open ? "" : "max-sm:hidden"
+  const today = head.started !== undefined && dayOf(head.started, now) === "Today"
   return (
     <div className="relative border-t">
       <dl
@@ -272,7 +278,7 @@ function Facts({ head, shown }: { head: Head; shown: Shown }) {
               search={{ machine: head.machine }}
               className="rounded-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
             >
-              <MachineName name={head.machine} />
+              {head.machine}
             </Link>
           </Fact>
         )}
@@ -292,7 +298,10 @@ function Facts({ head, shown }: { head: Head; shown: Shown }) {
             {head.took === undefined ? (
               clock(head.started)
             ) : (
-              <Moment time={head.started} now={now} />
+              <time dateTime={head.started} title={when(head.started)}>
+                {today ? clock(head.started) : `${date(head.started)}, ${clock(head.started)}`}
+                {today && <span className="max-sm:hidden">, {ago(head.started, now)}</span>}
+              </time>
             )}
           </Fact>
         )}
@@ -346,7 +355,7 @@ function Header({ shown, head }: { shown: Shown; head: Head }) {
     >
       <div className="flex flex-wrap items-start gap-4 p-4 lg:p-5">
         <OutcomeIcon look={head.look} large />
-        <div className="grid min-w-0 flex-1 basis-60 gap-2">
+        <div className="grid min-w-0 flex-1 basis-60 gap-1">
           <h1
             id="run-heading"
             data-command
@@ -356,8 +365,9 @@ function Header({ shown, head }: { shown: Shown; head: Head }) {
             <Words text={head.title} />
           </h1>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={tones[head.look]}>{head.said}</Badge>
-            {l && <Marks run={l} />}
+            <span className={said[head.look] ?? "text-muted-foreground"}>
+              {[head.said, ...(l ? marksOf(l) : [])].join(", ")}
+            </span>
             {o && (
               <span data-state className="sr-only">
                 On {o.machine}, {state(o)}
@@ -368,9 +378,9 @@ function Header({ shown, head }: { shown: Shown; head: Head }) {
         {o && !o.finished && <StopButton id={shown.id} />}
       </div>
       {l?.error && (
-        <p className="border-t border-warn/40 bg-warn/8 px-4 py-3 [overflow-wrap:anywhere] lg:px-5">
-          <strong className="font-semibold text-warn">ibx couldn't finish this Run.</strong>{" "}
-          <Prose text={l.error} />
+        <p className="border-t px-4 py-3 [overflow-wrap:anywhere] lg:px-5">
+          <strong className="font-semibold">ibx couldn't finish this Run.</strong>{" "}
+          <Prose text={ended(l.error)} />
         </p>
       )}
       <Facts head={head} shown={shown} />
@@ -410,8 +420,12 @@ function Side({ shown, wide }: { shown: Shown; wide: boolean }) {
         }
       >
         <PastRuns past={past} shown={shown.id} />
-        <div className="mt-3">
+        <div className="mt-3 grid gap-1.5">
           <Legend items={pastLegend(past)} />
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Key mark="dashes" colour="var(--foreground)" />
+            Median {span(usual(past))}
+          </p>
         </div>
       </Panel>,
     )
@@ -421,7 +435,7 @@ function Side({ shown, wide }: { shown: Shown; wide: boolean }) {
       <Panel key="reason" id="reason" title="Why this Machine">
         <p data-reason className="[overflow-wrap:anywhere] text-muted-foreground">
           <span className="sr-only">Why there: </span>
-          <Prose text={reason} />
+          <Prose text={ended(reason)} />
         </p>
       </Panel>,
     )
@@ -451,11 +465,7 @@ export function Run({ search }: { search: RunSearch }) {
         <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
         <span className="truncate font-mono text-xs">{search.id}</span>
       </nav>
-      {live.problem && (
-        <Callout tone="bad" alert>
-          <strong className="font-semibold">ibx couldn't read the Run.</strong> {live.problem}
-        </Callout>
-      )}
+      <Trouble what="the Run" live={live} />
       {!shown && !live.problem && <Loading what="the Run" />}
       {shown && !head && (
         <section className={card}>
@@ -478,7 +488,7 @@ export function Run({ search }: { search: RunSearch }) {
               {!o && shown.unread && (
                 <section className={cn(card, "p-4 lg:p-5")} aria-label="Output">
                   <p data-output-error className="text-muted-foreground">
-                    The output is gone: {shown.unread}
+                    No Machine keeps this Run's output any more.
                   </p>
                 </section>
               )}

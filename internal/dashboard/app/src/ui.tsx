@@ -1,9 +1,8 @@
-import { type LucideIcon, TriangleAlert } from "lucide-react"
+import type { LucideIcon } from "lucide-react"
 import { Fragment, type ReactNode } from "react"
 import { cn } from "./cn"
-import { ago, homePath, when } from "./format"
+import { ago, homePath, sentence, when } from "./format"
 import { named } from "./known-settings"
-import { useMachineColour } from "./pool-context"
 
 export const card = "min-w-0 rounded-xl border bg-card text-card-foreground"
 
@@ -62,57 +61,24 @@ export function Panel({
 }
 
 const tones: Record<string, { badge: string; dot: string }> = {
-  ok: { badge: "border-ok/40 bg-ok/10 text-ok", dot: "bg-ok" },
-  bad: {
-    badge: "border-destructive/45 bg-destructive/10 text-destructive",
-    dot: "bg-destructive",
-  },
-  busy: { badge: "border-busy/45 bg-busy/10 text-busy", dot: "bg-busy" },
-  warn: { badge: "border-warn/45 bg-warn/10 text-warn", dot: "bg-warn" },
-  idle: { badge: "text-muted-foreground", dot: "bg-muted-foreground" },
+  ok: { badge: "text-muted-foreground", dot: "bg-ok" },
+  bad: { badge: "text-destructive", dot: "bg-destructive" },
+  busy: { badge: "text-muted-foreground", dot: "bg-brand" },
+  warn: { badge: "text-warn", dot: "bg-warn" },
+  idle: { badge: "text-muted-foreground", dot: "border border-muted-foreground" },
 }
 
-export const toneText: Record<string, string> = {
-  ok: "text-ok",
-  bad: "text-destructive",
-  busy: "text-busy",
-  warn: "text-warn",
-  idle: "text-muted-foreground",
-}
-
-export function Badge({
-  tone = "idle",
-  dot = false,
-  children,
-}: {
-  tone?: string
-  dot?: boolean
-  children: ReactNode
-}) {
+export function Badge({ tone = "idle", children }: { tone?: string; children: ReactNode }) {
   const colours = tones[tone] ?? tones.idle
   return (
     <span
       className={cn(
-        "inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap [&>svg]:size-3",
+        "inline-flex w-fit shrink-0 items-center gap-1.5 text-xs whitespace-nowrap",
         colours?.badge,
       )}
     >
-      {dot && <span aria-hidden="true" className={cn("size-1.5 rounded-full", colours?.dot)} />}
+      <span aria-hidden="true" className={cn("size-1.5 rounded-full", colours?.dot)} />
       {children}
-    </span>
-  )
-}
-
-export function MachineName({ name, className }: { name: string; className?: string }) {
-  const colour = useMachineColour()
-  return (
-    <span className={cn("inline-flex min-w-0 items-center gap-1.5", className)}>
-      <span
-        aria-hidden="true"
-        className="size-2 shrink-0 rounded-[3px]"
-        style={{ background: colour(name) }}
-      />
-      <span className="truncate">{name}</span>
     </span>
   )
 }
@@ -137,7 +103,7 @@ export function Empty({
   return (
     <div className="grid justify-items-center gap-2 px-4 py-10 text-center">
       {Icon && (
-        <span className="grid size-10 place-items-center rounded-full border bg-secondary/40 text-muted-foreground">
+        <span className="grid size-10 place-items-center rounded-full border text-muted-foreground">
           <Icon aria-hidden="true" className="size-5" />
         </span>
       )}
@@ -147,34 +113,20 @@ export function Empty({
   )
 }
 
-export function Callout({
-  tone,
-  icon: Icon = TriangleAlert,
-  alert = false,
-  action,
-  children,
-}: {
-  tone: "warn" | "bad"
-  icon?: LucideIcon
-  alert?: boolean
-  action?: ReactNode
-  children: ReactNode
-}) {
+export function Reason({ text }: { text: string }) {
+  const [said, ...raw] = text.split(/: (?=ssh: )/)
   return (
-    <div
-      role={alert ? "alert" : undefined}
-      className={cn(
-        "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 [overflow-wrap:anywhere]",
-        tone === "warn"
-          ? "border-warn/40 bg-warn/8 [&>svg]:text-warn"
-          : "border-destructive/45 bg-destructive/10 [&>svg]:text-destructive",
+    <>
+      <Prose text={sentence(said ?? text)} />
+      {raw.length > 0 && (
+        <span className="mt-0.5 block text-xs text-muted-foreground">{raw.join(": ")}</span>
       )}
-    >
-      <Icon aria-hidden="true" className="size-4 shrink-0" />
-      <div className="min-w-0 flex-1">{children}</div>
-      {action}
-    </div>
+    </>
   )
+}
+
+export function Aside({ children }: { children: ReactNode }) {
+  return <p className="text-muted-foreground [overflow-wrap:anywhere]">{children}</p>
 }
 
 export function Loading({
@@ -186,7 +138,7 @@ export function Loading({
   tiles?: number
   what: string
 }) {
-  const block = "block animate-pulse rounded-xl border bg-secondary/70 motion-reduce:animate-none"
+  const block = "block animate-pulse rounded-xl border bg-card motion-reduce:animate-none"
   return (
     <div role="status" className="grid gap-3">
       <span className="sr-only">Loading {what}</span>

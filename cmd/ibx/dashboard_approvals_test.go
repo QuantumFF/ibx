@@ -79,6 +79,16 @@ func TestADashboardAnAgentStartedOnlyListsApprovals(t *testing.T) {
 		t.Errorf("the page says %q, want how to approve in a terminal: %v", text, err)
 	}
 
+	alert := chromedp.CSS(`[data-alert] a[href="/approvals"]`)
+	if err := chromedp.Do(ctx, chromedp.Click(chromedp.ID("alerts")), chromedp.WaitVisible(alert)); err != nil {
+		t.Fatalf("opening the alerts: %v", err)
+	}
+	if said, err := chromedp.Run(ctx, chromedp.Text(alert)); err != nil || !strings.Contains(said, "1 approval waits for you") {
+		t.Errorf("the alert says %q, want the waiting approval: %v", said, err)
+	}
+	checkAccessibility(t, ctx, 1280, 900)
+	checkAccessibility(t, ctx, 360, 740)
+
 	jar, _ := cookiejar.New(nil)
 	c := &http.Client{Jar: jar}
 	resp, err := c.Get(d.link)
