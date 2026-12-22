@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -19,6 +20,7 @@ type Sender struct {
 	config     string
 	inputLimit int
 	sshOptions []string
+	silence    string
 }
 
 func NewSender(t testing.TB, machines ...*Machine) *Sender {
@@ -93,6 +95,15 @@ func (s *Sender) NoticeCutsWithin(t testing.TB, d time.Duration) {
 	s.writeSSH(t)
 }
 
+func (s *Sender) SilenceCopies(t testing.TB) {
+	t.Helper()
+	s.silence = filepath.Join(s.bin, "silence")
+	if err := syscall.Mkfifo(s.silence, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.writeSSH(t)
+}
+
 func (s *Sender) writeSSH(t testing.TB) {
 	t.Helper()
 	ssh := "exec " + shellQuote(s.realSSH) + " -F " + shellQuote(s.config)
@@ -103,6 +114,9 @@ func (s *Sender) writeSSH(t testing.TB) {
 	wrapper := "#!/bin/sh\n" + ssh
 	if s.inputLimit > 0 {
 		wrapper = fmt.Sprintf("#!/bin/sh\nhead -c %d | %s", s.inputLimit, ssh)
+	}
+	if s.silence != "" {
+		wrapper = fmt.Sprintf("#!/bin/sh\ncase \" $* \" in *\" helper hold \"*) exec 0<>%s ;; esac\n%s", shellQuote(s.silence), ssh)
 	}
 	if err := os.WriteFile(filepath.Join(s.bin, "ssh"), []byte(wrapper), 0o700); err != nil {
 		t.Fatal(err)
