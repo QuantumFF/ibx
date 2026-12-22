@@ -4,7 +4,7 @@ Availability Rules keep Runs away from a computer someone is using. Each rule is
 
 ## The rules
 
-- `only_when_idle`: no Runs while the Machine is in use. The Sender sets it aside while no other Machine is reachable ([ADR 0057](0057-a-run-whose-copy-fails-goes-elsewhere-and-the-sender-takes-it-when-nothing-else-is-reachable.md)).
+- `only_when_idle`: no Runs while the Machine is in use. The Sender sets it aside while no other Machine is reachable ([ADR 0059](0059-a-run-whose-copy-fails-goes-elsewhere-and-the-sender-takes-it-when-nothing-else-is-reachable.md)).
 - `only_when_plugged_in`: no Runs while it runs on battery. It is on by default, and a Machine without a battery counts as plugged in ([ADR 0020](0020-machine-readings-come-from-one-place.md)), so by default only laptops are affected.
 - `not_while_running`: a list of program names. No Runs while one of them runs outside ibx's own Runs. A name is compared with the kernel's process name, which is cut to 15 characters, so a longer name matches its first 15 characters.
 - `only_when_others_are_full`: the Machine takes a Run only when no other Machine that could take it has a free core.

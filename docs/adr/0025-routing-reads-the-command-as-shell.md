@@ -38,7 +38,7 @@ An agent keeps a command local by setting `IBX_LOCAL=<reason>` at its start, as 
 
 The Bash version took `IBX_LOCAL=1` anywhere in the text. Agents learnt to add it whenever something went wrong, and about one heavy command in five stayed local with no way to tell why. Asking for a reason and logging it turns that into something a person can read and fix.
 
-When the variable keeps a command local that would have been sent, the hook tells the agent in one sentence that it held for that command only. Without that, agents kept writing it on every later command in a session. An unreachable Machine is no reason to write it at all, since ibx then runs the command on the Sender itself ([ADR 0057](0057-a-run-whose-copy-fails-goes-elsewhere-and-the-sender-takes-it-when-nothing-else-is-reachable.md)). A command that is local anyway gets no message, since nothing went differently for it.
+When the variable keeps a command local that would have been sent, the hook tells the agent in one sentence that it held for that command only. Without that, agents kept writing it on every later command in a session. An unreachable Machine is no reason to write it at all, since ibx then runs the command on the Sender itself ([ADR 0059](0059-a-run-whose-copy-fails-goes-elsewhere-and-the-sender-takes-it-when-nothing-else-is-reachable.md)). A command that is local anyway gets no message, since nothing went differently for it.
 
 ## What is logged
 
