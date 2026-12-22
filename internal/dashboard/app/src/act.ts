@@ -35,3 +35,12 @@ export function useAct() {
     return notice
   }
 }
+
+export function useFormAct() {
+  const say = useNotice()
+  return async (path: string, request: unknown) => {
+    const notice = await act(path, request)
+    say(notice.problem ? undefined : notice)
+    return notice
+  }
+}

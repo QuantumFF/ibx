@@ -1,28 +1,30 @@
 @import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
+@import "@fontsource-variable/geist/index.css";
+@import "@fontsource-variable/geist-mono/index.css";
 
 :root {
   color-scheme: dark;
   --background: oklch(0 0 0);
   --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
+  --card: oklch(0.17 0.004 265);
   --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
+  --popover: oklch(0.22 0.006 265);
   --popover-foreground: oklch(0.985 0 0);
   --primary: oklch(0.922 0 0);
   --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
+  --secondary: oklch(0.28 0.006 265);
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
+  --muted: oklch(0.28 0.006 265);
+  --muted-foreground: oklch(0.74 0.008 265);
+  --accent: oklch(0.26 0.006 265);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
+  --border: oklch(1 0 0 / 11%);
   --input: oklch(0.556 0 0);
   --control: oklch(1 0 0 / 15%);
   --ring: oklch(0.708 0 0);
-  --panel: oklch(0.145 0 0);
+  --panel: oklch(0.12 0.003 265);
   --ok: oklch(0.79 0.16 163);
   --warn: oklch(0.83 0.16 84);
   --busy: oklch(0.72 0.15 250);
@@ -32,10 +34,20 @@
   --phase-queue: oklch(0.6 0 0);
   --phase-command: oklch(0.66 0.19 257);
   --phase-return: oklch(0.73 0.17 350);
+  --machine-1: oklch(0.7 0.15 255);
+  --machine-2: oklch(0.72 0.16 305);
+  --machine-3: oklch(0.8 0.12 200);
+  --machine-4: oklch(0.77 0.15 55);
+  --machine-5: oklch(0.74 0.16 350);
+  --machine-6: oklch(0.85 0.16 125);
+  --machine-7: oklch(0.8 0.07 90);
+  --machine-8: oklch(0.65 0.08 230);
   --radius: 0.625rem;
 }
 
 @theme inline {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -75,7 +87,10 @@
   * {
     @apply border-border outline-ring;
   }
+  html {
+    scroll-padding-bottom: 9rem;
+  }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-sm text-foreground antialiased;
   }
 }

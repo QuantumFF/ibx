@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/QuantumFF/ibx/internal/commandline"
 	"github.com/QuantumFF/ibx/internal/dashboard/api"
-
 	"github.com/QuantumFF/ibx/internal/run"
 	"github.com/QuantumFF/ibx/internal/runlog"
 )
@@ -16,10 +16,11 @@ import (
 const (
 	recentRuns = 10
 	outputTail = 256 << 10
+	pastShown  = 30
 )
 
 func logFilter(q url.Values, now time.Time) (runlog.Filter, error) {
-	f := runlog.Filter{Search: q.Get("command"), Machine: q.Get("machine"), Limit: recentRuns}
+	f := runlog.Filter{Search: q.Get("command"), Machine: q.Get("machine"), Kind: runlog.Kind(q.Get("kind")), Limit: recentRuns}
 	if n, err := strconv.Atoi(q.Get("n")); err == nil && n >= 0 {
 		f.Limit = n
 	}
@@ -58,6 +59,7 @@ func (s *Server) runs(q url.Values) (any, error) {
 		v.Problem = err.Error()
 		return v, nil
 	}
+	v.Matched = matched(all, f)
 	found, err := s.ops.Log(f)
 	if err != nil {
 		return nil, err
@@ -66,6 +68,23 @@ func (s *Server) runs(q url.Values) (any, error) {
 		v.Found = append(v.Found, loggedOf(e))
 	}
 	return v, nil
+}
+
+func matched(all []runlog.Entry, f runlog.Filter) api.Matched {
+	var runs []runlog.Entry
+	var m api.Matched
+	for _, e := range all {
+		switch {
+		case !f.Matches(e):
+		case e.Kind == runlog.KindLocal:
+			m.KeptHere++
+		default:
+			runs = append(runs, e)
+		}
+	}
+	t := summarize(runs, totals{})
+	m.Entries, m.Runs, m.Failed, m.MedianMs, m.SpentMs = len(runs)+m.KeptHere, t.Runs, t.Failed+t.Broke, ms(t.Median), ms(t.Spent)
+	return m
 }
 
 func loggedOf(e runlog.Entry) api.LoggedRun {
@@ -79,7 +98,7 @@ func (s *Server) run(q url.Values) (any, error) {
 	} else {
 		v.Output = outputOf(output)
 	}
-	entries, err := s.ops.Log(runlog.Filter{Run: v.ID})
+	entries, err := s.ops.Log(runlog.Filter{})
 	if err != nil {
 		return nil, err
 	}
@@ -90,11 +109,35 @@ func (s *Server) run(q url.Values) (any, error) {
 			break
 		}
 	}
+	v.History = pastRuns(entries, v)
 	return v, nil
 }
 
+func pastRuns(entries []runlog.Entry, shown api.Run) []api.PastRun {
+	past := []api.PastRun{}
+	title, project := "", ""
+	switch {
+	case shown.Logged != nil:
+		title, project = shown.Logged.Title, shown.Logged.Project
+	case shown.Output != nil:
+		title = shown.Output.Title
+	default:
+		return past
+	}
+	for _, e := range slices.Backward(entries) {
+		if len(past) == pastShown {
+			break
+		}
+		if e.Kind == runlog.KindRun && (project == "" || e.Project == project) && commandline.Title(e.Command) == title {
+			past = append(past, api.PastRun{Run: e.Run, Start: e.Start, TookMs: ms(e.Duration()), Machine: e.Machine, Outcome: string(outcomeOf(e))})
+		}
+	}
+	slices.Reverse(past)
+	return past
+}
+
 func outputOf(o run.Output) *api.Output {
-	v := &api.Output{Machine: o.Machine, Command: o.Run.Command, Finished: o.Run.Finished, Skipped: o.Skipped, Chunks: make([]api.Chunk, len(o.Chunks))}
+	v := &api.Output{Machine: o.Machine, Command: o.Run.Command, Title: commandline.Title(o.Run.Command), Checkout: o.Run.Dir, From: o.Run.From, Reason: o.Run.Reason, Started: o.Run.Started, Finished: o.Run.Finished, Skipped: o.Skipped, Chunks: make([]api.Chunk, len(o.Chunks))}
 	for i, c := range o.Chunks {
 		v.Chunks[i] = api.Chunk{Stderr: c.Stderr, Text: c.Text}
 	}

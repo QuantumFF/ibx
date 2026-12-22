@@ -8,6 +8,7 @@ type Queued struct {
 	Reason   string    `json:"reason"`
 	Run      string    `json:"run"`
 	Command  string    `json:"command"`
+	Title    string    `json:"title"`
 	Checkout string    `json:"checkout"`
 	From     string    `json:"from"`
 	Since    time.Time `json:"since"`

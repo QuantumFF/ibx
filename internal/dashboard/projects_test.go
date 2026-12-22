@@ -31,7 +31,7 @@ func (p *projects) Projects() ([]dashboard.ProjectState, error) {
 	_, saved := p.secrets["DB_URL"]
 	return []dashboard.ProjectState{{
 		ID:        "app-0123456789ab",
-		Checkouts: []dashboard.CheckoutState{{Root: "/home/me/app", Settings: p.settings, Exists: true, Trust: "/home/me/app/ibx.toml was saved by ibx on this Sender", Withheld: []string{".env"}}},
+		Checkouts: []dashboard.CheckoutState{{Root: "/home/me/app", Settings: p.settings, Exists: true, Trust: "/home/me/app/ibx.toml was saved by ibx on this Sender", Standing: "saved", Withheld: []string{".env"}}},
 		Secrets:   []secrets.Listed{{Name: "DB_URL", Commands: []string{"pnpm test"}, Saved: saved}},
 		Machines:  []dashboard.MachinePermission{{Machine: "desk", Allowed: p.allowed["desk"], Given: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)}},
 	}}, nil
@@ -80,6 +80,7 @@ func TestTheProjectsAPIGivesSettingsSecretsAndPermissions(t *testing.T) {
 			Settings string   `json:"settings"`
 			Exists   bool     `json:"exists"`
 			Trust    string   `json:"trust"`
+			Standing string   `json:"standing"`
 			Withheld []string `json:"withheld"`
 		} `json:"checkouts"`
 		Secrets []struct {
@@ -100,7 +101,7 @@ func TestTheProjectsAPIGivesSettingsSecretsAndPermissions(t *testing.T) {
 		t.Fatalf("/api/projects gave %+v", p)
 	}
 	c := p.Checkouts[0]
-	if c.Root != "/home/me/app" || c.Settings != "returned = [\"reports\"]\n" || !c.Exists || !strings.Contains(c.Trust, "saved by ibx on this Sender") || !slices.Equal(c.Withheld, []string{".env"}) {
+	if c.Root != "/home/me/app" || c.Settings != "returned = [\"reports\"]\n" || !c.Exists || !strings.Contains(c.Trust, "saved by ibx on this Sender") || c.Standing != "saved" || !slices.Equal(c.Withheld, []string{".env"}) {
 		t.Errorf("the Checkout is %+v", c)
 	}
 	if secret := p.Secrets[0]; secret.Name != "DB_URL" || !slices.Equal(secret.Commands, []string{"pnpm test"}) || secret.Saved {

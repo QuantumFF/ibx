@@ -6,11 +6,13 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/QuantumFF/ibx/internal/dashboard/api"
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/run"
 	"github.com/QuantumFF/ibx/internal/runlog"
@@ -246,5 +248,54 @@ func TestStoppingARunThatIsNotThereSaysWhy(t *testing.T) {
 	}
 	if len(h.stopped) != 0 {
 		t.Errorf("stopped %v, want nothing", h.stopped)
+	}
+}
+
+type longHistory struct{ pool }
+
+func (longHistory) Log(f runlog.Filter) ([]runlog.Entry, error) {
+	var found []runlog.Entry
+	add := func(e runlog.Entry) {
+		if f.Matches(e) {
+			found = append(found, e)
+		}
+	}
+	for i := range 40 {
+		at := started.Add(time.Duration(i) * time.Minute)
+		add(runlog.Entry{Kind: runlog.KindRun, Run: "test" + strconv.Itoa(i), Command: "cd /src/app && go test ./...", Project: "app", Machine: "desk", Start: at, End: at.Add(time.Duration(i+1) * time.Second), ExitCode: exitCode(i % 2)})
+	}
+	add(runlog.Entry{Kind: runlog.KindRun, Run: "other", Command: "go test ./...", Project: "web", Machine: "desk", Start: started, End: started.Add(time.Second), ExitCode: exitCode(0)})
+	add(runlog.Entry{Kind: runlog.KindLocal, Command: "adb devices", Start: started, End: started})
+	return found, nil
+}
+
+func TestTheRunsAPISumsUpEveryMatchAndSeparatesWhatStayedHere(t *testing.T) {
+	s := open(t, longHistory{}, defaults())
+	for query, want := range map[string]api.Matched{
+		"":                      {Entries: 42, Runs: 41, Failed: 20, KeptHere: 1, MedianMs: 20000, SpentMs: 821000},
+		"kind=run&command=cd":   {Entries: 40, Runs: 40, Failed: 20, MedianMs: 20500, SpentMs: 820000},
+		"kind=local&n=5":        {Entries: 1, KeptHere: 1},
+		"kind=run&exit=failed&": {Entries: 20, Runs: 20, Failed: 20, MedianMs: 21000, SpentMs: 420000},
+	} {
+		_, body := s.get(t, "/api/runs?"+query)
+		var found api.Runs
+		if err := json.Unmarshal([]byte(body), &found); err != nil || found.Matched != want {
+			t.Errorf("/api/runs?%s matched %+v, want %+v: %v", query, found.Matched, want, err)
+		}
+	}
+}
+
+func TestTheRunAPIGivesTheLastRunsOfTheSameCommandInTheProject(t *testing.T) {
+	s := open(t, longHistory{}, defaults())
+	_, body := s.get(t, "/api/run?id=test39")
+	var r api.Run
+	if err := json.Unmarshal([]byte(body), &r); err != nil {
+		t.Fatal(err)
+	}
+	if r.Logged == nil || r.Logged.Title != "go test ./..." {
+		t.Errorf("the Run is %+v, want the title go test ./...", r.Logged)
+	}
+	if len(r.History) != 30 || r.History[0].Run != "test10" || r.History[29].Run != "test39" || r.History[29].Outcome != "failed" || r.History[29].TookMs != 40000 {
+		t.Errorf("the history has %d Runs, %+v, want test10 to test39", len(r.History), r.History)
 	}
 }

@@ -31,7 +31,7 @@ func readOutput(state, run string, part int, offset, tail int64, frames frameWri
 	if err != nil {
 		return reply(frames, Output{Offset: offset})
 	}
-	o := Output{Kept: true, Offset: offset, Run: RunInfo{Run: req.Run, Part: req.Part, Dir: req.Dir, Command: req.Command, Finished: d.finished(), From: req.From, Reason: req.Reason}}
+	o := Output{Kept: true, Offset: offset, Run: RunInfo{Run: req.Run, Part: req.Part, Dir: req.Dir, Command: req.Command, Finished: d.finished(), From: req.From, Reason: req.Reason, SetupFor: req.SetupFor, Started: d.started()}}
 	file, err := os.Open(d.output())
 	if err != nil {
 		return reply(frames, o)

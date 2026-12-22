@@ -129,7 +129,7 @@ func (e Entry) Failed() bool {
 	return e.Error != "" || e.ExitCode == nil || *e.ExitCode != 0
 }
 
-func (f Filter) matches(e Entry) bool {
+func (f Filter) Matches(e Entry) bool {
 	switch {
 	case f.Run != "" && e.Run != f.Run:
 		return false
@@ -231,7 +231,7 @@ func readFile(path string, f Filter, entries *[]Entry) error {
 		if json.Unmarshal(scanner.Bytes(), &e) != nil {
 			continue
 		}
-		if f.matches(e) {
+		if f.Matches(e) {
 			*entries = append(*entries, e)
 		}
 	}

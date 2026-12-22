@@ -1,0 +1,29 @@
+# The dashboard names commands by their Title and shows figures before prose
+
+Agents send long commands, hundreds of characters or dozens of lines: a `cd` into the Checkout, exported variables, a heredoc, then the test that mattered. Shown whole, a few of them filled the Runs page and pushed the Machine, the result and the time off the screen. The person also asked for storage, for more charts, and for far less explanatory text.
+
+## Titles and Kinds
+
+`commandline.Title` reads a command with the same shell parser as the Offload List and gives the steps that do the work on one line: it leaves out `cd`, variables, `set` and other preparation, output redirections and pipes into `tail`, joins up to three steps and shortens the rest. Every list shows the Title, and the whole command is on the Run's page, folded when it is long. A command the parser can't read shows its first line.
+
+`commandline.Kind` is shorter still, such as `go test` or `cargo build`. The Pool page groups its most common commands by it, because grouping by the whole command gave a list of commands that each ran once.
+
+Both are worked out on the Sender when the page asks, and the log keeps the command as it was sent, so a better Title applies to old Runs too and `ibx log` prints the exact command.
+
+## Storage
+
+A Machine's report carries the disk that holds its Mirrors, from [ADR 0020](0020-machine-readings-come-from-one-place.md)'s readings, and the Mirrors from the helper's records with when each was last used ([ADR 0021](0021-the-helper-deletes-old-mirrors.md)). It doesn't say how large each Mirror is, because measuring one means walking a tree with `node_modules` in it, and the report is read every 2 seconds. The storage meter turns amber at 80% and red at 90%, where the helper begins deleting Mirrors.
+
+## Figures first
+
+- A page starts with its state: figures, meters and badges. An explanation goes behind the information button beside the figure it explains, and a page has no introduction.
+- Each Machine keeps one colour in every chart, given by its place in the Pool.
+- Colour never carries a meaning alone. An outcome has an icon and a word, a mark in a chart has a shape, and each chart has a visually hidden table.
+- Charts answer a question a person has: whether Runs fail more than before, which Machine does the work and when, how long Runs take, where the time goes, and what stays on the Sender and why.
+- A list and the thing chosen from it sit side by side on Machines and Projects, with the choice in the address, instead of every form on one long page.
+
+## Considered options
+
+- **Cutting long commands with CSS alone.** Rejected because the first hundred characters are usually the `cd` and the variables, so every row looked the same.
+- **Asking the agent for a description of each Run.** Rejected because it needs every agent's hook to change and old Runs would have none.
+- **Measuring each Mirror in the background.** Not done, because the free space and the last use already say when to act.

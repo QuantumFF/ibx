@@ -38,7 +38,7 @@ func (s *Server) approvals(url.Values) (any, error) {
 	}
 	s.desk.mu.Unlock()
 	for _, r := range requests {
-		shown := api.Approval{ID: r.ID, Summary: r.Summary, Detail: r.Detail}
+		shown := api.Approval{ID: r.ID, Summary: r.Summary, Machine: r.Machine, Detail: r.Detail}
 		for _, c := range r.Choices() {
 			label := "Approve"
 			if c.Answer != "y" {

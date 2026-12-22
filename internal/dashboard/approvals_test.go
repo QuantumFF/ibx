@@ -86,7 +86,7 @@ func TestTheApprovalsAPIGivesTheExactTextAndEveryAnswer(t *testing.T) {
 		t.Fatalf("/api/approvals gave %+v, want one request and no password asked", a)
 	}
 	r := a.Requests[0]
-	if r.ID != "sudo-0123456789ab" || r.Summary != "a sudo command in the Setup Script, to run on desk" || r.Detail != "sudo apk add <nodejs> && echo \"done\"\n" {
+	if r.ID != "sudo-0123456789ab" || r.Summary != "a sudo command in the Setup Script, to run on desk" || r.Machine != "desk" || r.Detail != "sudo apk add <nodejs> && echo \"done\"\n" {
 		t.Errorf("the request is %+v, want the exact text", r)
 	}
 	want := []api.Choice{{Answer: "y", Label: "Approve"}, {Answer: "a", Label: "Approve on every Machine, later ones included"}}

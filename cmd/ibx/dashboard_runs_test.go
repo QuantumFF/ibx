@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QuantumFF/ibx/internal/commandline"
 	"github.com/chromedp/chromedp"
 )
 
@@ -47,10 +48,15 @@ func TestTheDashboardReadsStopsAndSearchesRuns(t *testing.T) {
 		state, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.querySelector("[data-state]")?.textContent ?? ""`))
 		return err == nil && strings.Contains(state, "finished with exit code 143 (stopped)")
 	})
+	if reason, err := chromedp.Run(ctx, chromedp.Text(chromedp.CSS("[data-reason]"))); err != nil || !strings.Contains(reason, s.sender.Name+" is the only Machine in the Pool") {
+		t.Errorf("the page gives the reason %q for the stopped Run: %v", reason, err)
+	}
 
 	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/runs")),
 		chromedp.WaitVisible(chromedp.CSS(`[data-logged="`+id+`"]`)),
-		chromedp.SetValue(chromedp.CSS("#exit"), "failed"),
+		chromedp.Click(chromedp.CSS("#result-failed")),
+		chromedp.WaitVisible(chromedp.CSS("#result-failed[aria-checked=true]")),
+		chromedp.Click(chromedp.CSS("#more-filters")),
 		chromedp.SetValue(chromedp.CSS("#command"), "echo"),
 		chromedp.Click(chromedp.CSS("#machine")),
 		chromedp.Click(chromedp.Search(`//*[@data-slot="select-item"][normalize-space()="`+s.sender.Name+`"]`)),
@@ -58,8 +64,9 @@ func TestTheDashboardReadsStopsAndSearchesRuns(t *testing.T) {
 		chromedp.WaitVisible(chromedp.CSS(`#found [data-logged]`))); err != nil {
 		t.Fatalf("searching the Runs: %v", err)
 	}
+	title := commandline.Title(command)
 	want := url.Values{"command": {"echo"}, "machine": {s.sender.Name}, "exit": {"failed"}}
-	waitForFound(t, ctx, command, "echo earlier; exit 3")
+	waitForFound(t, ctx, title, commandline.Title("echo earlier; exit 3"))
 	if address := location(t, ctx); address.Path != "/runs" || address.Query().Encode() != want.Encode() {
 		t.Errorf("the address after the search is %s, want /runs?%s", address, want.Encode())
 	}
@@ -69,18 +76,18 @@ func TestTheDashboardReadsStopsAndSearchesRuns(t *testing.T) {
 	if err := chromedp.Do(ctx, chromedp.Reload(), chromedp.WaitVisible(chromedp.CSS(`#found [data-logged]`))); err != nil {
 		t.Fatalf("reloading the search: %v", err)
 	}
-	waitForFound(t, ctx, command, "echo earlier; exit 3")
-	if typed, err := chromedp.Run(ctx, chromedp.Evaluate[[]string](`[document.getElementById("command").value, document.getElementById("exit").value, document.getElementById("machine").textContent]`)); err != nil || !slices.Equal(typed, []string{"echo", "failed", s.sender.Name}) {
+	waitForFound(t, ctx, title, commandline.Title("echo earlier; exit 3"))
+	if typed, err := chromedp.Run(ctx, chromedp.Evaluate[[]string](`[document.getElementById("command").value, document.querySelector("#result [aria-checked=true]").id, document.getElementById("machine").textContent]`)); err != nil || !slices.Equal(typed, []string{"echo", "result-failed", s.sender.Name}) {
 		t.Errorf("after a reload the search shows %q, want the search in the address: %v", typed, err)
 	}
 
-	if err := chromedp.Do(ctx, chromedp.SetValue(chromedp.CSS("#since"), "2h"), chromedp.SetValue(chromedp.CSS("#command"), "ech")); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Click(chromedp.CSS("#more-filters")), chromedp.SetValue(chromedp.CSS("#since"), "2h"), chromedp.SetValue(chromedp.CSS("#command"), "ech")); err != nil {
 		t.Fatal(err)
 	}
 	if exit, _, stderr := s.ibxRun(t, s.checkout, "echo later; exit 4"); exit != 4 {
 		t.Fatalf("the last Run exited %d\nstderr %q", exit, stderr)
 	}
-	waitForFound(t, ctx, "echo later; exit 4", command, "echo earlier; exit 3")
+	waitForFound(t, ctx, commandline.Title("echo later; exit 4"), title, commandline.Title("echo earlier; exit 3"))
 	if typed, err := chromedp.Run(ctx, chromedp.Evaluate[[]string](`["command", "since"].map(id => document.getElementById(id).value)`)); err != nil || !slices.Equal(typed, []string{"ech", "2h"}) {
 		t.Errorf("after a live update the typed fields hold %q, want what was typed: %v", typed, err)
 	}

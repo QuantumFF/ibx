@@ -8,9 +8,22 @@ export type Live<T> = {
   connection: Connection
 }
 
-export function useLive<T>(api: string): Live<T> {
+function useVisible() {
+  const [visible, setVisible] = useState(() => !document.hidden)
+  useEffect(() => {
+    const follow = () => setVisible(!document.hidden)
+    document.addEventListener("visibilitychange", follow)
+    return () => document.removeEventListener("visibilitychange", follow)
+  }, [])
+  return visible
+}
+
+export function useLive<T>(api: string, open = true): Live<T> {
   const [live, setLive] = useState<Live<T>>({ problem: "", connection: "connecting" })
   useEffect(() => {
+    if (!open) {
+      return
+    }
     const events = new EventSource(`/events?${new URLSearchParams({ api })}`)
     events.addEventListener("open", () => setLive((l) => ({ ...l, problem: "", connection: "on" })))
     events.addEventListener("error", () => setLive((l) => ({ ...l, connection: "lost" })))
@@ -19,30 +32,10 @@ export function useLive<T>(api: string): Live<T> {
     )
     events.addEventListener("problem", (e) => setLive((l) => ({ ...l, problem: e.data })))
     return () => events.close()
-  }, [api])
+  }, [api, open])
   return live
 }
 
-const said: Record<Connection, string> = {
-  connecting: "Connecting",
-  on: "Live",
-  lost: "Not connected. ibx stops when its last page closes; run ibx dashboard for a new link.",
-}
-
-export function LiveState({ connection }: { connection: Connection }) {
-  return (
-    <p
-      id="live-state"
-      data-connection={connection}
-      className="inline-flex w-fit items-center gap-2 rounded-full border bg-card px-3 py-1 text-sm text-muted-foreground"
-    >
-      <span
-        aria-hidden="true"
-        className="size-2 shrink-0 rounded-full bg-muted-foreground data-[on=true]:bg-ok data-[lost=true]:bg-warn"
-        data-on={connection === "on"}
-        data-lost={connection === "lost"}
-      />
-      <span>{said[connection]}</span>
-    </p>
-  )
+export function useLiveWhileVisible<T>(api: string) {
+  return useLive<T>(api, useVisible())
 }

@@ -33,6 +33,7 @@ type CheckoutState struct {
 	Settings string   `json:"settings"`
 	Exists   bool     `json:"exists"`
 	Trust    string   `json:"trust"`
+	Standing string   `json:"standing"`
 	Problem  string   `json:"problem,omitempty"`
 	Withheld []string `json:"withheld"`
 }
@@ -92,6 +93,9 @@ func (s sender) Projects() ([]ProjectState, error) {
 
 func (s sender) checkoutState(c project.Checkout) (CheckoutState, settings.Settings) {
 	state := CheckoutState{Root: c.Root, Trust: settings.DescribeTrust(c, s.dirs.State)}
+	if trust, err := settings.CheckTrust(c, s.dirs.State); err == nil {
+		state.Standing = trust.String()
+	}
 	content, err := os.ReadFile(settings.ProjectFile(c))
 	switch {
 	case err == nil:

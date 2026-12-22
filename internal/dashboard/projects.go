@@ -19,7 +19,7 @@ func (s *Server) projects(url.Values) (any, error) {
 			if withheld == nil {
 				withheld = []string{}
 			}
-			shown.Checkouts = append(shown.Checkouts, api.Checkout{Root: c.Root, Settings: c.Settings, Exists: c.Exists, Trust: c.Trust, Problem: c.Problem, Withheld: withheld})
+			shown.Checkouts = append(shown.Checkouts, api.Checkout{Root: c.Root, Settings: c.Settings, Exists: c.Exists, Trust: c.Trust, Standing: c.Standing, Problem: c.Problem, Withheld: withheld})
 		}
 		for _, secret := range p.Secrets {
 			shown.Secrets = append(shown.Secrets, api.ProjectSecret{Name: secret.Name, Commands: secret.Commands, Saved: secret.Saved})

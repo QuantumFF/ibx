@@ -138,11 +138,11 @@ func TestTheDashboardApprovesASudoCommandAndKeepsThePassword(t *testing.T) {
 	checkAccessibility(t, ctx, 1280, 900)
 	checkAccessibility(t, ctx, 360, 740)
 
-	if err := chromedp.Do(ctx, chromedp.SendKeys(password, "not-the-password"), chromedp.Click(chromedp.CSS("#use-"+m.Name)), chromedp.WaitVisible(chromedp.CSS(`#notice[role="alert"]`))); err != nil {
+	if err := chromedp.Do(ctx, chromedp.SendKeys(password, "not-the-password"), chromedp.Click(chromedp.CSS("#use-"+m.Name)), chromedp.WaitVisible(chromedp.CSS(`[data-password] [role="alert"]`))); err != nil {
 		t.Fatalf("giving a wrong password on the page: %v", err)
 	}
-	if notice := approvalNotice(t, ctx); !strings.Contains(notice, "didn't work") {
-		t.Errorf("after a wrong password the page says %q", notice)
+	if refused, err := chromedp.Run(ctx, chromedp.Text(chromedp.CSS(`[data-password] [role="alert"]`))); err != nil || !strings.Contains(refused, "didn't work") {
+		t.Errorf("after a wrong password the page says %q: %v", refused, err)
 	}
 	if err := chromedp.Do(ctx, chromedp.WaitVisible(password)); err != nil {
 		t.Fatalf("after a wrong password the page doesn't ask again: %v", err)

@@ -11,9 +11,11 @@ import (
 	"github.com/QuantumFF/ibx/internal/harness"
 )
 
+const readAnswer = `(document.querySelector("#content form [role=alert]") ?? document.getElementById("notice"))`
+
 func submit(t *testing.T, ctx context.Context, button string) (string, bool) {
 	t.Helper()
-	before, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.getElementById("notice").textContent`))
+	before, err := chromedp.Run(ctx, chromedp.Evaluate[string](readAnswer+`.textContent`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -21,11 +23,11 @@ func submit(t *testing.T, ctx context.Context, button string) (string, bool) {
 		t.Fatalf("pressing %s: %v", button, err)
 	}
 	var text string
-	waitUntil(t, "the status line to answer "+button, 30*time.Second, func() bool {
-		text, err = chromedp.Run(ctx, chromedp.Evaluate[string](`document.getElementById("notice").textContent`))
+	waitUntil(t, "the page to answer "+button, 30*time.Second, func() bool {
+		text, err = chromedp.Run(ctx, chromedp.Evaluate[string](readAnswer+`.textContent`))
 		return err == nil && text != "" && text != before
 	})
-	problem, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`document.getElementById("notice").getAttribute("role") === "alert"`))
+	problem, err := chromedp.Run(ctx, chromedp.Evaluate[bool](readAnswer+`.getAttribute("role") === "alert"`))
 	if err != nil {
 		t.Fatal(err)
 	}

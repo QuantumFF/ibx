@@ -1,4 +1,9 @@
 import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@ui-sdk/react/segmented-control"
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -6,10 +11,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@ui-sdk/react/select"
+import { Switch, SwitchThumb } from "@ui-sdk/react/switch"
 import { Check, ChevronDown } from "lucide-react"
 
 const pressable =
-  "inline-flex w-fit items-center justify-center gap-2 rounded-md text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring data-pending:opacity-50"
+  "inline-flex w-fit shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-[3px] focus-visible:ring-ring data-pending:opacity-50 [&>svg]:size-4 [&>svg]:shrink-0"
 
 const outlined = `${pressable} border border-input bg-control/30 hover:bg-control/50 focus-visible:border-ring aria-disabled:text-muted-foreground aria-disabled:hover:bg-control/30`
 
@@ -26,7 +32,12 @@ export const field =
 
 export const control = `${field} h-9`
 
-export const section = "grid gap-4 rounded-xl border bg-card p-4 [overflow-wrap:anywhere] lg:p-6"
+export const iconButton = `${pressable} size-8 text-muted-foreground hover:bg-accent hover:text-foreground`
+
+export const outlinedIconButton = `${outlined} size-9`
+
+export const textLink =
+  "rounded-sm text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
 
 export type Item = { value: string; label: string }
 
@@ -35,10 +46,11 @@ type ChoiceProps = {
   items: Item[]
   value: string
   readOnly?: boolean
+  name?: string
   onChange: (value: string) => void
 }
 
-export function Choice({ id, items, value, readOnly, onChange }: ChoiceProps) {
+export function Choice({ id, items, value, readOnly, name, onChange }: ChoiceProps) {
   return (
     <Select
       items={items}
@@ -46,11 +58,15 @@ export function Choice({ id, items, value, readOnly, onChange }: ChoiceProps) {
       readOnly={readOnly}
       onValueChange={(chosen) => typeof chosen === "string" && onChange(chosen)}
     >
-      <SelectTrigger id={id} className={`${control} flex items-center justify-between gap-2`}>
+      <SelectTrigger
+        id={id}
+        aria-label={name}
+        className={`${control} flex items-center justify-between gap-2`}
+      >
         <SelectValue className="truncate" />
         <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       </SelectTrigger>
-      <SelectContent className="max-h-80 min-w-(--anchor-width) overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
+      <SelectContent className="z-40 max-h-80 min-w-(--anchor-width) overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
         {items.map((item) => (
           <SelectItem
             key={item.value}
@@ -66,5 +82,60 @@ export function Choice({ id, items, value, readOnly, onChange }: ChoiceProps) {
         ))}
       </SelectContent>
     </Select>
+  )
+}
+
+type SegmentsProps = {
+  id: string
+  name?: string
+  items: Item[]
+  value: string | null
+  readOnly?: boolean
+  onChange: (value: string) => void
+}
+
+export function Segments({ id, name, items, value, readOnly, onChange }: SegmentsProps) {
+  return (
+    <SegmentedControl
+      id={id}
+      aria-label={name}
+      value={value}
+      readOnly={readOnly}
+      onValueChange={(chosen) => typeof chosen === "string" && onChange(chosen)}
+      className="relative isolate inline-flex h-9 w-fit max-w-full rounded-md border border-input bg-control/30 p-0.5"
+    >
+      <SegmentedControlIndicator className="absolute top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left) -z-10 h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) rounded-[5px] bg-primary not-data-visible:hidden data-[activation-direction=left]:transition-[left,width] data-[activation-direction=right]:transition-[left,width] motion-reduce:transition-none" />
+      {items.map((item) => (
+        <SegmentedControlItem
+          key={item.value}
+          id={`${id}-${item.value.replaceAll(" ", "-")}`}
+          value={item.value}
+          className="inline-flex items-center rounded-[5px] px-3 text-sm whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring data-checked:font-medium data-checked:text-primary-foreground"
+        >
+          {item.label}
+        </SegmentedControlItem>
+      ))}
+    </SegmentedControl>
+  )
+}
+
+type ToggleProps = {
+  id: string
+  on: boolean
+  readOnly?: boolean
+  onChange: (on: boolean) => void
+}
+
+export function Toggle({ id, on, readOnly, onChange }: ToggleProps) {
+  return (
+    <Switch
+      id={id}
+      checked={on}
+      readOnly={readOnly}
+      onCheckedChange={onChange}
+      className="inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-input bg-control/30 p-0.5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring data-checked:border-primary data-checked:bg-primary"
+    >
+      <SwitchThumb className="block size-4.5 rounded-full bg-foreground transition-transform data-checked:translate-x-5 data-checked:bg-primary-foreground motion-reduce:transition-none" />
+    </Switch>
   )
 }

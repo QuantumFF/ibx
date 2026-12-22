@@ -1,9 +1,16 @@
+import { Link } from "@tanstack/react-router"
 import { Button } from "@ui-sdk/react/button"
+import { ArrowDown, ArrowUp, ArrowUpToLine, ListChecks, type LucideIcon } from "lucide-react"
 import { useAct } from "./act"
 import type { Move, Queued } from "./api.gen"
-import { smallButton } from "./controls"
-import { when } from "./format"
-import { LiveState, useLive } from "./live"
+import { cn } from "./cn"
+import { outlinedIconButton } from "./controls"
+import { count } from "./format"
+import { InfoTip } from "./info"
+import { useLive } from "./live"
+import { Elapsed } from "./machine-row"
+import { usePool } from "./pool-context"
+import { Callout, card, Empty, Loading, MachineName, PageHead } from "./ui"
 
 type MachineQueue = { machine: string; runs: Queued[] }
 
@@ -22,101 +29,163 @@ function byMachine(queued: Queued[]) {
 
 type MoveProps = {
   q: Queued
+  icon: LucideIcon
   label: string
   name: string
   to: number
-  stuck: string
+  stuck: boolean
 }
 
-function MoveButton({ q, label, name, to, stuck }: MoveProps) {
+function MoveButton({ q, icon: Icon, label, name, to, stuck }: MoveProps) {
   const act = useAct()
   const request: Move = { run: q.run, position: to }
   return (
     <Button
       id={`move-${name}-${q.machine}-${q.run}`}
-      className={smallButton}
-      disabled={stuck !== ""}
+      className={cn(outlinedIconButton, "aria-disabled:border-dashed aria-disabled:bg-transparent")}
+      title={label}
+      disabled={stuck}
       focusableWhenDisabled
       onClick={() => act("/api/queue/move", request)}
     >
-      {label}
+      <Icon aria-hidden="true" />
       <span className="sr-only">
-        : {q.command}
-        {stuck || `, now number ${q.position} for ${q.machine}`}
+        {label}: {q.title}, now number {q.position} for {q.machine}
       </span>
     </Button>
   )
 }
 
+function QueuedRow({ q, first, last }: { q: Queued; first: boolean; last: boolean }) {
+  return (
+    <li
+      data-queued={q.run}
+      className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-3 px-4 py-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center lg:px-5"
+    >
+      <span
+        data-position
+        className="grid size-8 place-items-center rounded-full border border-warn/45 bg-warn/10 font-semibold text-warn tabular-nums"
+      >
+        <span>
+          <span className="sr-only">Number </span>
+          {q.position}
+        </span>
+      </span>
+      <div className="grid min-w-0 grid-cols-1 gap-1">
+        <code
+          data-command
+          title={q.title}
+          className="block truncate font-mono text-[0.8125rem] font-medium"
+        >
+          {q.title}
+        </code>
+        <p className="text-xs">
+          <span className="text-warn tabular-nums">
+            waiting <Elapsed since={q.since} />
+          </span>
+          {q.from && <span className="text-muted-foreground"> · from {q.from}</span>}
+          <span className="font-mono text-muted-foreground"> · {q.run}</span>
+        </p>
+        <p data-reason className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
+          <span className="sr-only">Why it waits: </span>
+          {q.reason}
+        </p>
+      </div>
+      <div className="col-start-2 flex gap-1.5 sm:col-start-3">
+        <MoveButton
+          q={q}
+          icon={ArrowUpToLine}
+          label="Move to first"
+          name="first"
+          to={1}
+          stuck={first}
+        />
+        <MoveButton
+          q={q}
+          icon={ArrowUp}
+          label="Move up"
+          name="up"
+          to={q.position - 1}
+          stuck={first}
+        />
+        <MoveButton
+          q={q}
+          icon={ArrowDown}
+          label="Move down"
+          name="down"
+          to={q.position + 1}
+          stuck={last}
+        />
+      </div>
+    </li>
+  )
+}
+
+function MachineQueueCard({ machine, runs }: MachineQueue) {
+  const report = usePool().data?.machines.find((m) => m.name === machine)?.report
+  return (
+    <section aria-labelledby={`queue-${machine}`} data-queue={machine} className={card}>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 py-3 lg:px-5">
+        <h2 id={`queue-${machine}`} className="text-[0.9375rem] font-semibold">
+          <MachineName name={machine} />
+        </h2>
+        <p className="text-xs text-muted-foreground">
+          {runs.length} waiting
+          {report && `, ${report.going} of ${count(report.slots, "place", "places")} taken`}
+        </p>
+      </div>
+      <ol className="divide-y">
+        {runs.map((q, i) => (
+          <QueuedRow key={q.run} q={q} first={i === 0} last={i === runs.length - 1} />
+        ))}
+      </ol>
+    </section>
+  )
+}
+
 export function Queue() {
   const live = useLive<Queued[] | null>("/api/queue")
+  const pool = usePool().data
   const queued = live.data === null ? [] : live.data
   return (
-    <div className="grid gap-5">
-      <LiveState connection={live.connection} />
-      <p>
-        Each Machine takes the Runs waiting for it in this order. Moving a Run moves it to that
-        number in every Queue it waits in, as <code>ibx queue move RUN POSITION</code> does in a
-        terminal.
-      </p>
-      {live.problem && <p role="alert">Not every Machine answered: {live.problem}</p>}
-      {queued?.length === 0 && <p>No Runs are waiting.</p>}
-      {byMachine(queued ?? []).map(({ machine, runs }) => (
-        <section
-          key={machine}
-          aria-labelledby={`queue-${machine}`}
-          data-queue={machine}
-          className="rounded-xl border bg-card p-4 lg:p-6"
-        >
-          <h2 id={`queue-${machine}`} className="mb-4 text-lg font-semibold">
-            {machine}
-          </h2>
-          <ol className="grid gap-3">
-            {runs.map((q, i) => (
-              <li
-                key={q.run}
-                data-queued={q.run}
-                className="grid gap-1 rounded-lg border px-4 py-3 [overflow-wrap:anywhere]"
-              >
-                <p>
-                  <strong data-position>Number {q.position}</strong>{" "}
-                  <code data-command className="font-mono">
-                    {q.command}
-                  </code>
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  Run {q.run}
-                  {q.from && ` from ${q.from}`}, waiting since {when(q.since)}
-                </p>
-                <p data-reason>Why it waits: {q.reason}</p>
-                <p className="mt-2 flex flex-wrap gap-2">
-                  <MoveButton
-                    q={q}
-                    label="Move to first"
-                    name="first"
-                    to={1}
-                    stuck={i === 0 ? ` is already first for ${q.machine}` : ""}
-                  />
-                  <MoveButton
-                    q={q}
-                    label="Move up"
-                    name="up"
-                    to={q.position - 1}
-                    stuck={i === 0 ? ` is already first for ${q.machine}` : ""}
-                  />
-                  <MoveButton
-                    q={q}
-                    label="Move down"
-                    name="down"
-                    to={q.position + 1}
-                    stuck={i === runs.length - 1 ? ` is already last for ${q.machine}` : ""}
-                  />
-                </p>
-              </li>
-            ))}
-          </ol>
-        </section>
-      ))}
-    </div>
+    <>
+      <PageHead
+        title={
+          <span className="inline-flex items-center gap-2">
+            Queue
+            <InfoTip id="about-queue" name="the Queue">
+              Each Machine takes the Runs waiting for it in this order. A Run that waits for several
+              Machines moves in all of their Queues at once.
+            </InfoTip>
+          </span>
+        }
+      />
+      <div className="grid gap-4">
+        {live.problem && (
+          <Callout tone="bad" alert>
+            <strong className="font-semibold">Not every Machine answered.</strong> {live.problem}
+          </Callout>
+        )}
+        {!queued && !live.problem && <Loading what="the Queue" />}
+        {queued?.length === 0 && !live.problem && (
+          <section aria-label="Queue" className={card}>
+            <Empty icon={ListChecks} title="No Runs are waiting">
+              {pool && (
+                <>
+                  {count(pool.going, "Run is", "Runs are")} going, and {pool.taking} of{" "}
+                  {count(pool.machines.length, "Machine", "Machines")} can take more.{" "}
+                  <Link to="/" className="text-foreground underline underline-offset-4">
+                    See the Pool
+                  </Link>
+                </>
+              )}
+            </Empty>
+          </section>
+        )}
+        {byMachine(queued ?? []).map((q) => (
+          <MachineQueueCard key={q.machine} {...q} />
+        ))}
+      </div>
+    </>
   )
 }

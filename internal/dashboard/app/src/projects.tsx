@@ -1,9 +1,12 @@
+import { Link } from "@tanstack/react-router"
 import { Button } from "@ui-sdk/react/button"
-import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field"
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible"
+import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
 import { Textarea } from "@ui-sdk/react/textarea"
+import { ChevronLeft, ChevronRight, EyeOff, FolderGit2, PencilLine } from "lucide-react"
 import { type FormEvent, useState } from "react"
-import { useAct } from "./act"
+import { useAct, useFormAct } from "./act"
 import type {
   ChangePermission,
   Checkout,
@@ -14,51 +17,89 @@ import type {
   SaveSettings,
   SetSecret,
 } from "./api.gen"
-import { control, field, primary, section, smallButton } from "./controls"
-import { when } from "./format"
-import { LiveState, useLive } from "./live"
+import { cn } from "./cn"
+import { button, control, field, primary, smallButton, textLink } from "./controls"
+import { count, projectName } from "./format"
+import { InfoTip } from "./info"
+import { useLive } from "./live"
+import { Roster } from "./machines"
+import { useNow } from "./now"
 import { useTerminal } from "./terminal"
+import {
+  Badge,
+  Callout,
+  card,
+  Empty,
+  Loading,
+  MachineName,
+  Moment,
+  PageHead,
+  Panel,
+  Path,
+} from "./ui"
 
-function NeedsTerminal({ what, command }: { what: string; command: string }) {
+export type ProjectsSearch = { project?: string }
+
+export function projectsSearch(search: Record<string, unknown>): ProjectsSearch {
+  return search.project === undefined ? {} : { project: String(search.project) }
+}
+
+function NeedsTerminal({ command }: { command: string }) {
   return (
-    <p className="text-muted-foreground">
-      This dashboard started without an interactive terminal, so it doesn't {what}. To do that here,
-      start <code>ibx dashboard</code> in an interactive terminal, or run <code>{command}</code> in
-      one inside the Checkout.
+    <p className="mt-3 text-xs text-muted-foreground">
+      This dashboard started without an interactive terminal. Run{" "}
+      <code className="font-mono text-foreground">{command}</code> in a Checkout instead.
     </p>
   )
 }
 
+const standings: Record<string, { tone: string; label: string }> = {
+  saved: { tone: "ok", label: "Saved by ibx" },
+  approved: { tone: "ok", label: "Approved" },
+  waiting: { tone: "warn", label: "Waits for approval" },
+  none: { tone: "idle", label: "No settings" },
+}
+
+function standingOf(c: Checkout) {
+  if (!c.exists) {
+    return { tone: "idle", label: "No settings" }
+  }
+  return standings[c.standing] ?? { tone: "bad", label: "Can't be read" }
+}
+
 function SettingsForm({ checkout, id }: { checkout: Checkout; id: string }) {
-  const send = useAct()
+  const send = useFormAct()
   const [busy, setBusy] = useState(false)
-  const [invalid, setInvalid] = useState(false)
+  const [refused, setRefused] = useState("")
   const save = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const settings = new FormData(e.currentTarget).get("settings")
     const request: SaveSettings = { checkout: checkout.root, settings: String(settings ?? "") }
     setBusy(true)
-    setInvalid((await send("/api/projects/settings", request)).problem)
+    const notice = await send("/api/projects/settings", request)
+    setRefused(notice.problem ? notice.text : "")
     setBusy(false)
   }
   return (
-    <form method="post" onSubmit={save} className="grid gap-2">
-      <Field invalid={invalid} className="grid gap-2">
-        <FieldLabel htmlFor={`settings-${id}`}>
-          Project settings in <code>{checkout.root}</code>
+    <form method="post" onSubmit={save} className="grid gap-3">
+      <Field invalid={refused !== ""} className="grid gap-1.5">
+        <FieldLabel htmlFor={`settings-${id}`} className="font-mono text-xs text-muted-foreground">
+          ibx.toml
         </FieldLabel>
-        <FieldDescription data-trust className="text-sm text-muted-foreground">
-          {checkout.trust}
-          {checkout.problem && `. ${checkout.problem}`}
-        </FieldDescription>
         <Textarea
           id={`settings-${id}`}
           name="settings"
-          rows={12}
+          rows={Math.min(16, Math.max(6, checkout.settings.split("\n").length + 1))}
           spellCheck={false}
           defaultValue={checkout.settings}
-          className={`${field} font-mono`}
+          onValueChange={() => setRefused("")}
+          className={cn(field, "font-mono leading-relaxed md:text-[0.8125rem]")}
         />
+        {refused && (
+          <FieldError match role="alert" className="text-destructive [overflow-wrap:anywhere]">
+            {refused}
+          </FieldError>
+        )}
       </Field>
       <Button
         id={`save-settings-${id}`}
@@ -67,9 +108,56 @@ function SettingsForm({ checkout, id }: { checkout: Checkout; id: string }) {
         disabled={busy}
         focusableWhenDisabled
       >
-        Save the settings
+        Save<span className="sr-only"> the settings of {checkout.root}</span>
       </Button>
     </form>
+  )
+}
+
+function CheckoutRow({ checkout, id, only }: { checkout: Checkout; id: string; only: boolean }) {
+  const standing = standingOf(checkout)
+  return (
+    <li>
+      <Collapsible defaultOpen={only}>
+        <div className="flex items-start gap-3 px-4 py-3.5 lg:px-5">
+          <div className="grid min-w-0 flex-1 gap-1.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+              <h3 className="min-w-0 font-medium [overflow-wrap:anywhere]" title={checkout.root}>
+                <Path path={checkout.root} />
+              </h3>
+              <Badge tone={standing.tone} dot>
+                {standing.label}
+              </Badge>
+            </div>
+            <p data-trust className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
+              {checkout.trust.replaceAll(`${checkout.root}/`, "")}
+              {checkout.problem && `. ${checkout.problem}`}
+            </p>
+            {checkout.withheld.length > 0 && (
+              <p
+                data-withheld
+                className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+              >
+                <EyeOff aria-hidden="true" className="size-3.5" />
+                <span className="sr-only">Withheld Files: </span>
+                {checkout.withheld.map((file) => (
+                  <code key={file} className="rounded border px-1.5 py-0.5 font-mono">
+                    {file}
+                  </code>
+                ))}
+              </p>
+            )}
+          </div>
+          <CollapsibleTrigger id={`edit-settings-${id}`} className={smallButton}>
+            <PencilLine aria-hidden="true" />
+            Edit<span className="sr-only"> the settings of {checkout.root}</span>
+          </CollapsibleTrigger>
+        </div>
+        <CollapsiblePanel keepMounted className="px-4 pb-4 not-data-open:hidden lg:px-5">
+          <SettingsForm checkout={checkout} id={id} />
+        </CollapsiblePanel>
+      </Collapsible>
+    </li>
   )
 }
 
@@ -92,24 +180,32 @@ function SecretForm({ project, id }: { project: string; id: number }) {
     setBusy(false)
   }
   return (
-    <form method="post" autoComplete="off" onSubmit={save} className="grid gap-3">
-      <h4 className="font-semibold">Enter a Project Secret</h4>
-      <p className="text-sm text-muted-foreground">
-        ibx keeps it in your keyring and never shows it again.
-      </p>
-      <Field className="grid gap-2">
-        <FieldLabel htmlFor={`secret-name-${id}`}>Name</FieldLabel>
+    <form
+      method="post"
+      autoComplete="off"
+      onSubmit={save}
+      aria-label="Save a Project Secret"
+      className="mt-4 grid gap-3 border-t pt-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+    >
+      <Field className="grid gap-1.5">
+        <FieldLabel htmlFor={`secret-name-${id}`} className="text-xs text-muted-foreground">
+          Name
+        </FieldLabel>
         <Input
           id={`secret-name-${id}`}
           name="name"
           required
           pattern="[A-Za-z_][A-Za-z0-9_]*"
+          placeholder="API_TOKEN"
+          autoCapitalize="off"
           spellCheck={false}
-          className={control}
+          className={cn(control, "font-mono")}
         />
       </Field>
-      <Field className="grid gap-2">
-        <FieldLabel htmlFor={`secret-value-${id}`}>Value</FieldLabel>
+      <Field className="grid gap-1.5">
+        <FieldLabel htmlFor={`secret-value-${id}`} className="text-xs text-muted-foreground">
+          Value
+        </FieldLabel>
         <Input
           id={`secret-value-${id}`}
           name="value"
@@ -126,7 +222,7 @@ function SecretForm({ project, id }: { project: string; id: number }) {
         disabled={busy}
         focusableWhenDisabled
       >
-        Save the Project Secret
+        Save<span className="sr-only"> the Project Secret</span>
       </Button>
     </form>
   )
@@ -142,28 +238,37 @@ function PermissionItem({
   terminal?: boolean
 }) {
   const send = useAct()
+  const now = useNow()
   const request: ChangePermission = { project, machine: permission.machine }
   const way = permission.allowed ? "withdraw" : "allow"
-  const label = permission.allowed ? "Withdraw" : "Allow"
   return (
     <li
       data-permission={permission.machine}
-      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3"
+      className="flex min-h-13 items-center justify-between gap-3 py-2"
     >
-      <span data-allowed={permission.allowed}>
-        {permission.machine}:{" "}
-        {permission.allowed
-          ? `allowed${permission.given ? ` since ${when(permission.given)}` : ""}`
-          : "not allowed"}
-      </span>
+      <div className="grid min-w-0 gap-0.5">
+        <MachineName name={permission.machine} className="font-medium" />
+        <span
+          data-allowed={permission.allowed}
+          className={cn("pl-3.5 text-xs", permission.allowed ? "text-ok" : "text-muted-foreground")}
+        >
+          {permission.allowed ? "Allowed" : "Not allowed"}
+          {permission.allowed && permission.given && (
+            <>
+              {" "}
+              <Moment time={permission.given} now={now} />
+            </>
+          )}
+        </span>
+      </div>
       {(permission.allowed || terminal) && (
         <Button
           id={`permission-${project}-${permission.machine}`}
-          className={smallButton}
+          className={cn(smallButton, "w-24")}
           onClick={() => send(`/api/projects/permissions/${way}`, request)}
         >
-          {label}
-          <span className="sr-only"> on {permission.machine}</span>
+          {permission.allowed ? "Withdraw" : "Allow"}
+          <span className="sr-only"> {permission.machine}</span>
         </Button>
       )}
     </li>
@@ -174,23 +279,20 @@ function SecretItem({ project, secret }: { project: string; secret: ProjectSecre
   const send = useAct()
   const request: DeleteSecret = { project, name: secret.name }
   return (
-    <li
-      data-secret={secret.name}
-      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3"
-    >
-      <span>
-        <code>{secret.name}</code>: {secret.saved ? "saved" : "not saved"}, needed by{" "}
-        {secret.commands.map((c, i) => (
-          <span key={c}>
-            {i > 0 && ", "}
-            <code>{c}</code>
-          </span>
-        ))}
-      </span>
+    <li data-secret={secret.name} className="flex min-h-13 items-center justify-between gap-3 py-2">
+      <div className="grid min-w-0 gap-0.5">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <code className="truncate font-mono font-medium">{secret.name}</code>
+          <Badge tone={secret.saved ? "ok" : "warn"}>{secret.saved ? "Saved" : "Not saved"}</Badge>
+        </span>
+        <span className="truncate text-xs text-muted-foreground" title={secret.commands.join(", ")}>
+          for <span className="font-mono">{secret.commands.join(", ")}</span>
+        </span>
+      </div>
       {secret.saved && (
         <Button
           id={`delete-secret-${project}-${secret.name}`}
-          className={smallButton}
+          className={cn(smallButton, "w-24")}
           onClick={() => send("/api/projects/secrets/delete", request)}
         >
           Delete<span className="sr-only"> {secret.name}</span>
@@ -200,81 +302,188 @@ function SecretItem({ project, secret }: { project: string; secret: ProjectSecre
   )
 }
 
-function ProjectSection({ project, index }: { project: Project; index: number }) {
+function Detail({ project, index, shown }: { project: Project; index: number; shown: boolean }) {
   const terminal = useTerminal()
   return (
-    <section aria-labelledby={`project-${index}`} data-project={project.id} className={section}>
-      <h2 id={`project-${index}`} className="text-lg font-semibold">
-        Project {project.id}
-      </h2>
-      <h3 className="font-semibold">Checkouts</h3>
-      <ul className="grid gap-5">
-        {project.checkouts.map((c, ci) => (
-          <li key={c.root} className="grid gap-2">
-            {c.withheld.length > 0 && (
-              <p data-withheld className="text-sm text-muted-foreground">
-                Withheld Files in <code>{c.root}</code>: {c.withheld.join(", ")}
-              </p>
-            )}
-            <SettingsForm checkout={c} id={`${index}-${ci}`} />
-          </li>
-        ))}
-      </ul>
-      <h3 className="font-semibold">Permissions</h3>
-      <p className="text-sm text-muted-foreground">
-        A permission lets the Project's Withheld Files onto a Machine and gives its Project Secrets
-        to Runs there. Withdrawing it deletes the copies.
-      </p>
-      {terminal === false && (
-        <NeedsTerminal what="give permissions" command="ibx permission allow MACHINE" />
-      )}
-      {project.machines.length === 0 ? (
-        <p>The Pool has no Machines besides this computer.</p>
-      ) : (
-        <ul className="grid gap-2">
-          {project.machines.map((m) => (
-            <PermissionItem
-              key={m.machine}
-              project={project.id}
-              permission={m}
-              terminal={terminal}
+    <section
+      aria-labelledby={`project-${index}`}
+      data-project={project.id}
+      className={shown ? "grid gap-4" : "hidden"}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <h2 id={`project-${index}`} className="text-lg font-semibold" title={project.id}>
+          {projectName(project.id)}
+        </h2>
+        <Link to="/runs" search={{ checkout: project.checkouts[0]?.root }} className={textLink}>
+          Its Runs
+        </Link>
+      </div>
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Panel
+          id={`permissions-${index}`}
+          title="Permissions"
+          aside={
+            <InfoTip id={`about-permissions-${index}`} name="Permissions">
+              A permission lets the Project's Withheld Files onto a Machine and gives its Project
+              Secrets to Runs there. Withdrawing it deletes the copies.
+            </InfoTip>
+          }
+        >
+          {project.machines.length === 0 ? (
+            <p className="text-muted-foreground">The Pool has no Machines besides this computer.</p>
+          ) : (
+            <ul className="-my-2 divide-y">
+              {project.machines.map((m) => (
+                <PermissionItem
+                  key={m.machine}
+                  project={project.id}
+                  permission={m}
+                  terminal={terminal}
+                />
+              ))}
+            </ul>
+          )}
+          {terminal === false && <NeedsTerminal command="ibx permission allow MACHINE" />}
+        </Panel>
+        <Panel
+          id={`secrets-${index}`}
+          title="Project Secrets"
+          aside={
+            <InfoTip id={`about-secrets-${index}`} name="Project Secrets">
+              ibx keeps a Project Secret in your keyring and never shows it again. The Project
+              settings say which commands get it.
+            </InfoTip>
+          }
+        >
+          {project.secrets_problem && (
+            <Callout tone="bad" alert>
+              {project.secrets_problem}
+            </Callout>
+          )}
+          {project.secrets.length > 0 ? (
+            <ul className="-my-2 divide-y">
+              {project.secrets.map((s) => (
+                <SecretItem key={s.name} project={project.id} secret={s} />
+              ))}
+            </ul>
+          ) : (
+            !project.secrets_problem && (
+              <p className="text-muted-foreground">The Project settings name none.</p>
+            )
+          )}
+          {terminal === false && <NeedsTerminal command="ibx secret set NAME" />}
+          {terminal && <SecretForm project={project.id} id={index} />}
+        </Panel>
+      </div>
+      <section aria-labelledby={`checkouts-${index}`} className={card}>
+        <h2
+          id={`checkouts-${index}`}
+          className="border-b px-4 py-3 text-[0.9375rem] font-semibold lg:px-5"
+        >
+          Checkouts
+        </h2>
+        <ul className="divide-y">
+          {project.checkouts.map((c, ci) => (
+            <CheckoutRow
+              key={c.root}
+              checkout={c}
+              id={`${index}-${ci}`}
+              only={project.checkouts.length === 1}
             />
           ))}
         </ul>
-      )}
-      <h3 className="font-semibold">Project Secrets</h3>
-      {project.secrets_problem && <p role="alert">{project.secrets_problem}</p>}
-      {project.secrets.length > 0 ? (
-        <ul className="grid gap-2">
-          {project.secrets.map((s) => (
-            <SecretItem key={s.name} project={project.id} secret={s} />
-          ))}
-        </ul>
-      ) : (
-        !project.secrets_problem && <p>The Project settings name no Project Secrets.</p>
-      )}
-      {terminal === false && (
-        <NeedsTerminal what="save Project Secrets" command="ibx secret set NAME" />
-      )}
-      {terminal && <SecretForm project={project.id} id={index} />}
+      </section>
     </section>
   )
 }
 
-export function Projects() {
+export function Projects({ search }: { search: ProjectsSearch }) {
   const live = useLive<Project[]>("/api/projects")
+  const projects = live.data ?? []
+  const asked = search.project !== undefined
+  const chosen = projects.find((p) => p.id === search.project) ?? (asked ? undefined : projects[0])
+  const only = projects.length === 1
   return (
-    <div className="grid gap-5">
-      <LiveState connection={live.connection} />
-      {live.problem && <p role="alert">ibx couldn't read the Projects: {live.problem}</p>}
-      {live.data?.length === 0 && (
-        <p>
-          ibx knows no Projects yet. Run <code>ibx project on</code> in a Checkout to add one.
-        </p>
+    <>
+      <PageHead title="Projects" />
+      {live.problem && (
+        <div className="mb-4">
+          <Callout tone="bad" alert>
+            <strong className="font-semibold">ibx couldn't read the Projects.</strong>{" "}
+            {live.problem}
+          </Callout>
+        </div>
       )}
-      {live.data?.map((p, i) => (
-        <ProjectSection key={p.id} project={p} index={i} />
-      ))}
-    </div>
+      {!live.data && !live.problem && <Loading what="the Projects" />}
+      {live.data?.length === 0 && (
+        <section aria-label="Projects" className={card}>
+          <Empty icon={FolderGit2} title="ibx knows no Projects yet">
+            Run <code className="font-mono text-foreground">ibx project on</code> in a Checkout to
+            add one.
+          </Empty>
+        </section>
+      )}
+      {projects.length > 0 && (
+        <div className={cn("grid gap-4", !only && "lg:grid-cols-[15rem_minmax(0,1fr)]")}>
+          {!only && (
+            <Roster chosen={asked} label="Projects">
+              <ul className="grid gap-0.5">
+                {projects.map((p) => {
+                  const waits = p.checkouts.filter((c) => c.standing === "waiting").length
+                  return (
+                    <li key={p.id}>
+                      <Link
+                        id={`choose-${p.id}`}
+                        to="/projects"
+                        search={{ project: p.id }}
+                        data-chosen={p === chosen}
+                        aria-current={p === chosen ? "true" : undefined}
+                        className="flex min-w-0 items-center gap-3 rounded-lg px-3 py-2.5 outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset data-[chosen=true]:lg:bg-accent"
+                      >
+                        <span className="grid min-w-0 flex-1 gap-0.5">
+                          <span className="truncate font-medium">{projectName(p.id)}</span>
+                          <span className="truncate text-xs text-muted-foreground">
+                            {count(p.checkouts.length, "Checkout", "Checkouts")}
+                            {waits > 0 && <span className="text-warn">, {waits} to approve</span>}
+                          </span>
+                        </span>
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-muted-foreground lg:hidden"
+                        />
+                      </Link>
+                    </li>
+                  )
+                })}
+              </ul>
+            </Roster>
+          )}
+          <div className={cn("min-w-0", !asked && !only && "max-lg:hidden")}>
+            {!only && (
+              <Link
+                to="/projects"
+                search={{}}
+                className={cn(textLink, "mb-3 inline-flex items-center gap-1 lg:hidden")}
+              >
+                <ChevronLeft aria-hidden="true" className="size-4" />
+                All Projects
+              </Link>
+            )}
+            {asked && !chosen && (
+              <section aria-label={search.project} className={card}>
+                <Empty icon={FolderGit2} title={`ibx knows no Project ${search.project}`}>
+                  <Link to="/projects" search={{}} className={cn(button, "mt-2")}>
+                    All Projects
+                  </Link>
+                </Empty>
+              </section>
+            )}
+            {projects.map((p, i) => (
+              <Detail key={p.id} project={p} index={i} shown={p === chosen} />
+            ))}
+          </div>
+        </div>
+      )}
+    </>
   )
 }

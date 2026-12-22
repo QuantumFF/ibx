@@ -21,6 +21,18 @@ const (
 	WaitingForApproval
 )
 
+func (t Trust) String() string {
+	switch t {
+	case SavedThroughIBX:
+		return "saved"
+	case Approved:
+		return "approved"
+	case WaitingForApproval:
+		return "waiting"
+	}
+	return "none"
+}
+
 var ErrWaitingForApproval = errors.New("waits for a person's approval before it runs anything; list what waits with: ibx approvals")
 
 func CheckTrust(c project.Checkout, stateDir string) (Trust, error) {

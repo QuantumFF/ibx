@@ -15,6 +15,7 @@ type Checkout struct {
 	Settings string   `json:"settings"`
 	Exists   bool     `json:"exists"`
 	Trust    string   `json:"trust"`
+	Standing string   `json:"standing"`
 	Problem  string   `json:"problem,omitempty"`
 	Withheld []string `json:"withheld"`
 }

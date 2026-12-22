@@ -213,6 +213,11 @@ func Status(d dirs.Dirs) ([]MachineStatus, error) {
 			m = refused(a.machine.Name, a.err)
 		} else {
 			r := reports[a.machine.Name]
+			for i, held := range r.Mirrors {
+				if _, checkout, inside := strings.Cut(held.Mirror, d.Mirrors); inside {
+					r.Mirrors[i].Mirror = checkout
+				}
+			}
 			s.Reached, s.Report = true, &r
 			m = chooserMachine(a.machine.Name, r, r.Ahead(""), chooser.MirrorMissing)
 		}
