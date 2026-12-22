@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -210,13 +211,17 @@ func copyToMirror(t Target, files []string, options ...string) error {
 }
 
 func rsync(t Target, files []string, doing string, args ...string) error {
-	cmd := exec.Command("rsync", append([]string{"--archive", "--modify-window=-1", "--from0", "--files-from=-", "--rsh", t.Machine.RsyncShell(), "--rsync-path", helper.RsyncPath(t.Helper, t.Mirror, t.Uses())}, args...)...)
+	cmd := exec.Command("rsync", append([]string{"--archive", "--modify-window=-1", silenceLimit(), "--from0", "--files-from=-", "--rsh", t.Machine.RsyncShell(), "--rsync-path", helper.RsyncPath(t.Helper, t.Mirror, t.Uses())}, args...)...)
 	cmd.Stdin = strings.NewReader(strings.Join(files, "\x00") + "\x00")
 	return copied(cmd, doing)
 }
 
 func rsyncDirs(t Target, doing string, args ...string) error {
-	return copied(exec.Command("rsync", append([]string{"--modify-window=-1", "--rsh", t.Machine.RsyncShell(), "--rsync-path", helper.RsyncPath(t.Helper, t.Mirror, t.Uses())}, args...)...), doing)
+	return copied(exec.Command("rsync", append([]string{"--modify-window=-1", silenceLimit(), "--rsh", t.Machine.RsyncShell(), "--rsync-path", helper.RsyncPath(t.Helper, t.Mirror, t.Uses())}, args...)...), doing)
+}
+
+func silenceLimit() string {
+	return "--timeout=" + strconv.Itoa(max(1, int(helper.LostAfter.Seconds())))
 }
 
 func copied(cmd *exec.Cmd, doing string) error {
