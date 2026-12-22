@@ -22,7 +22,7 @@ import (
 const (
 	rsyncPartial      = 23
 	rsyncVanished     = 24
-	fromPushingSender = "[sender] "
+	fromPushingSender = "rsync: [sender] "
 )
 
 var gitScratch = []string{
@@ -249,7 +249,7 @@ func copied(cmd *exec.Cmd, doing string) error {
 	}
 	said := strings.TrimSpace(stderr.String())
 	failure := fmt.Errorf("%s: %w\n%s", doing, err, said)
-	if exit == nil || exit.ExitCode() == rsyncPartial && strings.Contains(said, fromPushingSender) {
+	if exit == nil || !exit.Exited() || exit.ExitCode() == rsyncPartial && strings.Contains(said, fromPushingSender) {
 		return failure
 	}
 	return &CopyError{Cause: failure}

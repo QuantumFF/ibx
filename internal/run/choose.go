@@ -55,7 +55,7 @@ func (r *remoteRun) choose(pool []remote.Machine) (remote.Machine, helper.Helper
 		}
 		askAgain := choice.OthersUnreachable && !r.needs.OthersStillUnreachable
 		r.needs.OthersStillUnreachable = choice.OthersUnreachable
-		if !askAgain && r.copyFailedOn != "" && len(choice.Full) == 0 {
+		if !askAgain && r.copyFailedOn != "" && len(choice.Full) == 0 && (!queued || r.needs.PastWaitLimit) {
 			return remote.Machine{}, helper.Helper{}, nil, errors.New(choice.Reason)
 		}
 		places := q.join(pool, helpers, choice)

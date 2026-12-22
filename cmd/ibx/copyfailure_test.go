@@ -141,3 +141,39 @@ func TestAFailedCopyEndsTheRunWhenAnotherAvailabilityRuleKeepsItOffTheSender(t *
 		t.Error("ibx run still waited 30 seconds after its only copy failed")
 	}
 }
+
+func TestAQueuedRunKeepsItsPlaceAfterAFailedCopyWhenMemoryRunsShortForAMoment(t *testing.T) {
+	t.Parallel()
+	p := newLostPool(t, 2, map[string]string{"a.txt": "a\n"})
+	flaky, busy := p.machines[0], p.machines[1]
+	oneCore := func(memory int) {
+		setRuleReadings(t, busy, 0, map[string]any{
+			"cpu":    map[string]any{"cores": 1, "busy": 0, "total": 1},
+			"memory": map[string]any{"total": 16 << 30, "available": memory},
+		})
+	}
+	oneCore(12 << 30)
+	setLoad(t, flaky, 8)
+	hold := startRun(t, p.ibx, p.sender, p.checkout, "touch ~/holding; while [ ! -e ~/go ]; do sleep 0.2; done")
+	waitUntil(t, "the first Run to start", 30*time.Second, func() bool {
+		return strings.TrimSpace(busy.Exec(t, "test -e ~/holding && echo yes || echo no")) == "yes"
+	})
+	setLoad(t, flaky, 0)
+	p.sender.BreakCopies(t, flaky, manyTimes)
+
+	r := startRun(t, p.ibx, p.sender, p.checkout, "cat a.txt")
+	waitUntil(t, "the Run to join the Queue", 20*time.Second, func() bool {
+		return strings.Contains(r.stderr.String(), "number 1 in the Queue of "+busy.Name)
+	})
+	oneCore(1 << 20)
+	waitUntil(t, "a round without enough memory", 20*time.Second, func() bool {
+		return !r.running() || strings.Contains(r.stderr.String(), "not in any Machine's Queue yet")
+	})
+	oneCore(12 << 30)
+	busy.Exec(t, "touch ~/go")
+
+	if exit := r.wait(t, 20*time.Second); exit != 0 || r.stdout.String() != "a\n" {
+		t.Errorf("the queued Run exited %d with stdout %q and stderr %q, want the file from %s", exit, r.stdout.String(), r.stderr.String(), busy.Name)
+	}
+	hold.wait(t, 10*time.Second)
+}

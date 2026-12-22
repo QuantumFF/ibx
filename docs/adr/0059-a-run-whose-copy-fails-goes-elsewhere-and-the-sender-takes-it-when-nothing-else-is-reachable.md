@@ -14,7 +14,7 @@ ibx then logs the attempt with its error, as for a lost one, and leaves that Mac
 
 `only_when_idle` on the Sender ([ADR 0040](0040-availability-rules-are-machine-settings-that-the-chooser-applies.md)) would make such a Run wait until the person has left the computer alone for 10 minutes. The agent would sooner run the command there itself, outside every limit. So the Chooser sets that rule aside on the Sender while every other Machine in the Pool is unreachable. Paused, the Run limit, memory and the other Availability Rules still hold. A Pool with only the Sender keeps the rule, because nothing is missing from it. A Machine that a Repeatable Run just moved off ([ADR 0043](0043-the-supervisor-gives-the-machine-back-when-a-listed-program-starts.md)) counts as reachable.
 
-When a copy has failed and another rule or too little memory keeps the Run off every Machine left, the Run ends with 125 and those reasons, as it did before. Waiting would hold the agent until someone plugs in a laptop, while the Machine left out may be back in seconds.
+When a copy has failed and another rule or too little memory keeps the Run off every Machine left, the Run ends with 125 and those reasons, as it did before. Waiting would hold the agent until someone plugs in a laptop, while the Machine left out may be back in seconds. A Run that already waited in a Queue ends this way only past the wait limit, so a moment of low memory doesn't cost it its place.
 
 A Machine that misses the 4-second limit for an answer ([ADR 0035](0035-the-chooser-ranks-machines-by-free-cores.md)) is often only slow, so the rule is set aside only when the Pool gives the same answer twice in a row.
 

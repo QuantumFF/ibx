@@ -24,7 +24,7 @@ const (
 
 const KeepLocalVariable = "IBX_LOCAL"
 
-const keptLocalMessage = KeepLocalVariable + " kept only this command on this computer: leave it out of the next one unless that one has to run here too, and an unreachable Machine is no reason, since ibx then runs the command here by itself."
+const keptLocalMessage = KeepLocalVariable + " kept only this command on this computer: leave it out of the next one unless that one has to run here too, and an unreachable Machine is no reason, since ibx asks the Pool again and runs the command here by itself when nothing else is reachable."
 
 type Decision struct {
 	Action  Action `json:"action"`
