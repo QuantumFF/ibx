@@ -11,7 +11,6 @@ import (
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/mirrors"
 	"github.com/QuantumFF/ibx/internal/remote"
-	"github.com/QuantumFF/ibx/internal/routing"
 	"github.com/QuantumFF/ibx/internal/runlog"
 	"github.com/QuantumFF/ibx/internal/setup"
 )
@@ -33,6 +32,7 @@ func (r *remoteRun) choose(pool []remote.Machine) (remote.Machine, helper.Helper
 	began := time.Now()
 	q := &waiting{run: r, joined: map[string]helper.Helper{}, began: began}
 	defer q.leave()
+	r.needs.OthersStillUnreachable = false
 	for round := 0; ; round++ {
 		step := time.Now()
 		states, helpers, setups := r.askAll(pool)
@@ -41,6 +41,7 @@ func (r *remoteRun) choose(pool []remote.Machine) (remote.Machine, helper.Helper
 		}
 		r.needs.PastWaitLimit = time.Since(began) >= r.waitLimit
 		m, h, held, choice, err := r.reserve(pool, states, helpers, setups)
+		r.othersUnreachable = choice.OthersUnreachable
 		if err != nil || held != nil {
 			if round > 0 {
 				r.entry.Timing.Queue = runlog.Since(began)
@@ -49,19 +50,15 @@ func (r *remoteRun) choose(pool []remote.Machine) (remote.Machine, helper.Helper
 			return m, h, held, err
 		}
 		if choice.GiveUp {
-			return remote.Machine{}, helper.Helper{}, nil, r.gaveUp(choice.Reason)
+			return remote.Machine{}, helper.Helper{}, nil, errors.New(choice.Reason)
 		}
-		q.wait(pool, helpers, choice)
+		askAgain := choice.OthersUnreachable && !r.needs.OthersStillUnreachable
+		r.needs.OthersStillUnreachable = choice.OthersUnreachable
+		if !askAgain {
+			q.wait(pool, helpers, choice)
+		}
 		time.Sleep(helper.RenewWaitEvery)
 	}
-}
-
-func (r *remoteRun) gaveUp(reason string) error {
-	if r.req.Agent == "" {
-		return errors.New(reason)
-	}
-	return fmt.Errorf("%s. To run this command on this computer, run it again with %s='<why it has to run here>' in front. %s holds only for that command: leave it out of the next one, because ibx asks the Pool again for each command and a Machine may be back by then",
-		reason, routing.KeepLocalVariable, routing.KeepLocalVariable)
 }
 
 func (r *remoteRun) askAll(pool []remote.Machine) ([]chooser.Machine, []helper.Helper, [][]setup.Script) {
@@ -108,7 +105,7 @@ func (r *remoteRun) reserve(pool []remote.Machine, states []chooser.Machine, hel
 			states[i] = chooser.Machine{Name: pool[i].Name, Unreachable: err.Error()}
 		case reservation.Refused != "":
 			failed, allowed := states[i].SetupFailed, states[i].Allowed
-			states[i] = r.machineState(pool[i].Name, reservation.Report, states[i].Mirror)
+			states[i] = r.machineState(pool[i], reservation.Report, states[i].Mirror)
 			states[i].SetupFailed, states[i].Allowed = failed, allowed
 			if states[i].Runs+states[i].Ahead <= seen {
 				states[i].Refused = reservation.Refused
@@ -124,6 +121,10 @@ func (r *remoteRun) reserve(pool []remote.Machine, states []chooser.Machine, hel
 
 func (r *remoteRun) ask(index int, m remote.Machine) answer {
 	a := answer{index: index, state: chooser.Machine{Name: m.Name}}
+	if why, left := r.leftOut[m.Name]; left {
+		a.state.Unreachable = why
+		return a
+	}
 	h, err := install(m, r.req.Dirs)
 	if err != nil {
 		a.state = refused(m.Name, err)
@@ -143,7 +144,7 @@ func (r *remoteRun) ask(index int, m remote.Machine) answer {
 		return a
 	}
 	a.helper, a.ok = h, true
-	a.state = r.machineState(m.Name, report, r.mirrorOn(m, h))
+	a.state = r.machineState(m, report, r.mirrorOn(m, h))
 	a.state.Allowed = r.allowedOn(m)
 	if !m.Here {
 		a.setups, a.state.SetupFailed = r.setupsFor(report.Setups)
@@ -151,8 +152,10 @@ func (r *remoteRun) ask(index int, m remote.Machine) answer {
 	return a
 }
 
-func (r *remoteRun) machineState(name string, report helper.Report, mirror chooser.Mirror) chooser.Machine {
-	return chooserMachine(name, report, r.ahead(report), mirror)
+func (r *remoteRun) machineState(m remote.Machine, report helper.Report, mirror chooser.Mirror) chooser.Machine {
+	state := chooserMachine(m.Name, report, r.ahead(report), mirror)
+	state.Here = m.Here
+	return state
 }
 
 func chooserMachine(name string, report helper.Report, ahead int, mirror chooser.Mirror) chooser.Machine {

@@ -114,7 +114,7 @@ func TestClaudeCodeHookSaysKeepingLocalHoldsForOneCommand(t *testing.T) {
 	p := routedProject(t)
 	_, reply := p.claudeCodeHook(claudeCodeMessage(t, p.checkout, map[string]any{"command": "IBX_LOCAL='the Machine is unreachable' pnpm test"}))
 	out := reply.HookSpecificOutput
-	if out.UpdatedInput != nil || out.PermissionDecision != "" || !strings.Contains(out.AdditionalContext, "Leave IBX_LOCAL out") {
+	if out.UpdatedInput != nil || out.PermissionDecision != "" || !strings.Contains(out.AdditionalContext, "leave it out of the next one") {
 		t.Errorf("got %+v, want the command unchanged with context that says IBX_LOCAL held for it only", out)
 	}
 }

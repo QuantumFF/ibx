@@ -119,7 +119,7 @@ func TestAntigravitySaysKeepingLocalHoldsForOneCommand(t *testing.T) {
 
 	p := routedProject(t)
 	reply := p.antigravityHook(antigravityMessage(t, p.checkout, "run_command", antigravityArgs("IBX_LOCAL='the Machine is unreachable' pnpm test")))
-	if reply.Decision != "allow" || !strings.Contains(reply.Reason, "Leave IBX_LOCAL out") || reply.Overwrite != nil {
+	if reply.Decision != "allow" || !strings.Contains(reply.Reason, "leave it out of the next one") || reply.Overwrite != nil {
 		t.Errorf("got %+v, want the command unchanged with a reason that says IBX_LOCAL held for it only", reply)
 	}
 }

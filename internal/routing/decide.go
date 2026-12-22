@@ -231,8 +231,8 @@ func meaningful(value string) (string, bool) {
 }
 
 func keptLocal(reason string) string {
-	return fmt.Sprintf("ibx let this command run on this computer, not on a Machine, because of %s=%s. %s holds only for the command it is on. Leave %s out of later commands unless their own reason holds then. If a Machine was unreachable, busy or failing, ibx asks the Pool again for each command, and says so when no Machine can take it.",
-		KeepLocalVariable, syntaxQuote(reason), KeepLocalVariable, KeepLocalVariable)
+	return fmt.Sprintf("%s kept only this command on this computer: leave it out of the next one unless %s still holds, since ibx runs a command here by itself when no other Machine is reachable.",
+		KeepLocalVariable, syntaxQuote(reason))
 }
 
 func refusal(value string) string {

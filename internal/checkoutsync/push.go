@@ -38,6 +38,14 @@ type Pushed struct {
 	Withheld []string
 }
 
+type CopyError struct {
+	Cause error
+}
+
+func (e *CopyError) Error() string { return e.Cause.Error() }
+
+func (e *CopyError) Unwrap() error { return e.Cause }
+
 func Push(t Target) (Pushed, error) {
 	var out Pushed
 	b, unlock, err := lockBase(t)
@@ -58,7 +66,7 @@ func Push(t Target) (Pushed, error) {
 			}
 		}
 		if err := removeFromMirror(t.Machine, t.Helper, t.Mirror, sent); err != nil {
-			return out, err
+			return out, &CopyError{Cause: err}
 		}
 	}
 	listed := make(map[string]bool, len(list))
@@ -110,18 +118,18 @@ func Push(t Target) (Pushed, error) {
 	}
 	mirror, err := probeMirror(t, unchanged)
 	if err != nil {
-		return out, err
+		return out, &CopyError{Cause: err}
 	}
 	if senderGit == "" || mirror.Git != senderGit {
 		if err := pushGit(t); err != nil {
-			return out, err
+			return out, &CopyError{Cause: err}
 		}
 	}
 	if err := copyToMirror(t, changed, "--delete-missing-args", "--force"); err != nil {
-		return out, err
+		return out, &CopyError{Cause: err}
 	}
 	if err := copyToMirror(t, mirror.Missing, "--ignore-existing", "--ignore-missing-args"); err != nil {
-		return out, err
+		return out, &CopyError{Cause: err}
 	}
 	return out, b.save()
 }

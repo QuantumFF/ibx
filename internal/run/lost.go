@@ -31,6 +31,8 @@ func (r *remoteRun) lost(pool []remote.Machine, m remote.Machine, target checkou
 			m.Name, silent, id, m.Name))
 		return report.LostRun, nil
 	}
+	r.copyFailedOn = ""
+	r.leaveOut(m, "ibx lost contact with it during this Run")
 	report.Say(fmt.Sprintf("lost contact with the Machine %s %s ago. The Run %s is Repeatable, so it starts again on another Machine, and the output so far came from the lost attempt. ibx stops that attempt when it next reaches %[1]s, and none of its changed files come back.",
 		m.Name, silent, id))
 	r.entry.Error = cause.Error()
@@ -49,11 +51,12 @@ func (r *remoteRun) moved(pool []remote.Machine, m remote.Machine, h helper.Help
 	if err := r.forget(); err != nil {
 		return 0, err
 	}
+	r.copyFailedOn = ""
 	r.entry.Moved = true
 	r.entry.Error = fmt.Sprintf("%s started on %s, and the Run is Repeatable, so it moved to another Machine", result.Program, m.Name)
 	report.Say(fmt.Sprintf("%s started on the Machine %s, so ibx stopped the Repeatable Run %s there to give the Machine back, and starts it again on another Machine. The output so far came from the stopped attempt, and none of its changed files come back.",
 		result.Program, m.Name, id))
-	return r.again(pool, m)
+	return r.again(slices.DeleteFunc(slices.Clone(pool), func(p remote.Machine) bool { return p.Name == m.Name }), m)
 }
 
 func (r *remoteRun) again(pool []remote.Machine, left remote.Machine) (int, error) {
@@ -77,7 +80,7 @@ func (r *remoteRun) again(pool []remote.Machine, left remote.Machine) (int, erro
 		Repeats:  id,
 		Timing:   &runlog.Timing{},
 	}
-	return r.fresh(slices.DeleteFunc(slices.Clone(pool), func(p remote.Machine) bool { return p.Name == left.Name }))
+	return r.fresh(pool)
 }
 
 func (r *remoteRun) discardLost(m remote.Machine, h helper.Helper) (holdsLostFiles bool) {

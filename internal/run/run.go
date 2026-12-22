@@ -134,8 +134,13 @@ type remoteRun struct {
 	needed     []setup.Script
 	repeatable bool
 	waitLimit  time.Duration
-	stdout     io.Writer
-	stderr     io.Writer
+
+	leftOut           map[string]string
+	copyFailedOn      string
+	othersUnreachable bool
+
+	stdout io.Writer
+	stderr io.Writer
 }
 
 func (r *remoteRun) install(m remote.Machine) (helper.Helper, error) {
@@ -225,7 +230,10 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if r.entry.Repeats != "" {
+	switch {
+	case r.copyFailedOn != "" && !r.othersUnreachable:
+		report.Say(fmt.Sprintf("the copy to %s failed before the command started, so the Run went to %s", r.copyFailedOn, m.Name))
+	case r.copyFailedOn == "" && r.entry.Repeats != "":
 		report.Say(fmt.Sprintf("started the Repeatable Run again on %s as the Run %s", m.Name, r.entry.Run))
 	}
 	if m.Here {
@@ -245,16 +253,20 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	step := time.Now()
 	files, err := checkoutsync.Fingerprint(target)
 	if err != nil {
 		return 0, err
 	}
-	pushed, err := checkoutsync.Push(target)
+	pushed, err := r.push(target)
+	var uncopied *checkoutsync.CopyError
+	if errors.As(err, &uncopied) {
+		starting = true
+		go held.release()
+		return r.copyFailed(pool, m, err)
+	}
 	if err != nil {
 		return 0, err
 	}
-	r.entry.Timing.Push = runlog.Since(step)
 	gitDir, err := filepath.Rel(r.checkout.Root, r.checkout.GitDir)
 	if err != nil {
 		return 0, err
@@ -293,7 +305,7 @@ func (r *remoteRun) fresh(pool []remote.Machine) (int, error) {
 	}
 	held.end()
 	starting = true
-	step = time.Now()
+	step := time.Now()
 	start.Run, start.Gone, start.Reason = id, gone, r.entry.Reason
 	result, err := h.Start(start, r.stdout, r.stderr)
 	r.entry.Timing.Command = runlog.Since(step)
