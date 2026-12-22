@@ -8,7 +8,7 @@ A command is Repeatable when the Project settings ([ADR 0012](0012-project-setti
 
 ## A Repeatable Run
 
-The Sender logs the lost attempt, then asks the Chooser for another Machine ([ADR 0035](0035-the-chooser-ranks-machines-by-free-cores.md)) with the lost one left out, and starts the Run there under a new identifier, with a fresh push. The agent gets that attempt's output, exit code and files as from any Run. Output that the lost attempt had already streamed stays where it is, since it has already reached the agent. An `ibx: ` line says the Run starts again, and another names the Machine it went to, so the agent can see where one attempt ends.
+The Sender logs the lost attempt, then asks the Chooser for another Machine ([ADR 0035](0035-the-chooser-ranks-machines-by-free-cores.md)) with the lost one left out as unreachable ([ADR 0059](0059-a-run-whose-copy-fails-goes-elsewhere-and-the-sender-takes-it-when-nothing-else-is-reachable.md)), and starts the Run there under a new identifier, with a fresh push. The agent gets that attempt's output, exit code and files as from any Run. Output that the lost attempt had already streamed stays where it is, since it has already reached the agent. An `ibx: ` line says the Run starts again, and another names the Machine it went to, so the agent can see where one attempt ends.
 
 The log ([ADR 0017](0017-the-sender-logs-each-run-as-a-json-line.md)) has one entry for each attempt. The lost one has `lost` set and the error; the next has `repeats`, naming the lost Run.
 

@@ -21,6 +21,7 @@ type Sender struct {
 	inputLimit int
 	sshOptions []string
 	silence    string
+	broken     string
 }
 
 func NewSender(t testing.TB, machines ...*Machine) *Sender {
@@ -104,6 +105,16 @@ func (s *Sender) SilenceCopies(t testing.TB) {
 	s.writeSSH(t)
 }
 
+func (s *Sender) BreakCopies(t testing.TB, m *Machine, times int) {
+	t.Helper()
+	left := filepath.Join(s.bin, "copies-to-break")
+	if err := os.WriteFile(left, []byte(strings.Repeat("x\n", times)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.broken = fmt.Sprintf("case \" $* \" in *%s*\" helper hold \"*) if [ -s %s ]; then sed -i 1d %[2]s; exit 255; fi ;; esac\n", shellQuote(" "+m.Name+" "), shellQuote(left))
+	s.writeSSH(t)
+}
+
 func (s *Sender) writeSSH(t testing.TB) {
 	t.Helper()
 	ssh := "exec " + shellQuote(s.realSSH) + " -F " + shellQuote(s.config)
@@ -118,6 +129,7 @@ func (s *Sender) writeSSH(t testing.TB) {
 	if s.silence != "" {
 		wrapper = fmt.Sprintf("#!/bin/sh\ncase \" $* \" in *\" helper hold \"*) exec 0<>%s ;; esac\n%s", shellQuote(s.silence), ssh)
 	}
+	wrapper = strings.Replace(wrapper, "#!/bin/sh\n", "#!/bin/sh\n"+s.broken, 1)
 	if err := os.WriteFile(filepath.Join(s.bin, "ssh"), []byte(wrapper), 0o700); err != nil {
 		t.Fatal(err)
 	}

@@ -53,7 +53,10 @@ func Reply(raw []byte, route func(routing.Request) (routing.Decision, error)) ([
 		}
 		out.UpdatedInput["command"] = call
 		out.AdditionalContext = decision.Message
-	case routing.KeepLocalWithAdvice:
+	case routing.KeepLocal, routing.KeepLocalWithAdvice:
+		if decision.Message == "" {
+			return nil, nil
+		}
 		out.AdditionalContext = decision.Message
 	case routing.Refuse:
 		out.PermissionDecision = "deny"

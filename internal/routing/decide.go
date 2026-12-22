@@ -24,6 +24,8 @@ const (
 
 const KeepLocalVariable = "IBX_LOCAL"
 
+const keptLocalMessage = KeepLocalVariable + " kept only this command on this computer: leave it out of the next one unless that one has to run here too, and an unreachable Machine is no reason, since ibx asks the Pool again and runs the command here by itself when nothing else is reachable."
+
 type Decision struct {
 	Action  Action `json:"action"`
 	Call    string `json:"call,omitempty"`
@@ -46,6 +48,8 @@ func Decide(command string, s settings.Settings) Decision {
 	if value, given := keepLocalValue(file); given {
 		reason, ok := meaningful(value)
 		switch {
+		case ok && sc.heavy != "":
+			return Decision{Action: KeepLocal, Reason: reason, Message: keptLocalMessage}
 		case ok:
 			return Decision{Action: KeepLocal, Reason: reason}
 		case sc.heavy != "":

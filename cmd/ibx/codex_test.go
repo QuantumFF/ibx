@@ -110,6 +110,17 @@ func TestCodexHookGivesAdviceWithoutRewriting(t *testing.T) {
 	}
 }
 
+func TestCodexHookSaysKeepingLocalHoldsForOneCommand(t *testing.T) {
+	t.Parallel()
+
+	p := routedProject(t)
+	exit, _, reply := p.codexHook(p.checkout, "IBX_LOCAL='the Machine is unreachable' pnpm test")
+	out := reply.HookSpecificOutput
+	if exit != 0 || out.UpdatedInput != nil || out.PermissionDecision != "" || !strings.Contains(out.AdditionalContext, "leave it out of the next one") {
+		t.Errorf("exit %d, reply %+v, want the command unchanged with context that says IBX_LOCAL held for it only", exit, reply)
+	}
+}
+
 func TestCodexHookDeniesAMeaninglessKeepLocalReason(t *testing.T) {
 	t.Parallel()
 

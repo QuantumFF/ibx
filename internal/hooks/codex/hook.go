@@ -58,7 +58,10 @@ func Hook(in io.Reader, out io.Writer, route Router) error {
 			UpdatedInput:       &updatedInput{Command: decision.Call},
 			AdditionalContext:  decision.Message,
 		}})
-	case routing.KeepLocalWithAdvice:
+	case routing.KeepLocal, routing.KeepLocalWithAdvice:
+		if decision.Message == "" {
+			return nil
+		}
 		return answer(out, reply{HookSpecificOutput: &specificReply{HookEventName: "PreToolUse", AdditionalContext: decision.Message}})
 	case routing.Refuse:
 		return answer(out, reply{HookSpecificOutput: &specificReply{

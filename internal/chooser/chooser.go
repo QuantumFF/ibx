@@ -33,6 +33,8 @@ type Needs struct {
 	PastWaitLimit bool
 	Short         bool
 	Permission    bool
+
+	OthersStillUnreachable bool
 }
 
 const DefaultMemory = 1 << 30
@@ -46,9 +48,11 @@ func (n Needs) MemoryOn(m Machine) uint64 {
 
 type Machine struct {
 	Name            string
+	Here            bool
 	Unreachable     string
 	Unsupported     string
 	Refused         string
+	GivenBack       string
 	OS              string
 	Arch            string
 	Cores           int
@@ -76,6 +80,8 @@ type Choice struct {
 	Reason  string
 	Full    []string
 	GiveUp  bool
+
+	OthersUnreachable bool
 }
 
 func (c Choice) Wait() bool {
@@ -88,6 +94,42 @@ type candidate struct {
 }
 
 func Choose(needs Needs, machines []Machine) Choice {
+	if !onlySenderReachable(machines) {
+		return choose(needs, machines)
+	}
+	setAside := false
+	if needs.OthersStillUnreachable {
+		machines = slices.Clone(machines)
+		for i, m := range machines {
+			if m.Here && m.OnlyWhenIdle && m.InUse {
+				machines[i].OnlyWhenIdle, setAside = false, true
+			}
+		}
+	}
+	choice := choose(needs, machines)
+	choice.OthersUnreachable = true
+	if setAside {
+		choice.Reason += "; only_when_idle doesn't keep Runs off the Sender while no other Machine is reachable"
+	}
+	return choice
+}
+
+func onlySenderReachable(machines []Machine) bool {
+	others, sender := 0, false
+	for _, m := range machines {
+		switch {
+		case m.Here:
+			sender = m.Unreachable == ""
+		case m.Unreachable == "":
+			return false
+		default:
+			others++
+		}
+	}
+	return sender && others > 0
+}
+
+func choose(needs Needs, machines []Machine) Choice {
 	var candidates []candidate
 	var skipped, full []string
 	waitable := false
@@ -166,6 +208,8 @@ func excluded(needs Needs, m Machine) (string, exclusion) {
 		return "is unreachable: " + m.Unreachable, never
 	case m.Unsupported != "":
 		return "can't run ibx: " + m.Unsupported, never
+	case m.GivenBack != "":
+		return "was given back: " + m.GivenBack, never
 	case m.Refused != "":
 		return "refused the Run: " + m.Refused, notNow
 	case needs.Permission && !m.Allowed:
