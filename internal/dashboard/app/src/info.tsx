@@ -1,0 +1,19 @@
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip"
+import { Info } from "lucide-react"
+
+export function InfoTip({ id, name, children }: { id: string; name: string; children: string }) {
+  return (
+    <Tooltip toggleable>
+      <TooltipTrigger
+        id={id}
+        aria-label={`About ${name}`}
+        className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring [&>svg]:size-4"
+      >
+        <Info aria-hidden="true" />
+      </TooltipTrigger>
+      <TooltipContent className="max-w-72 rounded-md border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-md">
+        {children}
+      </TooltipContent>
+    </Tooltip>
+  )
+}

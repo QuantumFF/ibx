@@ -3,3 +3,5 @@ mise.local.toml
 CLAUDE.local.md
 .claude/settings.local.json
 .claude/worktrees/
+node_modules/
+/internal/dashboard/app/dist/build/

@@ -23,3 +23,4 @@ fi
 mise trust --all --quiet
 mise install --quiet
 mise exec -- go mod download
+mise exec -- bun install --cwd internal/dashboard/app --frozen-lockfile

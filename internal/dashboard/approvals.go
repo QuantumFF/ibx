@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/QuantumFF/ibx/internal/dashboard/api"
 	"github.com/QuantumFF/ibx/internal/sudo"
 )
 
@@ -18,11 +19,6 @@ func refusedWithoutTerminal(what, command string) string {
 	return fmt.Sprintf("this dashboard started without an interactive terminal, so it doesn't %s. A person does that by starting `ibx dashboard` in an interactive terminal, or with `%s` in one", what, command)
 }
 
-func gives(ops Operations) bool {
-	d, ok := ops.(*desk)
-	return ok && d.give
-}
-
 type desk struct {
 	Operations
 	give      bool
@@ -30,44 +26,25 @@ type desk struct {
 	passwords []sudo.PasswordStep
 }
 
-type approvalsView struct {
-	Give      bool
-	Passwords []sudo.PasswordStep
-	Requests  []shownApproval
-}
-
-type shownApproval struct {
-	ID      string
-	Summary string
-	Detail  string
-	Buttons []button
-}
-
-type button struct {
-	ID     string
-	Answer string
-	Label  string
-}
-
-func loadApprovals(ops Operations, _ url.Values) (any, error) {
-	requests, err := ops.Approvals()
+func (s *Server) approvals(url.Values) (any, error) {
+	requests, err := s.desk.Approvals()
 	if err != nil {
 		return nil, err
 	}
-	v := approvalsView{}
-	if d, ok := ops.(*desk); ok {
-		d.mu.Lock()
-		v.Give, v.Passwords = d.give, slices.Clone(d.passwords)
-		d.mu.Unlock()
+	v := api.Approvals{Passwords: []api.PasswordStep{}, Requests: []api.Approval{}}
+	s.desk.mu.Lock()
+	for _, p := range s.desk.passwords {
+		v.Passwords = append(v.Passwords, api.PasswordStep{Machine: p.Machine, Intro: p.Intro})
 	}
+	s.desk.mu.Unlock()
 	for _, r := range requests {
-		shown := shownApproval{ID: r.ID, Summary: r.Summary, Detail: r.Detail}
+		shown := api.Approval{ID: r.ID, Summary: r.Summary, Detail: r.Detail}
 		for _, c := range r.Choices() {
 			label := "Approve"
 			if c.Answer != "y" {
 				label += " " + strings.TrimPrefix(c.Means, "yes, ")
 			}
-			shown.Buttons = append(shown.Buttons, button{ID: "approve-" + r.ID + "-" + c.Answer, Answer: c.Answer, Label: label})
+			shown.Choices = append(shown.Choices, api.Choice{Answer: c.Answer, Label: label})
 		}
 		v.Requests = append(v.Requests, shown)
 	}
@@ -93,28 +70,20 @@ func (d *desk) answered(machine string) {
 	d.passwords = slices.DeleteFunc(d.passwords, func(p sudo.PasswordStep) bool { return p.Machine == machine })
 }
 
-const approvalsPath = "/approvals"
-
-func (s *Server) approve(w http.ResponseWriter, r *http.Request) {
-	if !s.desk.give {
-		http.Error(w, errListsOnly.Error(), http.StatusForbidden)
-		return
-	}
-	granted, err := s.desk.Approve(r.PathValue("id"), r.PostFormValue("answer"))
+func (s *Server) approve(a api.Approve) (string, error) {
+	granted, err := s.desk.Approve(a.ID, a.Answer)
 	if err != nil {
-		s.show(w, s.page(approvalsPath), nil, nil, &notice{Text: "Not approved: " + err.Error(), Problem: true}, http.StatusUnprocessableEntity)
-		return
+		return "", errors.New("Not approved: " + err.Error())
 	}
 	text := "Approved: " + granted.Summary + "."
-	if granted.Machine != "" {
-		next, err := s.desk.followUp(granted.Machine)
-		if err != nil {
-			s.show(w, s.page(approvalsPath), nil, nil, &notice{Text: text + " " + err.Error(), Problem: true}, http.StatusBadGateway)
-			return
-		}
-		text += next
+	if granted.Machine == "" {
+		return text, nil
 	}
-	s.done(w, r, approvalsPath, nil, text)
+	next, err := s.desk.followUp(granted.Machine)
+	if err != nil {
+		return "", fmt.Errorf("%s %w", text, err)
+	}
+	return text + next, nil
 }
 
 func (d *desk) followUp(machine string) (string, error) {
@@ -131,34 +100,31 @@ func (d *desk) followUp(machine string) (string, error) {
 	return "", nil
 }
 
-func (s *Server) password(w http.ResponseWriter, r *http.Request) {
-	if !s.desk.give {
-		http.Error(w, errListsOnly.Error(), http.StatusForbidden)
-		return
+func (s *Server) password(p api.SudoPassword) (string, error) {
+	if !s.desk.asking(p.Machine) {
+		return "", errors.New("Nothing asks for the sudo password of " + p.Machine + " here.")
 	}
-	machine := r.PathValue("machine")
-	if !s.desk.asking(machine) {
-		http.Error(w, "Nothing asks for the sudo password of "+machine+" here.", http.StatusNotFound)
-		return
-	}
-	if r.PostFormValue("action") == "skip" {
-		s.desk.answered(machine)
-		s.done(w, r, approvalsPath, nil, "ibx didn't take the sudo password for "+machine+". A Run that needs it asks in an interactive terminal, and `ibx sudo password "+machine+"` saves it.")
-		return
-	}
-	said, worked, err := s.desk.KeepSudoPassword(machine, r.PostFormValue("password"), r.PostFormValue("save") == "yes")
+	said, worked, err := s.desk.KeepSudoPassword(p.Machine, p.Password, p.Save)
 	switch {
 	case err != nil:
-		s.show(w, s.page(approvalsPath), nil, nil, problem(err), http.StatusBadGateway)
+		return "", err
 	case !worked:
-		s.show(w, s.page(approvalsPath), nil, nil, &notice{Text: said, Problem: true}, http.StatusUnprocessableEntity)
-	default:
-		s.desk.answered(machine)
-		s.done(w, r, approvalsPath, nil, said)
+		return "", errors.New(said)
 	}
+	s.desk.answered(p.Machine)
+	return said, nil
+}
+
+func (s *Server) skipPassword(p api.NoSudoPassword) (string, error) {
+	if !s.desk.asking(p.Machine) {
+		return "", errors.New("Nothing asks for the sudo password of " + p.Machine + " here.")
+	}
+	s.desk.answered(p.Machine)
+	return "ibx didn't take the sudo password for " + p.Machine + ". A Run that needs it asks in an interactive terminal, and `ibx sudo password " + p.Machine + "` saves it.", nil
 }
 
 func (s *Server) approvalRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("POST "+approvalsPath+"/password/{machine}", s.password)
-	mux.HandleFunc("POST "+approvalsPath+"/{id}", s.approve)
+	mux.Handle("POST /api/approvals/approve", s.inTerminal(errListsOnly, act(s.approve)))
+	mux.Handle("POST /api/approvals/password", s.inTerminal(errListsOnly, act(s.password)))
+	mux.Handle("POST /api/approvals/password/skip", s.inTerminal(errListsOnly, act(s.skipPassword)))
 }

@@ -1,5 +1,7 @@
 # The dashboard gives approvals only when a terminal started it
 
+The rule that only a dashboard started in a terminal approves will be replaced by [ADR 0057](0057-the-dashboard-is-a-background-service-that-paired-devices-reach-over-tailscale.md): a Paired Device approves, and pairing needs a terminal.
+
 Story 103 lets a person approve or refuse waiting `sudo` commands and cloned Project settings on the dashboard, so agents aren't blocked for long. The spec allows approvals only from the dashboard or an interactive terminal (story 110). The Approvals page in `internal/dashboard` uses the same list and the same grants as `ibx approve` ([ADR 0024](0024-a-person-approves-project-settings-in-a-terminal.md)).
 
 ## Only a dashboard started in a terminal approves
@@ -7,6 +9,8 @@ Story 103 lets a person approve or refuse waiting `sudo` commands and cloned Pro
 An agent can run `ibx dashboard` too: it prints the opening link, and a program with that link can send the page's requests. So the dashboard gives approvals only when `ibx dashboard` started with standard input on a terminal, the same test `ibx approve` makes. Otherwise the page lists what waits, without buttons, says how to approve, and answers an approval request with 403. An agent's commands don't run in a terminal, so it can't approve by mistake through the dashboard any more than through `ibx approve`. As in ADR 0024, this protects against mistakes, not against an agent that sets out to fake a terminal.
 
 The same holds for every other action whose terminal command runs only in an interactive terminal: giving a permission (`ibx permission allow`), saving a Project Secret (`ibx secret set`) and adding a Machine (`ibx machine add`). A dashboard started without one hides those buttons and forms, says which command to run instead, and answers their requests with 403. Checking a Machine still works there, since it installs nothing. Withdrawing a permission, deleting a Project Secret and changing Machine settings need no terminal, on the page or in the terminal.
+
+The React app learns which kind of dashboard it is from `GET /api/dashboard`, which answers `{"terminal": true}` or `false`, once per page load: it can't change while the server runs. The server refuses the action by itself, in `inTerminal` around the action's handler, so the app hiding a button is for the person, not the guard.
 
 ## Every Project's settings
 

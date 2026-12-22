@@ -49,7 +49,7 @@ func TestGatherCountsTheRunsOfThePeriod(t *testing.T) {
 		t.Errorf("waited %v in the Queue, want 1s without the first connection", got.Waited)
 	}
 
-	if len(s.ByMachine) != 2 || s.ByMachine[0].Name != "desk" || s.ByMachine[0].Runs != 2 || s.ByMachine[0].Percent != 50 || s.Machine("tower").Failed != 2 {
+	if len(s.ByMachine) != 2 || s.ByMachine[0].Name != "desk" || s.ByMachine[0].Runs != 2 || s.ByMachine[0].Percent != 50 || s.ByMachine[1].Name != "tower" || s.ByMachine[1].Failed != 2 {
 		t.Errorf("by Machine %+v", s.ByMachine)
 	}
 	if len(s.Commands) != 2 || s.Commands[0].Name != "go test" || s.Commands[0].Runs != 3 || !s.Commands[0].Last.Equal(now.Add(-10*time.Minute)) {
@@ -87,18 +87,6 @@ func TestTheChartPutsEachRunInItsHour(t *testing.T) {
 	if a.Columns[23].Succeeded != 25 || a.Columns[24].Failed != 1 || a.Busiest != 25 || a.Columns[0].Succeeded != 1 {
 		t.Errorf("columns 0, 23 and 24 are %+v, %+v and %+v", a.Columns[0], a.Columns[23], a.Columns[24])
 	}
-	if a.PerDot() != 3 || a.Top != 30 {
-		t.Errorf("each dot is %d Runs and the top %d, want 3 and 30", a.PerDot(), a.Top)
-	}
-	lit := 0
-	for _, d := range a.Columns[23].Dots {
-		if d.Tone == "ok" {
-			lit++
-		}
-	}
-	if lit != 9 || a.Columns[24].Dots[0].Tone != "bad" || a.Columns[1].Dots[0].Tone != "off" {
-		t.Errorf("column 23 lights %d dots, column 24 starts with %q", lit, a.Columns[24].Dots[0].Tone)
-	}
 }
 
 func TestTheDailyChartFollowsTheCalendar(t *testing.T) {
@@ -128,28 +116,7 @@ func TestARunsTimingBecomesSegments(t *testing.T) {
 	e := entry(time.Now(), 10*time.Second, "desk", "make", 0)
 	e.Timing = &runlog.Timing{Connect: 1000, Push: 1000, Command: 8000}
 	got := logged(e).Segments
-	if len(got) != 3 || got[0].X != "0.00" || got[1].X != "10.00" || got[2].Width != "80.00" || got[2].Tone != "command" {
+	if len(got) != 3 || got[0].at != 0 || got[1].at != 10 || got[2].width != 80 || got[2].Tone != "command" {
 		t.Errorf("segments %+v", got)
-	}
-}
-
-func TestTheFormatsReadAsText(t *testing.T) {
-	for d, want := range map[time.Duration]string{
-		0:                             "0 s",
-		1500 * time.Millisecond:       "1.5 s",
-		42 * time.Second:              "42 s",
-		3*time.Minute + 4*time.Second: "3 min 4 s",
-		2*time.Hour + 5*time.Minute:   "2 h 5 min",
-		72 * time.Hour:                "3 days",
-	} {
-		if got := span(d); got != want {
-			t.Errorf("span(%v) = %q, want %q", d, got, want)
-		}
-	}
-	if got := size(1536 << 20); got != "1.5 GiB" {
-		t.Errorf("size = %q", got)
-	}
-	if signed(3) != "+3" || signed(-2) != "−2" || signed(0) != "±0" {
-		t.Error("signed numbers read wrong")
 	}
 }

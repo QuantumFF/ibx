@@ -2,8 +2,10 @@ package dashboard_test
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -36,6 +38,9 @@ func (h *history) Log(f runlog.Filter) ([]runlog.Entry, error) {
 }
 
 func (h *history) Stop(id string) error {
+	if id != "a1" {
+		return h.pool.Stop(id)
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.stopped = append(h.stopped, id)
@@ -67,31 +72,75 @@ func (h *history) lastSearch() runlog.Filter {
 	return runlog.Filter{}
 }
 
-func TestTheRunsPageSearchesTheLog(t *testing.T) {
+type foundRuns struct {
+	Found []struct {
+		Run      string  `json:"run"`
+		Command  string  `json:"command"`
+		Machine  string  `json:"machine"`
+		Checkout string  `json:"checkout"`
+		Exit     *int    `json:"exit_code"`
+		Outcome  string  `json:"outcome"`
+		Millis   float64 `json:"took_ms"`
+	} `json:"found"`
+	Problem   string   `json:"problem"`
+	Machines  []string `json:"machines"`
+	Checkouts []string `json:"checkouts"`
+}
+
+func TestTheRunsAPISearchesTheLogWithTheLogAPIsFilters(t *testing.T) {
 	h := &history{}
 	s := open(t, h, defaults())
+	filters := "command=go+test&machine=desk&checkout=/src/app/&exit=failed&since=2026-12-18&until=2026-12-19T08:00"
 
-	status, body := s.get(t, "/runs?command=go+test&machine=desk&checkout=/src/app/&exit=failed&since=2026-12-18&until=2026-12-19T08:00")
-	if status != http.StatusOK {
-		t.Fatalf("the Runs page answered %d\n%s", status, body)
+	s.get(t, "/api/runs?"+filters)
+	if f := h.lastSearch(); f.Limit != 10 {
+		t.Errorf("/api/runs without n searched for %d Runs, want the 10 that /api/log searches for", f.Limit)
+	}
+	status, body := s.get(t, "/api/runs?n=100&"+filters)
+	var runs foundRuns
+	if err := json.Unmarshal([]byte(body), &runs); status != http.StatusOK || err != nil {
+		t.Fatalf("/api/runs answered %d %q: %v", status, body, err)
 	}
 	f := h.lastSearch()
-	if f.Search != "go test" || f.Machine != "desk" || f.Checkout != "/src/app" || !f.Failed ||
+	if f.Search != "go test" || f.Machine != "desk" || f.Checkout != "/src/app" || !f.Failed || f.Limit != 100 ||
 		!f.Since.Equal(time.Date(2026, 12, 18, 0, 0, 0, 0, time.Local)) || !f.Until.Equal(time.Date(2026, 12, 19, 8, 0, 0, 0, time.Local)) {
-		t.Errorf("the page searched the log with %+v", f)
+		t.Errorf("the API searched the log with %+v", f)
 	}
-	for _, want := range []string{`href="/run?id=a1"`, "go test ./...", "on desk", "took 1m30s", "exit code 1", "/src/app", `value="go test"`, `<option value="tower">`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the page doesn't hold %q\n%s", want, body)
-		}
+	if len(runs.Found) != 2 || runs.Found[0].Run != "b2" || runs.Found[1].Run != "a1" {
+		t.Fatalf("found %+v, want the newest Run first", runs.Found)
 	}
-	if strings.Index(body, "make lint") > strings.Index(body, "go test ./...") {
-		t.Error("the page lists the older Run first")
+	a1 := runs.Found[1]
+	if a1.Command != "go test ./..." || a1.Machine != "desk" || a1.Checkout != "/src/app" || a1.Exit == nil || *a1.Exit != 1 || a1.Outcome != "failed" || a1.Millis != 90000 {
+		t.Errorf("the API gives the Run a1 as %+v", a1)
+	}
+	if !slices.Equal(runs.Machines, []string{"desk", "tower"}) || !slices.Equal(runs.Checkouts, []string{"/src/app", "/src/web"}) {
+		t.Errorf("the API offers the Machines %q and Checkouts %q", runs.Machines, runs.Checkouts)
 	}
 
-	_, body = s.get(t, "/runs?exit=often")
-	if !strings.Contains(body, `role="alert"`) || !strings.Contains(body, "not an exit code") {
-		t.Errorf("a bad exit code didn't give a message\n%s", body)
+	_, body = s.get(t, "/api/log?n=100&"+filters)
+	var entries []runlog.Entry
+	if err := json.Unmarshal([]byte(body), &entries); err != nil || len(entries) != 2 || entries[0].Run != runs.Found[1].Run || entries[1].Run != runs.Found[0].Run {
+		t.Errorf("/api/log found %+v, want the same Runs as /api/runs, oldest first: %v", entries, err)
+	}
+
+	status, body = s.get(t, "/api/runs?exit=often")
+	if err := json.Unmarshal([]byte(body), &runs); status != http.StatusOK || err != nil || !strings.Contains(runs.Problem, "not an exit code") || len(runs.Machines) != 2 {
+		t.Errorf("a bad exit code answered %d %q, want the problem and the choices: %v", status, body, err)
+	}
+}
+
+func TestTheRunsPagesAreTheApps(t *testing.T) {
+	s := open(t, &history{}, defaults())
+	for _, path := range []string{"/runs?exit=failed", "/run?id=a1"} {
+		resp, err := s.client.Get(s.root + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || strings.Contains(string(body), "go test ./...") {
+			t.Errorf("%s answered %d with the Run in its HTML, want the app's shell", path, resp.StatusCode)
+		}
 	}
 }
 
@@ -112,39 +161,90 @@ func TestTheAPISearchesTheLog(t *testing.T) {
 	}
 }
 
-func TestARunsPageShowsItsOutputAndStopsIt(t *testing.T) {
+type shownRun struct {
+	ID     string `json:"id"`
+	Output *struct {
+		Machine  string `json:"machine"`
+		Command  string `json:"command"`
+		Finished bool   `json:"finished"`
+		Exit     *int   `json:"exit"`
+		Ending   string `json:"ending"`
+		Chunks   []struct {
+			Stderr bool   `json:"stderr"`
+			Text   string `json:"text"`
+		} `json:"chunks"`
+	} `json:"output"`
+	Unread string `json:"unread"`
+	Logged *struct {
+		Command string `json:"command"`
+		Exit    *int   `json:"exit_code"`
+	} `json:"logged"`
+}
+
+func runOf(t *testing.T, s session, id string) shownRun {
+	t.Helper()
+	status, body := s.get(t, "/api/run?id="+id)
+	var r shownRun
+	if err := json.Unmarshal([]byte(body), &r); status != http.StatusOK || err != nil {
+		t.Fatalf("/api/run?id=%s answered %d %q: %v", id, status, body, err)
+	}
+	return r
+}
+
+func TestTheRunAPIGivesItsOutputAndItsLogEntry(t *testing.T) {
+	s := open(t, &history{}, defaults())
+
+	r := runOf(t, s, "a1")
+	if r.ID != "a1" || r.Output == nil || r.Output.Machine != "desk" || r.Output.Command != "go test ./..." || r.Output.Finished || r.Output.Exit != nil {
+		t.Fatalf("the running Run a1 is %+v", r)
+	}
+	if c := r.Output.Chunks; len(c) != 2 || c[0].Stderr || c[0].Text != "ok  pkg/a\n" || !c[1].Stderr || c[1].Text != "FAIL pkg/<b>\n" {
+		t.Errorf("the output of a1 is %+v", c)
+	}
+
+	r = runOf(t, s, "b2")
+	if r.Output != nil || !strings.Contains(r.Unread, "no Machine in the Pool keeps the output of the Run b2") {
+		t.Errorf("the Run b2 without kept output is %+v", r)
+	}
+	if r.Logged == nil || r.Logged.Command != "make lint" || r.Logged.Exit == nil || *r.Logged.Exit != 0 {
+		t.Errorf("the Run b2 has the log entry %+v", r.Logged)
+	}
+}
+
+func TestStoppingARunSaysSo(t *testing.T) {
 	h := &history{}
 	s := open(t, h, defaults())
 
-	status, body := s.get(t, "/run?id=a1")
-	if status != http.StatusOK {
-		t.Fatalf("the Run's page answered %d\n%s", status, body)
-	}
-	for _, want := range []string{"go test ./...", "ok  pkg/a", `<span class="stderr">FAIL pkg/&lt;b&gt;`, `id="stop"`, "desk"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the page doesn't hold %q\n%s", want, body)
-		}
-	}
-
-	status, location := s.redirect(t, "/run/stop", url.Values{"id": {"a1"}})
-	if to, err := url.Parse(location); err != nil || status != http.StatusSeeOther || to.Path != "/run" || to.Query().Get("id") != "a1" || to.Query().Get("notice") == "" {
-		t.Errorf("stopping answered %d to %q, want a redirect to the Run's page with a notice", status, location)
+	status, body := s.act(t, "/api/run/stop", map[string]any{"run": "a1"})
+	if status != http.StatusOK || strings.TrimSpace(body) != `{"notice":"Stopped the Run a1"}` {
+		t.Errorf("stopping answered %d %q, want the status line's text", status, body)
 	}
 	h.mu.Lock()
-	if len(h.stopped) != 1 || h.stopped[0] != "a1" {
+	if !slices.Equal(h.stopped, []string{"a1"}) {
 		t.Errorf("stopped %v, want a1", h.stopped)
 	}
 	h.mu.Unlock()
-
-	_, body = s.get(t, "/run?id=a1")
-	if strings.Contains(body, `id="stop"`) || !strings.Contains(body, "exit code 143") {
-		t.Errorf("the stopped Run's page still offers Stop or lacks its exit code\n%s", body)
+	if r := runOf(t, s, "a1"); !r.Output.Finished || r.Output.Exit == nil || *r.Output.Exit != 143 || r.Output.Ending != "stopped" {
+		t.Errorf("the stopped Run is %+v", r.Output)
 	}
+}
 
-	_, body = s.get(t, "/run?id=b2")
-	for _, want := range []string{"no Machine in the Pool keeps the output of the Run b2", "make lint", "exit code 0"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the page of a Run without kept output doesn't hold %q\n%s", want, body)
-		}
+func TestStoppingARunThatIsNotThereSaysWhy(t *testing.T) {
+	h := &history{}
+	s := open(t, h, defaults())
+
+	status, body := s.act(t, "/api/run/stop", map[string]any{"run": "zz"})
+	if status != http.StatusConflict || strings.TrimSpace(body) != "no Machine in the Pool has the Run zz" {
+		t.Errorf("stopping an unknown Run answered %d %q, want %d and the reason", status, body, http.StatusConflict)
+	}
+	status, body = s.act(t, "/api/run/stop", map[string]any{"run": 7})
+	if status != http.StatusBadRequest || !strings.Contains(body, "run") {
+		t.Errorf("stopping with a Run that isn't text answered %d %q, want %d and the reason", status, body, http.StatusBadRequest)
+	}
+	if status, _ := s.post(t, "/run/stop", url.Values{"id": {"a1"}}); status != http.StatusNotFound && status != http.StatusMethodNotAllowed {
+		t.Errorf("the old stop form answered %d", status)
+	}
+	if len(h.stopped) != 0 {
+		t.Errorf("stopped %v, want nothing", h.stopped)
 	}
 }

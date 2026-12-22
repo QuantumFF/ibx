@@ -3,7 +3,6 @@ package dashboard
 import (
 	"cmp"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/QuantumFF/ibx/internal/runlog"
@@ -121,8 +120,8 @@ type segment struct {
 	Name  string
 	Tone  string
 	Took  time.Duration
-	X     string
-	Width string
+	at    float64
+	width float64
 }
 
 type loggedRun struct {
@@ -135,34 +134,20 @@ type column struct {
 	Start     time.Time
 	Succeeded int
 	Failed    int
-	Dots      []dot
 }
 
 func (c column) Runs() int {
 	return c.Succeeded + c.Failed
 }
 
-type dot struct {
-	X, Y string
-	Tone string
-}
-
 type activity struct {
 	Columns []column
-	Rows    int
-	Top     int
 	Busiest int
-	Labels  []string
 	Every   string
 	Since   time.Time
 }
 
-func (a activity) PerDot() int {
-	return a.Top / a.Rows
-}
-
 const (
-	chartRows    = 10
 	topShares    = 6
 	topCommands  = 8
 	recentShown  = 8
@@ -184,14 +169,6 @@ var phaseKinds = []phaseOf{
 	{"Bringing files back", "return", func(t runlog.Timing) runlog.Millis { return t.Return }},
 }
 
-func phaseNames() []phase {
-	all := make([]phase, len(phaseKinds))
-	for i, k := range phaseKinds {
-		all[i] = phase{Name: k.name, Tone: k.tone}
-	}
-	return all
-}
-
 func queued(t runlog.Timing) runlog.Millis {
 	return max(0, t.Queue-t.Connect)
 }
@@ -210,11 +187,6 @@ type stats struct {
 	Phases    []phase
 	Recent    []loggedRun
 	Failures  []loggedRun
-	machines  map[string]share
-}
-
-func (s stats) Machine(name string) share {
-	return s.machines[name]
 }
 
 func gather(entries []runlog.Entry, p period, now time.Time) stats {
@@ -236,10 +208,6 @@ func gather(entries []runlog.Entry, p period, now time.Time) stats {
 	s.Totals = summarize(runs, s.Totals)
 	s.Activity = chart(runs, p, now)
 	s.ByMachine = shares(runs, func(e runlog.Entry) string { return e.Machine }, 0)
-	s.machines = map[string]share{}
-	for _, m := range s.ByMachine {
-		s.machines[m.Name] = m
-	}
 	s.ByProject = shares(runs, func(e runlog.Entry) string { return e.Project }, topShares)
 	s.ByAgent = shares(runs, func(e runlog.Entry) string { return cmp.Or(e.Agent, "A person") }, topShares)
 	s.Commands = shares(runs, func(e runlog.Entry) string { return e.Command }, topCommands)
@@ -378,19 +346,15 @@ func logged(e runlog.Entry) loggedRun {
 			continue
 		}
 		width := float64(d) / float64(whole) * 100
-		r.Segments = append(r.Segments, segment{Name: k.name, Tone: k.tone, Took: d, X: decimal(at), Width: decimal(width)})
+		r.Segments = append(r.Segments, segment{Name: k.name, Tone: k.tone, Took: d, at: at, width: width})
 		at += width
 	}
 	return r
 }
 
-func decimal(f float64) string {
-	return strconv.FormatFloat(f, 'f', 2, 64)
-}
-
 func chart(runs []runlog.Entry, p period, now time.Time) activity {
 	starts := bucketStarts(p, now)
-	a := activity{Columns: make([]column, len(starts)), Rows: chartRows, Every: p.Every, Since: now.Add(-p.length)}
+	a := activity{Columns: make([]column, len(starts)), Every: p.Every, Since: now.Add(-p.length)}
 	for i, start := range starts {
 		a.Columns[i].Start = start
 	}
@@ -412,24 +376,6 @@ func chart(runs []runlog.Entry, p period, now time.Time) activity {
 	for _, c := range a.Columns {
 		a.Busiest = max(a.Busiest, c.Runs())
 	}
-	scale := max(1, (a.Busiest+chartRows-1)/chartRows)
-	a.Top = scale * chartRows
-	for x := range a.Columns {
-		c := &a.Columns[x]
-		lit := (c.Runs() + scale - 1) / scale
-		bad := min(lit, (c.Failed+scale-1)/scale)
-		for y := range chartRows {
-			tone := "off"
-			switch {
-			case y < lit-bad:
-				tone = "ok"
-			case y < lit:
-				tone = "bad"
-			}
-			c.Dots = append(c.Dots, dot{X: decimal(float64(x) + 0.15), Y: decimal(float64(chartRows-1-y) + 0.15), Tone: tone})
-		}
-	}
-	a.Labels = axisLabels(starts, p)
 	return a
 }
 
@@ -451,20 +397,4 @@ func bucketStarts(p period, now time.Time) []time.Time {
 		}
 	}
 	return starts
-}
-
-func axisLabels(starts []time.Time, p period) []string {
-	layout := "15:00"
-	switch {
-	case p.days:
-		layout = "Jan 2"
-	case p.bucket > time.Hour:
-		layout = "Mon 15:00"
-	}
-	picks := []int{0, len(starts) / 3, 2 * len(starts) / 3, len(starts) - 1}
-	labels := make([]string, len(picks))
-	for i, at := range picks {
-		labels[i] = starts[at].Format(layout)
-	}
-	return labels
 }
