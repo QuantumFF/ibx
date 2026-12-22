@@ -127,7 +127,8 @@ func (r *remoteRun) reserve(pool []remote.Machine, states []chooser.Machine, hel
 			}
 		default:
 			if _, ok := r.isLeftOut(pool[i]); ok {
-				releaseSoon(func() { _ = helpers[i].Release(r.entry.Run) })
+				id := r.entry.Run
+				releaseSoon(func() { _ = helpers[i].Release(id) })
 				continue
 			}
 			r.entry.Machine = pool[i].Name
