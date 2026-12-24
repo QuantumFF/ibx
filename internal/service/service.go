@@ -138,14 +138,14 @@ func (s Service) Install(port int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := s.save(chosen); err != nil {
-		return "", err
-	}
 	was := s.installed()
 	if err := os.MkdirAll(s.dirs.Units, 0o755); err != nil {
 		return "", err
 	}
 	if err := os.WriteFile(s.unitPath(), []byte(unit), 0o644); err != nil {
+		return "", err
+	}
+	if err := s.save(chosen); err != nil {
 		return "", err
 	}
 	err = control([]string{"daemon-reload"}, []string{"enable", s.dirs.Service}, []string{"restart", s.dirs.Service})
@@ -169,7 +169,10 @@ func (s Service) Install(port int) (string, error) {
 }
 
 func (s Service) goBackTo(before settings) error {
-	if err := errors.Join(s.save(before), control([]string{"restart", s.dirs.Service})); err != nil {
+	if err := s.save(before); err != nil {
+		return err
+	}
+	if err := control([]string{"restart", s.dirs.Service}); err != nil {
 		return err
 	}
 	if !s.startsWithin(startLimit) {

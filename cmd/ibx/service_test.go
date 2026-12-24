@@ -121,6 +121,15 @@ func TestTheServiceRunsUntilItIsRemoved(t *testing.T) {
 		t.Errorf("after a move that failed, the status says:\n%s", got)
 	}
 
+	write(t, k.sender.Home, "no-systemd", "")
+	if exit, _, stderr := k.ibx(t, "service", "install", "--port", fmt.Sprint(freePort(t))); exit != ibxFailure || !strings.Contains(stderr, "Failed to connect to bus") {
+		t.Errorf("changing the port without systemd exited %d with %q", exit, stderr)
+	}
+	remove(t, k.sender.Home, "no-systemd")
+	if got := k.mustIBX(t, "service", "status"); !hasLine(got, "running yes") || !hasLine(got, "this computer "+local) {
+		t.Errorf("after systemd refused the change, the status says:\n%s", got)
+	}
+
 	k.mustIBX(t, "service", "remove")
 	if got := k.mustIBX(t, "service", "status"); !hasLine(got, "installed no") || !hasLine(got, "running no") {
 		t.Errorf("after removing, the status says:\n%s", got)

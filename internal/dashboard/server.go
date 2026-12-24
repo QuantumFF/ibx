@@ -9,6 +9,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -202,6 +204,7 @@ func (s *Server) loadFor(r *http.Request, look <-chan time.Time, load func() (an
 	go func() {
 		defer func() {
 			if p := recover(); p != nil {
+				fmt.Fprintf(os.Stderr, "ibx: %v\n%s", p, debug.Stack())
 				done <- loaded{err: fmt.Errorf("ibx failed while reading this: %v", p)}
 			}
 		}()
