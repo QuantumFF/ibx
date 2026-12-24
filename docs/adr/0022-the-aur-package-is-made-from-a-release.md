@@ -19,5 +19,5 @@ The repository holds `packaging/aur/PKGBUILD.in`, a PKGBUILD with `@VERSION@`, `
 
 ## Consequences
 
-- The package has no install message about the Bash version's folders. A release build shares them ([ADR 0008](0008-development-builds-have-their-own-folders.md)), but releases wait until the Bash version is gone, so no one who installs the package has both. `/usr/bin/ibx` and the Bash version's `~/.local/bin/ibx` are different files, so the package can't overwrite it.
+- The package has no install message about the Bash version's folders. A release build shares them ([ADR 0008](0008-development-builds-have-their-own-folders.md)) and replaces the Bash version, whose leftover files it never reads. `/usr/bin/ibx` and the Bash version's `~/.local/bin/ibx` are different files, so the package can't overwrite it.
 - Another processor in `scripts/build-release` means another `source_` and `sha256sums_` line in the PKGBUILD and another file in `scripts/check-aur`.

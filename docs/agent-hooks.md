@@ -1,6 +1,6 @@
 # Agent hooks and sandboxes
 
-How Claude Code, Codex and Antigravity CLI let a hook rewrite a shell command, how long they wait for one, and what their sandboxes allow. Everything here comes from documentation and source read on 2026-12-18. Nothing was run against an account. Points marked **live test** go to the check before release in #48.
+How Claude Code, Codex and Antigravity CLI let a hook rewrite a shell command, how long they wait for one, and what their sandboxes allow. Most of it comes from documentation and source read on 2026-12-18. Points marked **live test** were not run against an account. Claude Code and Codex were then checked live on the same day, as recorded in [Live check](#live-check). Antigravity CLI was not.
 
 Versions read:
 
@@ -83,7 +83,8 @@ The sandbox is bubblewrap with no network namespace of its own, plus HTTP and SO
 - Shared connections fail, both new and existing: "ssh creates an AF_UNIX socket for the mux client before connecting, and the seccomp filter blocks socket(AF_UNIX, ...)" (`test/sandbox/integration.test.ts` in sandbox-runtime).
 - From 2.1.341 the sandbox hides `~/.ssh` except `known_hosts`, `allowed_signers` and public keys (https://code.claude.com/docs/en/sandbox-reference#credentials-hidden-by-default).
 - Ways out: `sandbox.excludedCommands`, such as `"ibx *"`, which applies "only when they cover every command in it", or `dangerouslyDisableSandbox: true`, which needs `sandbox.allowUnsandboxedCommands`, on by default. Excluded commands still go through the permission check. Hooks themselves run outside the sandbox (https://code.claude.com/docs/en/sandboxing).
-- **Live test:** whether `excludedCommands` is matched against the rewritten command, and whether a hook can set `dangerouslyDisableSandbox` in `updatedInput`.
+- `excludedCommands` is matched against the command a hook returns: with `"ibx run *"` excluded, a rewritten call ran outside the sandbox (live check). Whether a hook can set `dangerouslyDisableSandbox` in `updatedInput` is a **live test**.
+- The sandbox needs `bwrap` and `socat`. When either is missing, Claude Code prints a warning and runs every command without a sandbox.
 
 ### Codex
 
@@ -91,7 +92,7 @@ On Linux the sandbox is bubblewrap with seccomp.
 
 - In `workspace-write` mode `network_access` is off by default (`codex-rs/config/src/types.rs`). seccomp then denies `connect`, `bind` and `listen` for every socket family, and bubblewrap adds `--unshare-net` (`codex-rs/linux-sandbox/src/seccomp.rs`). The SSH agent, shared connections and port 22 are all unreachable.
 - The root is mounted read-only apart from the writable roots, so ssh can't create a ControlMaster socket or update `known_hosts` under `~/.ssh` (`codex-rs/linux-sandbox/README.md`).
-- With `network_access = true` the source installs no network filter, so outbound ssh and existing sockets should work, while new ControlMaster sockets under `~/.ssh` still fail. **Live test.**
+- With `network_access = true` the source installs no network filter. In the live check the SSH agent, a direct connection, an existing shared connection and a new ControlMaster socket under `/tmp` all worked, but only with `ssh -F /dev/null`. Without it ssh stopped at once with `Bad owner or permissions on /etc/ssh/ssh_config.d/20-systemd-ssh-proxy.conf`, because the sandbox's user namespace shows root's files under another owner. systemd installs that file; the check ran with systemd 262.2.
 - A command that every rule allows runs outside the sandbox. The docs say allow means "Run the command outside the sandbox without prompting" (https://learn.chatgpt.com/docs/agent-configuration/rules), and the code skips the sandbox "only when every parsed command segment is explicitly allowed by execpolicy" (`codex-rs/core/src/exec_policy.rs`). A permission profile with paths denied for reading keeps the sandbox even then (`codex-rs/core/src/tools/sandboxing.rs`).
 
 ### Antigravity CLI
@@ -128,6 +129,22 @@ Each form was parsed with the same tree-sitter versions as Codex 0.179.0, withou
 | `cd /x && ibx '…'` | The `ibx` part matches, but `cd` has no rule, so the whole command stays in the sandbox |
 
 Codex accepts every form that has nothing but `ibx` followed by single-quoted or plain words. A single quote inside the command needs `--b64`, because the usual `'\''` escape fails to parse. Codex ignores these rules for models listed in managed `auto_review.ignore_rules` and for its "cyber" models (`codex-rs/core/src/session/turn_context.rs`). Project rules in `.codex/rules` load only in a trusted project. Codex loads every `.rules` file in the `rules` folder of each config layer, such as `~/.codex/rules`, and writes its own "always allow" answers to `default.rules` there (`codex-rs/core/src/exec_policy.rs`). `codex execpolicy check --rules FILE WORD…` shows the decision for a list of words without starting a session.
+
+## Live check
+
+Run on 2026-12-18 with Claude Code 2.1.352 and Codex 0.179.0 on a CachyOS Sender, a development build of ibx, and one Machine reached over SSH. Each agent got its own settings folder and the hook from `ibx hook install`, and was asked to run a heavy test command.
+
+| Check | Claude Code | Codex |
+|---|---|---|
+| Sent command ran on the Machine and appeared in `ibx log` under the agent's name | Yes | Yes |
+| Hook used before it is trusted | Not needed | No: Codex skipped it and ran the command in its sandbox, as `ibx hook install` says |
+| Sandbox on, no way out for ibx | Exit code 125. ibx stopped before SSH, because the sandbox makes its state folder read-only | Not tried |
+| Sandbox on, with the opening `ibx hook install` names | `"ibx run *"` in `sandbox.excludedCommands`: ran on the Machine | The rule in `rules/ibx.rules`, `workspace-write` mode: ran on the Machine without asking |
+| A sent command holding `$(…)`, `\|`, `&&` and double quotes | Not tried | Matched the rule and ran on the Machine |
+| Command the Chooser gave to the Sender | Not tried | Handed back. Codex ran it again with `IBX_LOCAL`, in its own sandbox, and ibx logged it as kept local with the reason |
+| ssh inside the sandbox: direct connection, SSH agent, existing and new shared connection | All four failed: no name resolution, and `Operation not permitted` for the agent and both shared connections | All four failed with `network_access` off. With it on, see [Codex](#codex) |
+
+Haiku read the note ibx adds to a sent command as a sign that the result might not match the local Checkout, and offered to run the command again locally.
 
 ## Corrections to the spec
 

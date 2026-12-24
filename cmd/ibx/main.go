@@ -160,7 +160,7 @@ func runCommand(args []string, port int) {
 	}
 	code, err := run.Execute(run.Request{Command: call.Command, Dir: dir, Agent: call.Agent, Sandboxed: call.Sandboxed, Port: port, Dirs: resolveDirs()}, os.Stdout, os.Stderr)
 	if err != nil {
-		report.Fail(err.Error())
+		report.Fail(run.Explain(err))
 	}
 	os.Exit(code)
 }

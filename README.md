@@ -17,7 +17,7 @@ chmod +x "ibx-linux-$arch"
 "./ibx-linux-$arch" version
 ```
 
-Don't install it over an existing `ibx`. A release uses the same folders as the earlier Bash version of ibx, so the two would change each other's files. [ADR 0008](docs/adr/0008-development-builds-have-their-own-folders.md) explains the folders.
+If you still have the earlier Bash version of ibx, remove it and its agent hooks before you install a release.
 
 ibx runs on Linux. Inside WSL it works, but support is experimental, and ibx says so the first time it runs there.
 

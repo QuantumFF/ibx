@@ -13,4 +13,4 @@ Builds go to `bin/` in the repository, never to `~/.local/bin`. Tests give each 
 
 ## Consequences
 
-- A release build run before ibx replaces the Bash version shares its folders. Releases wait until the Bash version is gone, or until ibx can move its files.
+- A release build uses the Bash version's folders. The first release replaces the Bash version, so the two aren't meant to run side by side. The Bash version's files there (`host`, `log`, `cm/`, and a `.lock` and `.tree` file for each Checkout) have names that a release build never uses, so it leaves them alone and they can be deleted by hand.

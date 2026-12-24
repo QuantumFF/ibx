@@ -17,5 +17,5 @@ Every merge to `main` also publishes an Edge Build of the same files ([ADR 0060]
 
 ## Consequences
 
-- A release build uses the Bash version's folders ([ADR 0008](0008-development-builds-have-their-own-folders.md)), so the README tells people not to install it over an existing `ibx`.
+- A release build uses the Bash version's folders ([ADR 0008](0008-development-builds-have-their-own-folders.md)), so the README tells people to remove the Bash version and its hook before installing a release.
 - Supporting another system, such as macOS, means another line in `scripts/build-release` and another name in its test and the README.
