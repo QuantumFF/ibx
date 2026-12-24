@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/url"
@@ -199,6 +200,11 @@ func (s *Server) loadFor(r *http.Request, look <-chan time.Time, load func() (an
 	}
 	done := make(chan loaded, 1)
 	go func() {
+		defer func() {
+			if p := recover(); p != nil {
+				done <- loaded{err: fmt.Errorf("ibx failed while reading this: %v", p)}
+			}
+		}()
 		v, err := load()
 		done <- loaded{v, err}
 	}()

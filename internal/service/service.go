@@ -148,26 +148,34 @@ func (s Service) Install(port int) (string, error) {
 	if err := os.WriteFile(s.unitPath(), []byte(unit), 0o644); err != nil {
 		return "", err
 	}
-	if err := control([]string{"daemon-reload"}, []string{"enable", s.dirs.Service}, []string{"restart", s.dirs.Service}); err != nil {
-		if !was {
-			err = errors.Join(err, s.removeUnit())
-		}
-		return "", err
+	err = control([]string{"daemon-reload"}, []string{"enable", s.dirs.Service}, []string{"restart", s.dirs.Service})
+	reached := err == nil
+	if reached && !s.startsWithin(startLimit) {
+		err = fmt.Errorf("the dashboard didn't start on port %d. `systemctl --user status %s` says why; when another program has the port, choose one with `ibx service install --port PORT`", chosen.Port, s.dirs.Service)
 	}
-	if !s.startsWithin(startLimit) {
-		if was && before != chosen {
-			if err := errors.Join(s.save(before), control([]string{"restart", s.dirs.Service})); err != nil {
-				return "", err
-			}
-			return "", fmt.Errorf("the dashboard didn't start on port %d, so it stays on port %d. Another program may have port %d", chosen.Port, before.Port, chosen.Port)
-		}
-		return "", fmt.Errorf("the dashboard didn't start. `systemctl --user status %s` says why; when another program has port %d, choose one with `ibx service install --port PORT`", s.dirs.Service, chosen.Port)
+	switch {
+	case err != nil && was && before != chosen:
+		return "", errors.Join(err, s.goBackTo(before))
+	case err != nil && !was && !reached:
+		return "", errors.Join(err, s.removeUnit())
+	case err != nil:
+		return "", err
 	}
 	said := fmt.Sprintf("The dashboard now runs all the time, at %s.\nPair a browser with `ibx pair`, or with `ibx dashboard` for one on this computer.", s.local(chosen.Port))
 	if !lingers() {
 		said += "\nIt stops when you log out. To keep it running, run `loginctl enable-linger`."
 	}
 	return said, nil
+}
+
+func (s Service) goBackTo(before settings) error {
+	if err := errors.Join(s.save(before), control([]string{"restart", s.dirs.Service})); err != nil {
+		return err
+	}
+	if !s.startsWithin(startLimit) {
+		return fmt.Errorf("it doesn't run on port %d either", before.Port)
+	}
+	return fmt.Errorf("it stays on port %d", before.Port)
 }
 
 func (s Service) unit() (string, error) {

@@ -90,14 +90,15 @@ func TestPairingGivesACookieThatScriptsAndOtherSitesCannotUse(t *testing.T) {
 func TestRequestsFromAnotherOriginAreRefused(t *testing.T) {
 	s := serveWith(t, pool{})
 	v := s.paired(t)
+	_, port, _ := strings.Cut(strings.TrimPrefix(v.root, "http://"), ":")
 	for name, header := range map[string]http.Header{
 		"another Origin":   {"Origin": {"http://evil.example"}},
 		"another site":     {"Sec-Fetch-Site": {"cross-site"}},
 		"a sibling port":   {"Sec-Fetch-Site": {"same-site"}},
 		"another Host":     {"Host": {"evil.example"}},
 		"another port":     {"Origin": {"http://127.0.0.1:1"}},
-		"a loopback name":  {"Host": {"localhost"}},
-		"the bare address": {"Host": {"127.0.0.1"}},
+		"a loopback name":  {"Host": {"localhost:" + port}},
+		"the bare address": {"Host": {"127.0.0.1:" + port}},
 	} {
 		if resp := v.request(t, http.MethodGet, "/api/machines", "", header); resp.StatusCode != http.StatusForbidden {
 			t.Errorf("%s answered %d, want %d", name, resp.StatusCode, http.StatusForbidden)

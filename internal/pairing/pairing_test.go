@@ -136,3 +136,15 @@ func TestTheRecordHoldsNoCodeOrKey(t *testing.T) {
 		t.Errorf("the record's mode is %v: %v", info.Mode(), err)
 	}
 }
+
+func TestADeviceStaysKnownWhenItsLastUseCannotBeSaved(t *testing.T) {
+	s, c := newStore(t)
+	key := pair(t, s, "", "phone")
+	c.at = c.at.Add(time.Hour)
+	if err := os.Mkdir(filepath.Join(s.state, recordFile+".partial"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, known, renewed, err := s.Recognise(key); err != nil || !known || renewed {
+		t.Errorf("known %v, renewed %v: %v", known, renewed, err)
+	}
+}

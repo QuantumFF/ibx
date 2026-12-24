@@ -337,6 +337,20 @@ func TestAStreamThatWaitsForAMachineStillEnds(t *testing.T) {
 	}
 }
 
+type panicking struct{ pool }
+
+func (panicking) Queue() ([]run.Queued, error) { panic("no Queue") }
+
+func TestAPanicInALoadIsAProblemOnItsStream(t *testing.T) {
+	s := open(t, panicking{})
+	events := s.stream(t, "/events?api=/api/queue")
+	for e := next(t, events); e.name != "problem" || !strings.Contains(e.data, "no Queue"); e = next(t, events) {
+		if e.name != "data" {
+			t.Fatalf("the stream sent %+v, want the problem", e)
+		}
+	}
+}
+
 func TestStoppingTheServerEndsItsOpenStreams(t *testing.T) {
 	s := serveWith(t, pool{})
 	events := s.paired(t).stream(t, "/events?api=/api/queue")
