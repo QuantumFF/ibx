@@ -2,7 +2,6 @@ package main_test
 
 import (
 	"context"
-	"fmt"
 	"syscall"
 	"testing"
 	"time"
@@ -21,7 +20,7 @@ func waitForText(t *testing.T, ctx context.Context, selector, want string) {
 
 func keepRestarting(t *testing.T, u *updating) string {
 	t.Helper()
-	port := choosePort(t, u.sender, u.program)
+	choosePort(t, u.sender, u.program)
 	cmd := u.sender.Command("sh", "-c", `while :; do "$0" service run; sleep 0.2; done`, u.program)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
@@ -29,7 +28,7 @@ func keepRestarting(t *testing.T, u *updating) string {
 	}
 	t.Cleanup(func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); _ = cmd.Wait() })
 	waitForService(t, u.sender, u.program)
-	return fmt.Sprintf("http://127.0.0.1:%d", port)
+	return localAddress(t, u.sender, u.program)
 }
 
 func TestTheUpdatesPageInstallsAnUpdateAndGoesBack(t *testing.T) {

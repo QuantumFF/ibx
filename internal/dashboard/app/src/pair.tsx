@@ -5,7 +5,7 @@ import { act } from "./act"
 import type { Pair as Request } from "./api.gen"
 import { sentence } from "./format"
 import type { Notice } from "./notice"
-import { checkSession, useSession } from "./session"
+import { checkPairing, usePairing } from "./pairing"
 import { card, Empty, Prose } from "./ui"
 
 function Alone({ title, children }: { title: string; children: ReactNode }) {
@@ -36,7 +36,7 @@ export function Unpaired({ problem }: { problem?: string }) {
   useEffect(() => {
     const look = () => {
       if (!document.hidden) {
-        void checkSession()
+        void checkPairing()
       }
     }
     document.addEventListener("visibilitychange", look)
@@ -59,42 +59,61 @@ export function Unpaired({ problem }: { problem?: string }) {
   )
 }
 
-let trade: Promise<Notice> | undefined
+const confirmations = 30
+const confirmEvery = 1_000
 
-function tradeOnce() {
-  if (!trade) {
-    const request: Request = { code: location.hash.slice(1) }
-    history.replaceState(history.state, "", location.pathname)
-    trade = act("/api/pair", request)
+async function trade(code: string): Promise<Notice> {
+  const request: Request = { code }
+  const notice = await act("/api/pair", request)
+  let { state } = await checkPairing()
+  for (let i = 0; !notice.problem && state !== "paired" && i < confirmations; i++) {
+    await new Promise((resolve) => setTimeout(resolve, confirmEvery))
+    state = (await checkPairing()).state
   }
-  return trade
+  return notice
 }
 
 export function Pair() {
   const navigate = useNavigate()
+  const { state } = usePairing()
+  const [trading, setTrading] = useState(true)
   const [problem, setProblem] = useState<string>()
   useEffect(() => {
-    let current = true
-    void tradeOnce().then(async (notice) => {
-      const { state } = await checkSession()
-      trade = undefined
-      if (!current) {
-        return
+    let latest = 0
+    const start = async () => {
+      const code = location.hash.slice(1)
+      latest++
+      const mine = latest
+      setTrading(true)
+      history.replaceState(history.state, "", location.pathname)
+      const notice = code ? await trade(code) : undefined
+      if (mine === latest) {
+        setProblem(notice?.problem ? notice.text : undefined)
+        setTrading(false)
       }
-      if (state === "paired") {
-        void navigate({ to: "/", replace: true })
-      } else {
-        setProblem(notice.text)
-      }
-    })
-    return () => {
-      current = false
     }
-  }, [navigate])
-  return problem === undefined ? <Asking /> : <Unpaired problem={problem} />
+    void start()
+    const again = () => {
+      if (location.hash.length > 1) {
+        void start()
+      }
+    }
+    window.addEventListener("hashchange", again)
+    return () => {
+      latest = -1
+      window.removeEventListener("hashchange", again)
+    }
+  }, [])
+  const paired = !trading && state === "paired"
+  useEffect(() => {
+    if (paired) {
+      void navigate({ to: "/", replace: true })
+    }
+  }, [paired, navigate])
+  return !trading && state === "unpaired" ? <Unpaired problem={problem} /> : <Asking />
 }
 
 export function Paired({ children }: { children: ReactNode }) {
-  const { state } = useSession()
+  const { state } = usePairing()
   return { asking: <Asking />, unpaired: <Unpaired />, paired: children }[state]
 }

@@ -103,7 +103,10 @@ func (s Store) Recognise(key string) (device Device, known, renewed bool, err er
 		}
 		return nil
 	})
-	return device, known, known, err
+	if err != nil {
+		return r.Devices[i], true, false, nil
+	}
+	return device, known, known, nil
 }
 
 func (s Store) Devices() ([]Device, error) {

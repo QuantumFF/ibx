@@ -44,7 +44,7 @@ An action keeps the focus where the person acted. A list item's React `key` and 
 
 ### Pairing
 
-`GET /api/dashboard` answers 401 to a browser that isn't paired ([ADR 0057](0057-the-dashboard-is-a-background-service-that-paired-devices-reach-over-tailscale.md)). `useSession` asks it when the app opens, when a stream drops and when an action is refused, and the app shows how to pair in place of every page. The answer also names the build, so a page notices an update.
+`GET /api/dashboard` answers 401 to a browser that isn't paired ([ADR 0057](0057-the-dashboard-is-a-background-service-that-paired-devices-reach-over-tailscale.md)). `usePairing` asks it when the app opens, when a stream drops and when an action is refused, and the app shows how to pair in place of every page. The answer also names the build, so a page notices an update.
 
 A `sudo` password travels only in the body of its action. It never goes in a URL, where history and the address bar would keep it, nor in the live JSON: the server keeps the question in memory, never the password. The server writes no request log. The field is uncontrolled, so a live update doesn't wipe what was typed, and a wrong password clears it for the next try.
 

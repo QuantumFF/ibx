@@ -29,6 +29,7 @@ const (
 
 type Service struct {
 	program string
+	host    string
 	port    int
 	dirs    dirs.Dirs
 }
@@ -47,7 +48,7 @@ func New(version string, d dirs.Dirs) (Service, error) {
 	if version == dirs.DevelopmentVersion {
 		port = developmentPort
 	}
-	return Service{program: program, port: port, dirs: d}, nil
+	return Service{program: program, host: d.Keyring + ".localhost", port: port, dirs: d}, nil
 }
 
 func (s Service) load() (settings, error) {
@@ -87,24 +88,35 @@ func (s Service) Port() (int, error) {
 	return chosen.Port, err
 }
 
+func (s Service) Host() string {
+	return s.host
+}
+
 func (s Service) Tailnet() (string, error) {
 	chosen, err := s.load()
-	if err != nil || chosen.Tailnet == "" {
-		return "", err
+	return chosen.tailnetAuthority(), err
+}
+
+func (c settings) tailnetAuthority() string {
+	if c.Tailnet == "" {
+		return ""
 	}
-	return chosen.Tailnet + ":" + strconv.Itoa(chosen.Port), nil
+	return c.Tailnet + ":" + strconv.Itoa(c.Port)
+}
+
+func (s Service) local(port int) string {
+	return "http://" + s.host + ":" + strconv.Itoa(port)
 }
 
 func (s Service) Addresses() (local, tailnet string, err error) {
-	port, err := s.Port()
+	chosen, err := s.load()
 	if err != nil {
 		return "", "", err
 	}
-	authority, err := s.Tailnet()
-	if authority != "" {
+	if authority := chosen.tailnetAuthority(); authority != "" {
 		tailnet = "https://" + authority
 	}
-	return "http://127.0.0.1:" + strconv.Itoa(port), tailnet, err
+	return s.local(chosen.Port), tailnet, nil
 }
 
 func (s Service) Install(port int) (string, error) {
@@ -112,6 +124,7 @@ func (s Service) Install(port int) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	before := chosen
 	if port != 0 && port != chosen.Port {
 		if chosen.Tailnet != "" {
 			return "", errors.New("devices on your tailnet reach the dashboard on its current port. Run `ibx service tailscale off` before you change it")
@@ -142,9 +155,15 @@ func (s Service) Install(port int) (string, error) {
 		return "", err
 	}
 	if !s.startsWithin(startLimit) {
+		if was && before != chosen {
+			if err := errors.Join(s.save(before), control([]string{"restart", s.dirs.Service})); err != nil {
+				return "", err
+			}
+			return "", fmt.Errorf("the dashboard didn't start on port %d, so it stays on port %d. Another program may have port %d", chosen.Port, before.Port, chosen.Port)
+		}
 		return "", fmt.Errorf("the dashboard didn't start. `systemctl --user status %s` says why; when another program has port %d, choose one with `ibx service install --port PORT`", s.dirs.Service, chosen.Port)
 	}
-	said := fmt.Sprintf("The dashboard now runs all the time, at http://127.0.0.1:%d.\nPair a browser with `ibx pair`, or with `ibx dashboard` for one on this computer.", chosen.Port)
+	said := fmt.Sprintf("The dashboard now runs all the time, at %s.\nPair a browser with `ibx pair`, or with `ibx dashboard` for one on this computer.", s.local(chosen.Port))
 	if !lingers() {
 		said += "\nIt stops when you log out. To keep it running, run `loginctl enable-linger`."
 	}

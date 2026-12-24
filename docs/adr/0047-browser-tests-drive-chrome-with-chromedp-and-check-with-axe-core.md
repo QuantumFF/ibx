@@ -1,6 +1,6 @@
 # Browser tests drive Chrome with chromedp and check with axe-core
 
-The dashboard's tests ([ADR 0046](0046-the-dashboard-answers-only-its-opening-link-and-stops-when-the-page-closes.md)) run the real `ibx service run` and open it in a real browser, compare what the page shows with what `ibx status` prints, check accessibility automatically at a desktop and a phone width, and close the page to see the server stop. `cmd/ibx/dashboard_test.go` holds them.
+The dashboard's tests ([ADR 0046](0046-the-dashboard-answers-only-its-opening-link-and-stops-when-the-page-closes.md)) run the real `ibx service run` and open it in a real browser, compare what the page shows with what `ibx status` prints, check accessibility automatically at a desktop and a phone width, and close the page to see that the server keeps running. `cmd/ibx/dashboard_test.go` holds them.
 
 ## The driver
 

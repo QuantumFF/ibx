@@ -61,7 +61,7 @@ type dashboardProcess struct {
 
 var pairingLink = regexp.MustCompile(`https?://\S+/pair#\S+`)
 
-func choosePort(t *testing.T, sender *harness.Sender, ibx string) int {
+func choosePort(t *testing.T, sender *harness.Sender, ibx string) {
 	t.Helper()
 	exit, out, stderr := run(t, sender.Command(ibx, "dirs"))
 	config, _, ok := strings.Cut(strings.TrimPrefix(out, "config "), "\n")
@@ -71,19 +71,23 @@ func choosePort(t *testing.T, sender *harness.Sender, ibx string) int {
 	if err := os.MkdirAll(config, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	port := freePort(t)
-	write(t, config, "dashboard.json", fmt.Sprintf(`{"port": %d}`, port))
-	return port
+	write(t, config, "dashboard.json", fmt.Sprintf(`{"port": %d}`, freePort(t)))
+}
+
+func localAddress(t *testing.T, sender *harness.Sender, ibx string) string {
+	t.Helper()
+	_, out, _ := run(t, sender.Command(ibx, "service", "status"))
+	return regexp.MustCompile(`http://\S+`).FindString(out)
 }
 
 func startService(t *testing.T, sender *harness.Sender, ibx string) *dashboardProcess {
 	t.Helper()
-	port := choosePort(t, sender, ibx)
+	choosePort(t, sender, ibx)
 	cmd := sender.Command(ibx, "service", "run")
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	d := &dashboardProcess{root: fmt.Sprintf("http://127.0.0.1:%d", port), done: make(chan error, 1)}
+	d := &dashboardProcess{root: localAddress(t, sender, ibx), done: make(chan error, 1)}
 	ended := make(chan struct{})
 	go func() {
 		d.done <- cmd.Wait()

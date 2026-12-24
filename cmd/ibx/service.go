@@ -94,7 +94,7 @@ func runService(s service.Service) error {
 	}
 	d := resolveDirs()
 	server, err := dashboard.Listen(dashboard.On(d, u), dashboard.Options{
-		Refresh: dashboard.Refresh, Port: port, Version: version, Devices: pairing.NewStore(d.State), Tailnet: s.Tailnet,
+		Refresh: dashboard.Refresh, Host: s.Host(), Port: port, Version: version, Devices: pairing.NewStore(d.State), Tailnet: s.Tailnet,
 	})
 	if err != nil {
 		return err

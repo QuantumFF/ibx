@@ -65,6 +65,9 @@ func removeLauncher() error {
 func showDashboard(open bool) error {
 	s, err := runningService()
 	if err != nil {
+		if open && !terminal.Is(os.Stdin) {
+			_ = exec.Command("notify-send", "ibx dashboard", err.Error()).Run()
+		}
 		return err
 	}
 	link, _, err := s.Addresses()

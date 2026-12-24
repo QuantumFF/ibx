@@ -22,7 +22,7 @@ A page that was open connects again by itself. When the build changed, an alert 
 
 ## Reaching it
 
-The server listens on `127.0.0.1` on port 7430, and a development build on 7431, so a bookmark keeps working. The Bash version's socket unit held `7429`. `ibx service install --port` chooses another.
+The server listens on `127.0.0.1` on port 7430, and a development build on 7431, so a bookmark keeps working. Its address is `http://ibx.localhost:7430`, or `ibx-dev.localhost` for a development build, which browsers resolve to the computer itself. The Bash version's socket unit held `7429`. `ibx service install --port` chooses another.
 
 `ibx service tailscale on` runs `tailscale serve` with HTTPS on the same port number, so devices on the person's tailnet reach the dashboard with a real certificate. It refuses when Tailscale already serves something else on that port, and `ibx service tailscale off` removes only ibx's own entry. T3 Code holds ports 443 and 8443 on the same tailnet name. There is no LAN mode: one would send `sudo` passwords and Project Secrets over Wi-Fi without encryption.
 
@@ -32,17 +32,17 @@ A browser gets in by pairing. `ibx pair` prints a link carrying a one-use code t
 
 `internal/pairing` keeps the devices in the state folder. It stores only the SHA-256 of each code and cookie, so reading the file lets nobody in. A device left idle for 30 days has to pair again. The server decides that from when it last saw the device, and the cookie itself lasts longer, because an open page can stay on one stream for weeks without a response that could renew a cookie.
 
-The Devices page lists every Paired Device, with a button that removes it. Each open stream checks its device every 2 seconds, so a removed one loses its streams within that time.
+The Devices page lists every Paired Device, with a button that removes it. Each open stream checks its device every 2 seconds, even while it waits for a Machine, so a removed one loses its streams within that time.
 
-`ibx dashboard` on the computer itself pairs that computer's browser the same way when standard input is a terminal. Without one, as from the launcher entry of [ADR 0056](0056-a-launcher-opens-the-dashboard-through-a-flag-and-an-entry-ibx-writes.md), it only opens the dashboard's address: a browser already paired gets in, and one that isn't is told to run `ibx pair` in a terminal. Otherwise an agent with a display could pair a browser by running `ibx dashboard --open`.
+`ibx dashboard` on the computer itself pairs that computer's browser the same way when standard input is a terminal. Without one, as from the launcher entry of [ADR 0056](0056-a-launcher-opens-the-dashboard-through-a-flag-and-an-entry-ibx-writes.md), it only opens the dashboard's address, or shows a desktop notification when the service isn't running: a browser already paired gets in, and one that isn't is told to run `ibx pair` in a terminal. Otherwise an agent with a display could pair a browser by running `ibx dashboard --open`.
 
 `ibx pair` runs only with standard input on a terminal, the test `ibx approve` makes ([ADR 0024](0024-a-person-approves-project-settings-in-a-terminal.md)). Only a person can pair, so a Paired Device may do everything the dashboard offers, including approving `sudo` with its password and saving Project Secrets. This replaces [ADR 0051](0051-the-dashboard-gives-approvals-only-when-a-terminal-started-it.md)'s rule that only a dashboard started in a terminal approves.
 
 ## What an unpaired browser gets
 
-`dashboard.Access.Guard` decides every request. The `Host` must be the loopback address or the tailnet name, which stops DNS rebinding against a server that is always up. The app's own files then go to anyone who can reach the server, because the browser needs them to read the code from the fragment, and they hold nothing about the Pool. They also answer when another site links to them, or a pairing link opened from a terminal inside a web page, such as T3 Code's, would be refused. Everything else needs the dashboard's own origin, as in ADR 0046, and a Paired Device, unknown paths included.
+`dashboard.Access.Guard` decides every request. The `Host` must be `ibx.localhost` or the tailnet name, which stops DNS rebinding against a server that is always up. The app's own files then go to anyone who can reach the server, because the browser needs them to read the code from the fragment, and they hold nothing about the Pool. They also answer when another site links to them, or a pairing link opened from a terminal inside a web page, such as T3 Code's, would be refused. Everything else needs the dashboard's own origin, as in ADR 0046, and a Paired Device, unknown paths included.
 
-Cookies don't separate ports, so T3 Code's server on the same tailnet name receives the dashboard's cookie. ibx accepts that as ADR 0046 did, since the person runs that server too. T3 Code's pages can't use the cookie, because the guard refuses their origin.
+Cookies don't separate ports, so a dashboard at `127.0.0.1` would hand its cookie to every development server the person opens there, and an agent may have written that server. ADR 0046 accepted this for the minutes its dashboard was open, but this cookie lasts for weeks and approves `sudo`. The dashboard therefore has a host name of its own on this computer and refuses `127.0.0.1` as a `Host`. On the tailnet the name belongs to the computer, so every server that `tailscale serve` puts there, such as T3 Code's, still receives the cookie. ibx accepts that, because only the person chooses what is served there. Those servers' pages can't use the cookie, because the guard refuses their origin.
 
 ## Several Senders
 

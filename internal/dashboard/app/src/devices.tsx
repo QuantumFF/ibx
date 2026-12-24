@@ -6,8 +6,8 @@ import { cn } from "./cn"
 import { destructive } from "./controls"
 import { useLive } from "./live"
 import { useNow } from "./now"
+import { checkPairing, usePairing } from "./pairing"
 import { controlRow, smallRow } from "./rows"
-import { checkSession, useSession } from "./session"
 import { Aside, Badge, card, Loading, Moment, PageHead } from "./ui"
 
 function DeviceItem({ device, here }: { device: Device; here: boolean }) {
@@ -17,7 +17,7 @@ function DeviceItem({ device, here }: { device: Device; here: boolean }) {
     const request: RemoveDevice = { id: device.id }
     const notice = await act("/api/devices/remove", request)
     if (here && !notice.problem) {
-      await checkSession()
+      await checkPairing()
     }
   }
   return (
@@ -41,7 +41,7 @@ function DeviceItem({ device, here }: { device: Device; here: boolean }) {
 
 export function Devices() {
   const live = useLive<Device[]>("/api/devices")
-  const { device: own } = useSession()
+  const { device: own } = usePairing()
   return (
     <>
       <PageHead title="Devices" />

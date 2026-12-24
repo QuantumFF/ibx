@@ -17,8 +17,11 @@ import (
 
 const loopback = "127.0.0.1"
 
+var errGone = errors.New("nobody may follow this stream any more")
+
 type Options struct {
 	Refresh time.Duration
+	Host    string
 	Port    int
 	Version string
 	Devices pairing.Store
@@ -157,8 +160,8 @@ func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
 	var last []byte
 	said := ""
 	for {
-		v, err := load(target.Query())
-		if !s.access.stillPaired(r) {
+		v, err := s.loadFor(r, tick.C, func() (any, error) { return load(target.Query()) })
+		if errors.Is(err, errGone) || !s.access.stillPaired(r) {
 			return
 		}
 		data, marshalled := json.Marshal(v)
@@ -185,6 +188,32 @@ func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
 		case <-s.stopping.Done():
 			return
 		case <-tick.C:
+		}
+	}
+}
+
+func (s *Server) loadFor(r *http.Request, look <-chan time.Time, load func() (any, error)) (any, error) {
+	type loaded struct {
+		v   any
+		err error
+	}
+	done := make(chan loaded, 1)
+	go func() {
+		v, err := load()
+		done <- loaded{v, err}
+	}()
+	for {
+		select {
+		case l := <-done:
+			return l.v, l.err
+		case <-r.Context().Done():
+			return nil, errGone
+		case <-s.stopping.Done():
+			return nil, errGone
+		case <-look:
+			if !s.access.stillPaired(r) {
+				return nil, errGone
+			}
 		}
 	}
 }

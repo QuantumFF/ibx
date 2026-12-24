@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -111,7 +112,7 @@ func serveWith(t *testing.T, ops dashboard.Operations) served {
 	tailnet := ""
 	devices := pairing.NewStore(t.TempDir())
 	s, err := dashboard.Listen(ops, dashboard.Options{
-		Refresh: 50 * time.Millisecond, Version: "1.2.3", Devices: devices, Tailnet: func() (string, error) { return tailnet, nil },
+		Refresh: 50 * time.Millisecond, Host: "ibx.localhost", Version: "1.2.3", Devices: devices, Tailnet: func() (string, error) { return tailnet, nil },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -221,13 +222,21 @@ func (s session) act(t *testing.T, path string, body any) (int, string) {
 	return resp.StatusCode, string(answer)
 }
 
+var onLoopback = &http.Transport{DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+	_, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil, err
+	}
+	return new(net.Dialer).DialContext(ctx, network, net.JoinHostPort("127.0.0.1", port))
+}}
+
 func browser(t *testing.T) *http.Client {
 	t.Helper()
 	jar, err := cookiejar.New(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &http.Client{Jar: jar, Timeout: 10 * time.Second}
+	return &http.Client{Jar: jar, Transport: onLoopback, Timeout: 10 * time.Second}
 }
 
 func get(t *testing.T, c *http.Client, link string, header http.Header) (int, string) {
@@ -248,10 +257,10 @@ func get(t *testing.T, c *http.Client, link string, header http.Header) (int, st
 	return resp.StatusCode, string(body)
 }
 
-func TestTheServerListensOnLoopbackOnly(t *testing.T) {
+func TestTheServerHasAHostNameOfItsOwn(t *testing.T) {
 	s := serveWith(t, pool{})
-	if u, err := url.Parse(s.server.Address()); err != nil || u.Hostname() != "127.0.0.1" {
-		t.Errorf("the server is at %s, want 127.0.0.1: %v", s.server.Address(), err)
+	if u, err := url.Parse(s.server.Address()); err != nil || u.Hostname() != "ibx.localhost" {
+		t.Errorf("the server is at %s, want ibx.localhost: %v", s.server.Address(), err)
 	}
 }
 
@@ -263,6 +272,68 @@ func TestTheAPIGivesTheMachines(t *testing.T) {
 	}
 	if len(machines) != 1 || machines[0].Name != "desk" || machines[0].Report.Runs[0].Reason != "desk had the most free room" {
 		t.Errorf("got %+v", machines)
+	}
+}
+
+type stuck struct {
+	pool
+	asked chan struct{}
+	free  chan struct{}
+}
+
+func (s stuck) Queue() ([]run.Queued, error) {
+	select {
+	case s.asked <- struct{}{}:
+	default:
+	}
+	<-s.free
+	return nil, nil
+}
+
+func TestAStreamThatWaitsForAMachineStillEnds(t *testing.T) {
+	for name, end := range map[string]func(t *testing.T, s served){
+		"when its device is removed": func(t *testing.T, s served) {
+			devices, err := s.devices.Devices()
+			if err != nil || len(devices) != 1 {
+				t.Fatalf("the devices are %+v: %v", devices, err)
+			}
+			if _, err := s.devices.Remove(devices[0].ID); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"when the server stops": func(t *testing.T, s served) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := s.server.Stop(ctx); err != nil {
+				t.Errorf("stopping: %v", err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ops := stuck{asked: make(chan struct{}, 1), free: make(chan struct{})}
+			t.Cleanup(func() { close(ops.free) })
+			s := serveWith(t, ops)
+			v := s.paired(t)
+			ended := make(chan error, 1)
+			go func() {
+				resp, err := v.client.Get(v.root + "/events?api=/api/queue")
+				if err == nil {
+					_, err = io.Copy(io.Discard, resp.Body)
+					_ = resp.Body.Close()
+				}
+				ended <- err
+			}()
+			<-ops.asked
+			end(t, s)
+			select {
+			case err := <-ended:
+				if err != nil {
+					t.Errorf("the stream ended with %v", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Error("the stream is still open")
+			}
+		})
 	}
 }
 

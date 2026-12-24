@@ -1,6 +1,6 @@
 import type { Done } from "./api.gen"
 import { type Notice, useNotice } from "./notice"
-import { checkSession } from "./session"
+import { checkPairing } from "./pairing"
 
 const unanswered =
   "ibx didn't answer. Its dashboard may be restarting, so try again in a moment. In a terminal, `ibx service status` says whether it runs."
@@ -15,7 +15,7 @@ export async function ask<T>(path: string, request: unknown): Promise<Answer<T>>
       body: JSON.stringify(request),
     })
     if (response.status === 401) {
-      void checkSession()
+      void checkPairing()
     }
     if (!response.ok) {
       return { problem: { text: (await response.text()).trim(), problem: true } }

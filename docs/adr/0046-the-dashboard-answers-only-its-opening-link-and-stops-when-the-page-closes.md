@@ -1,6 +1,6 @@
 # The dashboard answers only its opening link and stops when the page closes
 
-[ADR 0057](0057-the-dashboard-is-a-background-service-that-paired-devices-reach-over-tailscale.md) replaced listening, the secret and stopping. The checks of `Host` and origin below still hold. [ADR 0058](0058-the-dashboard-is-a-react-app-on-ui-sdk-with-shadcns-look-built-with-bun.md) replaced the page.
+[ADR 0057](0057-the-dashboard-is-a-background-service-that-paired-devices-reach-over-tailscale.md) replaced listening, the secret and stopping. The checks below still hold, with other values for `Host`. [ADR 0058](0058-the-dashboard-is-a-react-app-on-ui-sdk-with-shadcns-look-built-with-bun.md) replaced the page.
 
 Stories 96, 97 and 106 to 109 ask for one page that shows every Machine's load, state and current Runs and why ibx chose each Machine, that fits a phone and works by keyboard and screen reader, that answers only on the computer it runs on, and that stops when the person closes it. `ibx dashboard` serves that page from `internal/dashboard`.
 

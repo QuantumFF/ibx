@@ -91,12 +91,13 @@ func TestRequestsFromAnotherOriginAreRefused(t *testing.T) {
 	s := serveWith(t, pool{})
 	v := s.paired(t)
 	for name, header := range map[string]http.Header{
-		"another Origin":  {"Origin": {"http://evil.example"}},
-		"another site":    {"Sec-Fetch-Site": {"cross-site"}},
-		"a sibling port":  {"Sec-Fetch-Site": {"same-site"}},
-		"another Host":    {"Host": {"evil.example"}},
-		"another port":    {"Origin": {"http://127.0.0.1:1"}},
-		"a loopback name": {"Host": {"localhost"}},
+		"another Origin":   {"Origin": {"http://evil.example"}},
+		"another site":     {"Sec-Fetch-Site": {"cross-site"}},
+		"a sibling port":   {"Sec-Fetch-Site": {"same-site"}},
+		"another Host":     {"Host": {"evil.example"}},
+		"another port":     {"Origin": {"http://127.0.0.1:1"}},
+		"a loopback name":  {"Host": {"localhost"}},
+		"the bare address": {"Host": {"127.0.0.1"}},
 	} {
 		if resp := v.request(t, http.MethodGet, "/api/machines", "", header); resp.StatusCode != http.StatusForbidden {
 			t.Errorf("%s answered %d, want %d", name, resp.StatusCode, http.StatusForbidden)
@@ -172,7 +173,7 @@ func TestPairingAgainKeepsOneDevice(t *testing.T) {
 	root, _ := url.Parse(v.root)
 	jar, _ := cookiejar.New(nil)
 	jar.SetCookies(root, []*http.Cookie{{Name: "ibx-dashboard-" + root.Port(), Value: ""}})
-	if status, _ := (session{client: &http.Client{Jar: jar}, root: v.root}).get(t, "/api/machines"); status != http.StatusUnauthorized {
+	if status, _ := (session{client: &http.Client{Jar: jar, Transport: onLoopback}, root: v.root}).get(t, "/api/machines"); status != http.StatusUnauthorized {
 		t.Errorf("an empty cookie answered %d", status)
 	}
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { checkSession } from "./session"
+import { checkPairing } from "./pairing"
 
 const reconnectAfter = 3_000
 
@@ -36,14 +36,14 @@ export function useLive<T>(api: string, open = true): Live<T> {
         setLive((l) => ({ ...l, problem: "", connection: "on" }))
         if (interrupted) {
           interrupted = false
-          void checkSession()
+          void checkPairing()
         }
       })
       stream.addEventListener("error", () => {
         interrupted = true
         setLive((l) => ({ ...l, connection: "lost" }))
         if (stream.readyState === EventSource.CLOSED) {
-          void checkSession()
+          void checkPairing()
           again = setTimeout(connect, reconnectAfter)
         }
       })

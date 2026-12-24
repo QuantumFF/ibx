@@ -44,7 +44,7 @@ func TestTheDashboardOpensABrowserWithoutATerminalOnlyWhenAskedAndNeverPairsIt(t
 	ibx := harness.BuildIBX(t, "")
 	sender := harness.NewSender(t)
 	o := newOpener(t)
-	path := "PATH=" + o.dir + string(os.PathListSeparator) + os.Getenv("PATH")
+	path := "PATH=" + o.dir + string(os.PathListSeparator) + filepath.Join(sender.Home, "..", "bin") + string(os.PathListSeparator) + os.Getenv("PATH")
 	display := []string{path, "DISPLAY=:99", "WAYLAND_DISPLAY="}
 	dashboard := func(env []string, args ...string) (int, string, string) {
 		cmd := sender.Command(ibx, append([]string{"dashboard"}, args...)...)
@@ -52,8 +52,12 @@ func TestTheDashboardOpensABrowserWithoutATerminalOnlyWhenAskedAndNeverPairsIt(t
 		return run(t, cmd)
 	}
 
+	sender.InstallProgram(t, "notify-send", "#!/bin/sh\necho \"$2\" > \"$HOME/notified\"\n")
 	if exit, _, stderr := dashboard(display, "--open"); exit != ibxFailure || !strings.Contains(stderr, "ibx service install") {
 		t.Errorf("without the service ibx dashboard exited %d with %q, want how to start it", exit, stderr)
+	}
+	if said, err := os.ReadFile(filepath.Join(sender.Home, "notified")); err != nil || !strings.Contains(string(said), "ibx service install") {
+		t.Errorf("without the service the launcher showed %q: %v", said, err)
 	}
 	d := startService(t, sender, ibx)
 	exit, out, stderr := dashboard(display, "--open")

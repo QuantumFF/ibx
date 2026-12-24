@@ -3,6 +3,7 @@ package main_test
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -78,7 +79,7 @@ func TestTheServiceRunsUntilItIsRemoved(t *testing.T) {
 	if got := k.mustIBX(t, "service", "status"); !hasLine(got, "installed no") || !hasLine(got, "running no") {
 		t.Errorf("before installing, the status says:\n%s", got)
 	}
-	local := fmt.Sprintf("http://127.0.0.1:%d", k.port)
+	local := fmt.Sprintf("http://ibx.localhost:%d", k.port)
 	if got := k.install(t); !strings.Contains(got, local) || !strings.Contains(got, "loginctl enable-linger") {
 		t.Errorf("installing printed %q, want the address and how to keep it running after logout", got)
 	}
@@ -104,6 +105,20 @@ func TestTheServiceRunsUntilItIsRemoved(t *testing.T) {
 	}
 	if exit, _, stderr := k.ibx(t, "service", "run"); exit != ibxFailure || stderr == "" {
 		t.Errorf("a second server exited %d with %q", exit, stderr)
+	}
+
+	taken, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = taken.Close() }()
+	_, busy, _ := net.SplitHostPort(taken.Addr().String())
+	if exit, _, stderr := k.ibx(t, "service", "install", "--port", busy); exit != ibxFailure || !strings.Contains(stderr, fmt.Sprintf("stays on port %d", k.port)) {
+		t.Errorf("moving to a port in use exited %d with %q", exit, stderr)
+	}
+	waitForService(t, k.sender, k.program)
+	if got := k.mustIBX(t, "service", "status"); !hasLine(got, "this computer "+local) {
+		t.Errorf("after a move that failed, the status says:\n%s", got)
 	}
 
 	k.mustIBX(t, "service", "remove")
@@ -132,7 +147,7 @@ func TestPairingNeedsATerminalAndTheService(t *testing.T) {
 	}
 	k.install(t)
 	exit, output := inPlainTerminal(t, k.sender, k.program, "pair")
-	if link := pairingLink.FindString(output); exit != 0 || !strings.HasPrefix(link, fmt.Sprintf("http://127.0.0.1:%d/pair#", k.port)) || !strings.Contains(output, "ibx service tailscale on") || strings.Contains(output, "█") {
+	if link := pairingLink.FindString(output); exit != 0 || !strings.HasPrefix(link, fmt.Sprintf("http://ibx.localhost:%d/pair#", k.port)) || !strings.Contains(output, "ibx service tailscale on") || strings.Contains(output, "█") {
 		t.Errorf("ibx pair exited %d and printed %q, want a link for this computer and how to reach it from others", exit, output)
 	}
 }
@@ -213,11 +228,14 @@ func TestABrowserPairsOnceAndLosesAccessWhenItIsRemoved(t *testing.T) {
 	if err := chromedp.Do(ctx, chromedp.EmulateViewport(1280, 900), chromedp.Click(chromedp.CSS(`[id^="remove-"]`)), chromedp.WaitVisible(unpaired)); err != nil {
 		t.Fatalf("removing this browser: %v", err)
 	}
-	if err := chromedp.Do(ctx, chromedp.Navigate("about:blank"), chromedp.Navigate(link), chromedp.WaitVisible(chromedp.CSS("[role=alert]"))); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Navigate(link), chromedp.WaitVisible(chromedp.CSS("[role=alert]"))); err != nil {
 		t.Fatalf("opening the used link again: %v", err)
 	}
 	if said, err := chromedp.Run(ctx, chromedp.Text(chromedp.CSS("[role=alert]"))); err != nil || !strings.Contains(said, "was used already") {
 		t.Errorf("a used link says %q: %v", said, err)
+	}
+	if err := chromedp.Do(ctx, chromedp.Navigate(newPairingLink(t, s.sender, s.ibx)), chromedp.WaitVisible(chromedp.CSS(`#live-state[data-connection="on"]`))); err != nil {
+		t.Errorf("a new link opened in the tab that showed the problem: %v", err)
 	}
 }
 

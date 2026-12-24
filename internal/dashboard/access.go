@@ -28,7 +28,7 @@ func deviceOf(r *http.Request) pairing.Device {
 }
 
 func newAccess(o Options, port string) Access {
-	return Access{local: loopback + ":" + port, tailnet: o.Tailnet, devices: o.Devices, cookie: "ibx-dashboard-" + port}
+	return Access{local: o.Host + ":" + port, tailnet: o.Tailnet, devices: o.Devices, cookie: "ibx-dashboard-" + port}
 }
 
 func (a Access) Guard(shell *http.ServeMux, pair, data http.Handler) http.Handler {
@@ -115,5 +115,5 @@ func (a Access) keep(w http.ResponseWriter, r *http.Request, key string) {
 
 func (a Access) stillPaired(r *http.Request) bool {
 	_, known, _, err := a.devices.Recognise(a.key(r))
-	return known || err != nil
+	return known && err == nil
 }
