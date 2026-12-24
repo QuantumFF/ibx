@@ -21,6 +21,8 @@ type Terminal struct {
 	mu     sync.Mutex
 	output bytes.Buffer
 	copied chan struct{}
+	ended  chan struct{}
+	err    error
 }
 
 func StartInTerminal(t testing.TB, cmd *exec.Cmd) *Terminal {
@@ -48,12 +50,19 @@ func StartInTerminal(t testing.TB, cmd *exec.Cmd) *Terminal {
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("%s: %v", cmd, err)
 	}
-	term := &Terminal{master: master, cmd: cmd, copied: make(chan struct{})}
+	term := &Terminal{master: master, cmd: cmd, copied: make(chan struct{}), ended: make(chan struct{})}
 	go func() {
 		defer close(term.copied)
 		_, _ = io.Copy(term, master)
 	}()
-	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	go func() {
+		defer close(term.ended)
+		term.err = cmd.Wait()
+	}()
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		<-term.ended
+	})
 	return term
 }
 
@@ -85,7 +94,8 @@ func (term *Terminal) Type(t testing.TB, text string) {
 }
 
 func (term *Terminal) Wait() (exit int, output string, err error) {
-	err = term.cmd.Wait()
+	<-term.ended
+	err = term.err
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
 		exit, err = exitErr.ExitCode(), nil

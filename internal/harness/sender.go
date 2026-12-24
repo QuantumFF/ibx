@@ -31,6 +31,7 @@ func NewSender(t testing.TB, machines ...*Machine) *Sender {
 	t.Helper()
 	root := t.TempDir()
 	home := filepath.Join(root, "home")
+	t.Cleanup(func() { stopProcessesWithHome(t, home) })
 	bin := filepath.Join(root, "bin")
 	for _, dir := range []string{filepath.Join(home, ".ssh"), bin} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
