@@ -71,7 +71,7 @@ func (p *projects) Withdraw(project, machine string) (string, error) {
 
 func TestTheProjectsAPIGivesSettingsSecretsAndPermissions(t *testing.T) {
 	t.Parallel()
-	s := open(t, newProjects(), fromTerminal())
+	s := open(t, newProjects())
 	status, body := s.get(t, "/api/projects")
 	var got []struct {
 		ID        string `json:"id"`
@@ -114,7 +114,7 @@ func TestTheProjectsAPIGivesSettingsSecretsAndPermissions(t *testing.T) {
 
 func TestTheProjectsPageIsInTheApp(t *testing.T) {
 	t.Parallel()
-	s := open(t, newProjects(), fromTerminal())
+	s := open(t, newProjects())
 	if shell, body := s.page(t, "/queue"), s.page(t, "/projects"); body != shell {
 		t.Errorf("/projects isn't the app's shell\n%s", body)
 	}
@@ -123,7 +123,7 @@ func TestTheProjectsPageIsInTheApp(t *testing.T) {
 func TestSettingsEditedOnThePageAreSaved(t *testing.T) {
 	t.Parallel()
 	ops := newProjects()
-	s := open(t, ops, defaults())
+	s := open(t, ops)
 	status, body := s.act(t, "/api/projects/settings", map[string]string{"checkout": "/home/me/app", "settings": "returned = [\"out\"]\r\nos = \"linux\"\r\n"})
 	if status != http.StatusOK || ops.saved["/home/me/app"] != "returned = [\"out\"]\nos = \"linux\"\n" {
 		t.Fatalf("answered %d %q, saved %q", status, body, ops.saved)
@@ -136,7 +136,7 @@ func TestSettingsEditedOnThePageAreSaved(t *testing.T) {
 func TestLongSettingsAreSaved(t *testing.T) {
 	t.Parallel()
 	ops := newProjects()
-	s := open(t, ops, defaults())
+	s := open(t, ops)
 	long := "returned = [\"" + strings.Repeat("a", 512<<10) + "\"]\n"
 	if status, body := s.act(t, "/api/projects/settings", map[string]string{"checkout": "/home/me/app", "settings": long}); status != http.StatusOK || ops.saved["/home/me/app"] != long {
 		t.Errorf("saving 512 KiB of settings answered %d %q", status, body)
@@ -146,7 +146,7 @@ func TestLongSettingsAreSaved(t *testing.T) {
 func TestInvalidSettingsAreRefusedWithTheReason(t *testing.T) {
 	t.Parallel()
 	ops := newProjects()
-	s := open(t, ops, defaults())
+	s := open(t, ops)
 	status, body := s.act(t, "/api/projects/settings", map[string]string{"checkout": "/home/me/app", "settings": "wrong = 1\n"})
 	if status != http.StatusConflict || len(ops.saved) != 0 || strings.TrimSpace(body) != "line 1: unknown setting wrong" {
 		t.Errorf("answered %d %q and saved %q, want %d, the reason and nothing saved", status, body, ops.saved, http.StatusConflict)
@@ -156,7 +156,7 @@ func TestInvalidSettingsAreRefusedWithTheReason(t *testing.T) {
 func TestAProjectSecretIsSetAndDeletedButNeverShown(t *testing.T) {
 	t.Parallel()
 	ops := newProjects()
-	s := open(t, ops, fromTerminal())
+	s := open(t, ops)
 	status, body := s.act(t, "/api/projects/secrets/set", map[string]string{"project": "app-0123456789ab", "name": "DB_URL", "value": typedSecret})
 	if status != http.StatusOK || ops.secrets["DB_URL"] != typedSecret || strings.TrimSpace(body) != `{"notice":"Saved the Project Secret DB_URL."}` {
 		t.Fatalf("answered %d %q, saved %q", status, body, ops.secrets)
@@ -181,7 +181,7 @@ func TestAProjectSecretIsSetAndDeletedButNeverShown(t *testing.T) {
 func TestAPermissionIsGivenAndWithdrawn(t *testing.T) {
 	t.Parallel()
 	ops := newProjects()
-	s := open(t, ops, fromTerminal())
+	s := open(t, ops)
 	request := map[string]string{"project": "app-0123456789ab", "machine": "desk"}
 	status, body := s.act(t, "/api/projects/permissions/allow", request)
 	if status != http.StatusOK || !ops.allowed["desk"] || strings.TrimSpace(body) != `{"notice":"Allowed the Project app-0123456789ab on the Machine desk."}` {
@@ -190,31 +190,5 @@ func TestAPermissionIsGivenAndWithdrawn(t *testing.T) {
 	status, body = s.act(t, "/api/projects/permissions/withdraw", request)
 	if status != http.StatusOK || ops.allowed["desk"] || !strings.Contains(body, "deleted .env from desk") {
 		t.Errorf("withdrawing answered %d %q, allowed %v", status, body, ops.allowed)
-	}
-}
-
-func TestADashboardWithoutATerminalGivesNoPermissionAndSavesNoProjectSecret(t *testing.T) {
-	t.Parallel()
-	ops := newProjects()
-	ops.allowed["desk"] = true
-	ops.secrets["DB_URL"] = "kept"
-	s := open(t, ops, defaults())
-	if status, body := s.act(t, "/api/projects/permissions/allow", map[string]string{"project": "app-0123456789ab", "machine": "tower"}); status != http.StatusForbidden || !strings.Contains(body, "ibx permission allow MACHINE") {
-		t.Errorf("allowing answered %d %q", status, body)
-	}
-	if status, body := s.act(t, "/api/projects/secrets/set", map[string]string{"project": "app-0123456789ab", "name": "API_KEY", "value": typedSecret}); status != http.StatusForbidden || !strings.Contains(body, "ibx secret set NAME") || strings.Contains(body, typedSecret) {
-		t.Errorf("saving a Project Secret answered %d %q", status, body)
-	}
-	if ops.allowed["tower"] || ops.secrets["API_KEY"] != "" {
-		t.Errorf("allowed %v and saved %v, want nothing new", ops.allowed, ops.secrets)
-	}
-	if status, _ := s.act(t, "/api/projects/permissions/withdraw", map[string]string{"project": "app-0123456789ab", "machine": "desk"}); status != http.StatusOK || ops.allowed["desk"] {
-		t.Errorf("withdrawing without a terminal answered %d, allowed %v", status, ops.allowed)
-	}
-	if status, _ := s.act(t, "/api/projects/secrets/delete", map[string]string{"project": "app-0123456789ab", "name": "DB_URL"}); status != http.StatusOK {
-		t.Errorf("deleting a Project Secret without a terminal answered %d", status)
-	}
-	if _, still := ops.secrets["DB_URL"]; still {
-		t.Error("the Project Secret is still saved after deleting it without a terminal")
 	}
 }

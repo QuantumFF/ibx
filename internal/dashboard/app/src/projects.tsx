@@ -25,7 +25,6 @@ import { useLive } from "./live"
 import { Roster } from "./machines"
 import { Gauge } from "./meter"
 import { controlRow, Group, SettingRow, smallRow } from "./rows"
-import { useTerminal } from "./terminal"
 import { Badge, card, Empty, Head, headName, Loading, PageHead, Panel, Place, Prose } from "./ui"
 
 export type ProjectsSearch = { project?: string }
@@ -334,15 +333,7 @@ function SecretForm({
   )
 }
 
-function PermissionItem({
-  project,
-  permission,
-  terminal,
-}: {
-  project: string
-  permission: Permission
-  terminal?: boolean
-}) {
+function PermissionItem({ project, permission }: { project: string; permission: Permission }) {
   const send = useAct()
   const [busy, setBusy] = useState(false)
   const { machine, allowed, given } = permission
@@ -364,16 +355,13 @@ function PermissionItem({
           </span>
         }
       >
-        {(allowed || terminal) && (
-          <Toggle id={id} on={allowed} readOnly={busy} onChange={(wanted) => void change(wanted)} />
-        )}
+        <Toggle id={id} on={allowed} readOnly={busy} onChange={(wanted) => void change(wanted)} />
       </SettingRow>
     </li>
   )
 }
 
 function Permissions({ project, index }: { project: Project; index: number }) {
-  const terminal = useTerminal()
   return (
     <Group
       id={`permissions-${index}`}
@@ -387,21 +375,9 @@ function Permissions({ project, index }: { project: Project; index: number }) {
       ) : (
         <ul className="divide-y">
           {project.machines.map((m) => (
-            <PermissionItem
-              key={m.machine}
-              project={project.id}
-              permission={m}
-              terminal={terminal}
-            />
+            <PermissionItem key={m.machine} project={project.id} permission={m} />
           ))}
         </ul>
-      )}
-      {terminal === false && project.machines.length > 0 && (
-        <p className="border-t py-3.5 text-xs text-muted-foreground">
-          To allow one, run{" "}
-          <code className="font-mono text-foreground">ibx permission allow MACHINE</code> in a
-          Checkout.
-        </p>
       )}
     </Group>
   )
@@ -414,7 +390,7 @@ function SecretItem({
 }: {
   project: string
   secret: ProjectSecret
-  give?: () => void
+  give: () => void
 }) {
   const send = useAct()
   const request: DeleteSecret = { project, name: secret.name }
@@ -439,7 +415,7 @@ function SecretItem({
           Delete<span className="sr-only"> {secret.name}</span>
         </Button>
       )}
-      {!secret.saved && give && (
+      {!secret.saved && (
         <Button id={`give-secret-${project}-${secret.name}`} className={button} onClick={give}>
           Set value<span className="sr-only"> of {secret.name}</span>
         </Button>
@@ -449,7 +425,6 @@ function SecretItem({
 }
 
 function Secrets({ project, index }: { project: Project; index: number }) {
-  const terminal = useTerminal()
   const [giving, setGiving] = useState<string>()
   const form = (named: string) => (
     <SecretForm
@@ -468,12 +443,10 @@ function Secrets({ project, index }: { project: Project; index: number }) {
       title="Project Secrets"
       about="Kept in your keyring, and given only to the commands ibx.toml names."
       aside={
-        terminal && (
-          <Button id={`add-secret-${index}`} className={button} onClick={() => setGiving("")}>
-            <Plus aria-hidden="true" />
-            Add<span className="sr-only"> a Project Secret</span>
-          </Button>
-        )
+        <Button id={`add-secret-${index}`} className={button} onClick={() => setGiving("")}>
+          <Plus aria-hidden="true" />
+          Add<span className="sr-only"> a Project Secret</span>
+        </Button>
       }
     >
       {project.secrets_problem && (
@@ -489,11 +462,7 @@ function Secrets({ project, index }: { project: Project; index: number }) {
               {giving === s.name ? (
                 form(s.name)
               ) : (
-                <SecretItem
-                  project={project.id}
-                  secret={s}
-                  give={terminal ? () => setGiving(s.name) : undefined}
-                />
+                <SecretItem project={project.id} secret={s} give={() => setGiving(s.name)} />
               )}
             </li>
           ))}
@@ -501,12 +470,6 @@ function Secrets({ project, index }: { project: Project; index: number }) {
       ) : (
         !project.secrets_problem &&
         giving === undefined && <p className="py-3.5 text-muted-foreground">ibx.toml names none.</p>
-      )}
-      {terminal === false && (
-        <p className="border-t py-3.5 text-xs text-muted-foreground">
-          To save one, run <code className="font-mono text-foreground">ibx secret set NAME</code> in
-          a Checkout.
-        </p>
       )}
     </Group>
   )

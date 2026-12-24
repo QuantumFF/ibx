@@ -65,8 +65,8 @@ func TestTheDashboardChangesProjectSettingsSecretsAndPermissions(t *testing.T) {
 	}
 	s.mustRun(t, "true")
 
-	d := startDashboardInTerminal(t, s.sender, s.ibx)
-	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/projects")), chromedp.WaitVisible(chromedp.CSS("[data-permission]"))); err != nil {
+	d := startDashboard(t, ctx, s.sender, s.ibx)
+	if err := chromedp.Do(ctx, chromedp.Navigate(d.page("/projects")), chromedp.WaitVisible(chromedp.CSS("[data-permission]"))); err != nil {
 		t.Fatalf("opening the Projects page: %v", err)
 	}
 	checkAccessibility(t, ctx, 1280, 900)
@@ -195,23 +195,6 @@ func TestTheDashboardChangesProjectSettingsSecretsAndPermissions(t *testing.T) {
 		if kept := valueOf(t, ctx, "textarea[name=settings]"); kept != draft {
 			t.Errorf("the editor holds %q after the settings changed on disk, want the typed %q", kept, draft)
 		}
-	})
-
-	t.Run("without a terminal the page names the commands instead", func(t *testing.T) {
-		plain := startDashboard(t, s.sender, s.ibx)
-		if err := chromedp.Do(ctx, chromedp.Navigate(plain.page(t, "/projects")), chromedp.WaitVisible(chromedp.CSS("[data-permission]"))); err != nil {
-			t.Fatalf("opening the Projects page: %v", err)
-		}
-		waitUntil(t, "the page to name ibx permission allow", 30*time.Second, func() bool { return pageHolds(t, ctx, "ibx permission allow MACHINE") })
-		if !pageHolds(t, ctx, "ibx secret set NAME") {
-			t.Error("the page doesn't name ibx secret set NAME")
-		}
-		offered, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`document.querySelector("[data-permission] button") !== null || document.querySelector("input[type=password]") !== null`))
-		if err != nil || offered {
-			t.Errorf("the page offers an Allow button or the Project Secret form without a terminal: %v", err)
-		}
-		checkAccessibility(t, ctx, 1280, 900)
-		checkAccessibility(t, ctx, 360, 740)
 	})
 
 	if files := s.sender.FilesContaining(t, projectSecret); len(files) > 0 {

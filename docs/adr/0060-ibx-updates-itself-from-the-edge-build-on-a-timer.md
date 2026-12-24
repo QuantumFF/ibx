@@ -36,7 +36,7 @@ The unit holds the program's absolute path and state folder, because a systemd u
 
 ## On the dashboard
 
-The Updates page does what the commands do, through `dashboard.Operations`. It needs no terminal ([ADR 0051](0051-the-dashboard-gives-approvals-only-when-a-terminal-started-it.md)), because the commands don't either. A dashboard that is open during an update keeps running the old build and says so. Once the dashboard is a service (ADR 0057), an update has to restart it.
+The Updates page does what the commands do, through `dashboard.Operations`. It needs no terminal ([ADR 0051](0051-the-dashboard-gives-approvals-only-when-a-terminal-started-it.md)), because the commands don't either. The dashboard restarts by itself to run the new build ([ADR 0057](0057-the-dashboard-is-a-background-service-that-paired-devices-reach-over-tailscale.md)).
 
 ## Considered options
 

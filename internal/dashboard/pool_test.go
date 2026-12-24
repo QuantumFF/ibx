@@ -75,7 +75,7 @@ func statsFor(t *testing.T, s session, path string) statsJSON {
 }
 
 func TestTheStatisticsAPISummarisesTheRunLogForThePeriod(t *testing.T) {
-	s := open(t, busyPool{}, defaults())
+	s := open(t, busyPool{})
 	stats := statsFor(t, s, "/api/stats?period=24h")
 	if stats.Period.Name != "24h" || stats.Period.Label != "24 hours" || stats.Activity.Every != "hour" {
 		t.Errorf("the period is %+v and the chart counts every %q, want 24 hours by the hour", stats.Period, stats.Activity.Every)
@@ -118,7 +118,7 @@ func TestTheStatisticsAPISummarisesTheRunLogForThePeriod(t *testing.T) {
 }
 
 func TestTheStatisticsAPIChoosesThePeriodFromTheAddress(t *testing.T) {
-	s := open(t, busyPool{}, defaults())
+	s := open(t, busyPool{})
 	for path, want := range map[string]string{"/api/stats?period=7d": "4 hours", "/api/stats?period=30d": "day", "/api/stats": "hour", "/api/stats?period=year": "hour"} {
 		if every := statsFor(t, s, path).Activity.Every; every != want {
 			t.Errorf("%s counts Runs every %q, want every %q", path, every, want)
@@ -167,7 +167,7 @@ type poolJSON struct {
 }
 
 func TestThePoolAPIGivesEachMachinesStateAndWhatWaits(t *testing.T) {
-	s := open(t, busyPool{}, defaults())
+	s := open(t, busyPool{})
 	status, body := s.get(t, "/api/pool")
 	var p poolJSON
 	if err := json.Unmarshal([]byte(body), &p); status != http.StatusOK || err != nil || len(p.Machines) != 1 {
@@ -197,7 +197,7 @@ func TestThePoolAPIGivesEachMachinesStateAndWhatWaits(t *testing.T) {
 func TestThePoolAPISaysWhenTheQueueCannotBeRead(t *testing.T) {
 	p := newWaitingPool()
 	p.trouble = errors.New("tower didn't answer")
-	s := open(t, p, defaults())
+	s := open(t, p)
 	_, body := s.get(t, "/api/pool")
 	var got poolJSON
 	if err := json.Unmarshal([]byte(body), &got); err != nil || got.QueueError != "tower didn't answer" || len(got.Queue) != 2 || got.Waiting != 2 || got.Oldest == nil {

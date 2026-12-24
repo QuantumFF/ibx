@@ -39,8 +39,8 @@ func TestACommandKeptHereShowsItsThreadAndReasonWhileItRuns(t *testing.T) {
 		return len(machines) == 1 && slices.Contains(machines[0].Local, want)
 	})
 
-	d := startDashboard(t, p.sender, p.ibx)
-	if err := chromedp.Do(ctx, chromedp.Navigate(d.link), chromedp.WaitVisible(chromedp.CSS("[data-local]"))); err != nil {
+	d := startDashboard(t, ctx, p.sender, p.ibx)
+	if err := chromedp.Do(ctx, chromedp.Navigate(d.page("/")), chromedp.WaitVisible(chromedp.CSS("[data-local]"))); err != nil {
 		t.Fatalf("opening the dashboard: %v", err)
 	}
 	waitUntil(t, "the page to show the kept command", 30*time.Second, func() bool {

@@ -55,7 +55,7 @@ func newWaitingPool() *waitingPool {
 }
 
 func TestTheQueueAPIGivesEachRunsPlaceAndWhyItWaits(t *testing.T) {
-	s := open(t, newWaitingPool(), defaults())
+	s := open(t, newWaitingPool())
 	status, body := s.get(t, "/api/queue")
 	var queue []map[string]any
 	if err := json.Unmarshal([]byte(body), &queue); status != http.StatusOK || err != nil || len(queue) != 2 {
@@ -76,7 +76,7 @@ func TestTheQueueAPIGivesEachRunsPlaceAndWhyItWaits(t *testing.T) {
 
 func TestAnEmptyQueueIsNullAsBefore(t *testing.T) {
 	for name, queue := range map[string][]run.Queued{"no list": nil, "an empty list": {}} {
-		s := open(t, &waitingPool{queue: queue}, defaults())
+		s := open(t, &waitingPool{queue: queue})
 		if status, body := s.get(t, "/api/queue"); status != http.StatusOK || strings.TrimSpace(body) != "null" {
 			t.Errorf("with %s of queued Runs /api/queue answered %d %q, want null as the JSON API answered before the React app", name, status, body)
 		}
@@ -85,7 +85,7 @@ func TestAnEmptyQueueIsNullAsBefore(t *testing.T) {
 
 func TestMovingARunMovesItInThePoolAndSaysWhereItWent(t *testing.T) {
 	p := newWaitingPool()
-	s := open(t, p, defaults())
+	s := open(t, p)
 	status, body := s.act(t, "/api/queue/move", map[string]any{"run": "bb", "position": 1})
 	if status != http.StatusOK || strings.TrimSpace(body) != `{"notice":"Moved make test up to number 1"}` {
 		t.Errorf("moving answered %d %q, want the status line's text", status, body)
@@ -101,7 +101,7 @@ func TestMovingARunMovesItInThePoolAndSaysWhereItWent(t *testing.T) {
 
 func TestAMoveThatFailsSaysWhy(t *testing.T) {
 	p := newWaitingPool()
-	s := open(t, p, defaults())
+	s := open(t, p)
 	status, body := s.act(t, "/api/queue/move", map[string]any{"run": "gone", "position": 1})
 	if status != http.StatusConflict || strings.TrimSpace(body) != "the Run gone isn't waiting in the Queue of any Machine in the Pool" {
 		t.Errorf("moving a Run that isn't waiting answered %d %q, want %d and the reason", status, body, http.StatusConflict)
@@ -117,7 +117,7 @@ func TestAMoveThatFailsSaysWhy(t *testing.T) {
 
 func TestAMoveFromAnotherSiteIsRefused(t *testing.T) {
 	p := newWaitingPool()
-	s := open(t, p, defaults())
+	s := open(t, p)
 	for name, origin := range map[string]string{"no Origin": "", "another site's Origin": "http://example.com"} {
 		req, _ := http.NewRequest(http.MethodPost, s.root+"/api/queue/move", strings.NewReader(`{"run":"bb","position":1}`))
 		req.Header.Set("Content-Type", "application/json")

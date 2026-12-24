@@ -131,7 +131,7 @@ func machineSettings(t *testing.T, s session) map[string]shownMachine {
 }
 
 func TestTheSettingsAPIGivesEverySettingWithItsChoices(t *testing.T) {
-	desk := machineSettings(t, open(t, newManaged(), defaults()))["desk"]
+	desk := machineSettings(t, open(t, newManaged()))["desk"]
 	var names []string
 	for _, v := range desk.Settings {
 		names = append(names, v.Name)
@@ -155,7 +155,7 @@ func TestTheSettingsAPIGivesEverySettingWithItsChoices(t *testing.T) {
 }
 
 func TestTheSettingsAPIGivesAnOfflineMachinesReasonAndNoSettings(t *testing.T) {
-	laptop := machineSettings(t, open(t, newManaged(), defaults()))["laptop"]
+	laptop := machineSettings(t, open(t, newManaged()))["laptop"]
 	if laptop.Unchangeable != "the Machine laptop is offline, and its settings live on it" || len(laptop.Settings) != 0 {
 		t.Errorf("laptop is %+v, want the reason and no settings", laptop)
 	}
@@ -163,7 +163,7 @@ func TestTheSettingsAPIGivesAnOfflineMachinesReasonAndNoSettings(t *testing.T) {
 
 func TestChangingSettingsSendsOnlyWhatChanged(t *testing.T) {
 	ops := newManaged()
-	s := open(t, ops, defaults())
+	s := open(t, ops)
 	var fields []map[string]string
 	for _, v := range ops.settings["desk"].Values() {
 		field := map[string]string{"name": v.Name, "value": v.Value, "was": v.Value}
@@ -184,7 +184,7 @@ func TestChangingSettingsSendsOnlyWhatChanged(t *testing.T) {
 
 func TestSavingUnchangedSettingsSendsNothing(t *testing.T) {
 	ops := newManaged()
-	s := open(t, ops, defaults())
+	s := open(t, ops)
 	fields := []map[string]string{{"name": "run_limit", "value": "none", "was": "none"}}
 	status, body := s.act(t, "/api/machines/settings", map[string]any{"machine": "desk", "settings": fields})
 	if status != http.StatusOK || strings.TrimSpace(body) != `{"notice":"Nothing changed for desk."}` || len(ops.changes) != 0 {
@@ -194,7 +194,7 @@ func TestSavingUnchangedSettingsSendsNothing(t *testing.T) {
 
 func TestPauseAndResumeChangeTheSetting(t *testing.T) {
 	ops := newManaged()
-	s := open(t, ops, defaults())
+	s := open(t, ops)
 	if status, body := s.act(t, "/api/machines/pause", map[string]any{"machine": "desk", "paused": true}); status != http.StatusOK || strings.TrimSpace(body) != `{"notice":"Paused desk."}` {
 		t.Errorf("pausing answered %d %q", status, body)
 	}
@@ -210,7 +210,7 @@ func TestPauseAndResumeChangeTheSetting(t *testing.T) {
 }
 
 func TestChangingAnOfflineMachineSaysWhy(t *testing.T) {
-	s := open(t, newManaged(), defaults())
+	s := open(t, newManaged())
 	reason := "the Machine laptop is offline, and its settings live on it"
 	if status, body := s.act(t, "/api/machines/pause", map[string]any{"machine": "laptop", "paused": true}); status != http.StatusConflict || strings.TrimSpace(body) != reason {
 		t.Errorf("pausing an offline Machine answered %d %q", status, body)
@@ -232,7 +232,7 @@ func check(t *testing.T, s session, name string) api.MachineCheck {
 }
 
 func TestTheSuggestionsAPIGivesMachinesToAdd(t *testing.T) {
-	s := open(t, newManaged(), defaults())
+	s := open(t, newManaged())
 	status, body := s.get(t, "/api/machines/suggestions")
 	want := `{"machines":[{"name":"attic","from":["SSH config"],"offline":false}],"notes":[],"problem":""}`
 	if status != http.StatusOK || strings.TrimSpace(body) != want {
@@ -242,7 +242,7 @@ func TestTheSuggestionsAPIGivesMachinesToAdd(t *testing.T) {
 
 func TestAddingAMachineWaitsForApproval(t *testing.T) {
 	ops := newManaged()
-	s := open(t, ops, fromTerminal())
+	s := open(t, ops)
 	c := check(t, s, "attic")
 	if c.Machine != "attic" || c.System != "Linux x86_64" || !slices.Equal(c.Tools, []api.Tool{{Name: "bash", Found: true}}) || c.Install == nil || !c.Approvable || c.Problem != "" {
 		t.Fatalf("checking attic answered %+v", c)
@@ -264,7 +264,7 @@ func TestAddingAMachineWaitsForApproval(t *testing.T) {
 
 func TestDecliningAMachineInstallsNothing(t *testing.T) {
 	ops := newManaged()
-	s := open(t, ops, fromTerminal())
+	s := open(t, ops)
 	check(t, s, "attic")
 	status, body := s.act(t, "/api/machines/decline", map[string]string{"machine": "attic"})
 	if status != http.StatusOK || strings.TrimSpace(body) != `{"notice":"Nothing installed; attic is not in the Pool."}` {
@@ -281,7 +281,7 @@ func TestDecliningAMachineInstallsNothing(t *testing.T) {
 func TestAMachineWithProblemsCantBeApproved(t *testing.T) {
 	ops := newManaged()
 	ops.problems = []string{"rsync is missing on attic"}
-	s := open(t, ops, fromTerminal())
+	s := open(t, ops)
 	c := check(t, s, "attic")
 	if c.Approvable || c.Problem != "ibx can't add attic: rsync is missing on attic" || c.Install != nil {
 		t.Errorf("checking attic answered %+v", c)
@@ -292,7 +292,7 @@ func TestAMachineWithProblemsCantBeApproved(t *testing.T) {
 }
 
 func TestAMachineThatCantBeCheckedSaysWhy(t *testing.T) {
-	s := open(t, newManaged(), fromTerminal())
+	s := open(t, newManaged())
 	status, body := s.act(t, "/api/machines/check", map[string]string{"machine": "unreachable"})
 	if status != http.StatusConflict || strings.TrimSpace(body) != "ssh: Could not resolve hostname unreachable" {
 		t.Errorf("checking an unreachable Machine answered %d %q", status, body)
@@ -301,7 +301,7 @@ func TestAMachineThatCantBeCheckedSaysWhy(t *testing.T) {
 
 func TestRemovingAndForgettingAMachine(t *testing.T) {
 	ops := newManaged()
-	s := open(t, ops, defaults())
+	s := open(t, ops)
 	status, body := s.act(t, "/api/machines/remove", map[string]any{"machine": "desk", "forget": false})
 	if status != http.StatusOK || strings.TrimSpace(body) != `{"notice":"Removed desk with its Mirrors and helper."}` {
 		t.Errorf("removing desk answered %d %q", status, body)
@@ -312,21 +312,5 @@ func TestRemovingAndForgettingAMachine(t *testing.T) {
 	}
 	if want := []string{"remove desk", "forget laptop"}; !slices.Equal(ops.removed, want) {
 		t.Errorf("removed %v, want %v", ops.removed, want)
-	}
-}
-
-func TestADashboardWithoutATerminalChecksButAddsNoMachine(t *testing.T) {
-	t.Parallel()
-	ops := newManaged()
-	s := open(t, ops, defaults())
-	if c := check(t, s, "attic"); c.Approvable || c.Install == nil {
-		t.Errorf("checking attic answered %+v", c)
-	}
-	status, body := s.act(t, "/api/machines/add", map[string]string{"machine": "attic"})
-	if status != http.StatusForbidden || !strings.Contains(body, "started without an interactive terminal") || !strings.Contains(body, "ibx machine add NAME") {
-		t.Errorf("adding attic answered %d %q, want %d naming the command", status, body, http.StatusForbidden)
-	}
-	if len(ops.added) != 0 || !slices.Equal(ops.declined, []string{"attic"}) {
-		t.Errorf("added %v and declined %v, want only attic declined", ops.added, ops.declined)
 	}
 }

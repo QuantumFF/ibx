@@ -1,7 +1,6 @@
 package dashboard
 
 import (
-	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -36,15 +35,15 @@ func (s *Server) projectRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/projects/settings", act(func(r api.SaveSettings) (string, error) {
 		return s.ops.SaveSettings(r.Checkout, []byte(strings.ReplaceAll(r.Settings, "\r\n", "\n")))
 	}))
-	mux.Handle("POST /api/projects/secrets/set", s.inTerminal(errors.New(refusedWithoutTerminal("save Project Secrets", "ibx secret set NAME")), act(func(r api.SetSecret) (string, error) {
+	mux.HandleFunc("POST /api/projects/secrets/set", act(func(r api.SetSecret) (string, error) {
 		return s.ops.SetSecret(r.Project, r.Name, r.Value)
-	})))
+	}))
 	mux.HandleFunc("POST /api/projects/secrets/delete", act(func(r api.DeleteSecret) (string, error) {
 		return s.ops.DeleteSecret(r.Project, r.Name)
 	}))
-	mux.Handle("POST /api/projects/permissions/allow", s.inTerminal(errors.New(refusedWithoutTerminal("give permissions", "ibx permission allow MACHINE")), act(func(r api.ChangePermission) (string, error) {
+	mux.HandleFunc("POST /api/projects/permissions/allow", act(func(r api.ChangePermission) (string, error) {
 		return s.ops.Allow(r.Project, r.Machine)
-	})))
+	}))
 	mux.HandleFunc("POST /api/projects/permissions/withdraw", act(func(r api.ChangePermission) (string, error) {
 		return s.ops.Withdraw(r.Project, r.Machine)
 	}))

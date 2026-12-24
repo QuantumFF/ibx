@@ -1,15 +1,9 @@
 package main_test
 
 import (
-	"bufio"
-	"io"
-	"net/http"
-	"net/http/cookiejar"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -45,74 +39,46 @@ func (o opener) links(t *testing.T) string {
 	return string(got)
 }
 
-func startDashboardWithoutTerminal(t *testing.T, sender *harness.Sender, ibx string, env []string, args ...string) string {
-	t.Helper()
-	cmd := sender.Command(ibx, append([]string{"dashboard"}, args...)...)
-	cmd.Env = append(cmd.Env, env...)
-	out, err := cmd.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-	first, err := bufio.NewReader(out).ReadString('\n')
-	link := regexp.MustCompile(`http://\S+`).FindString(first)
-	if err != nil || link == "" {
-		t.Fatalf("ibx dashboard %v printed %q, want a link: %v", args, first, err)
-	}
-	return link
-}
-
-func TestTheDashboardOpensABrowserWithoutATerminalOnlyWhenAsked(t *testing.T) {
+func TestTheDashboardOpensABrowserWithoutATerminalOnlyWhenAskedAndNeverPairsIt(t *testing.T) {
 	t.Parallel()
 	ibx := harness.BuildIBX(t, "")
 	sender := harness.NewSender(t)
 	o := newOpener(t)
 	path := "PATH=" + o.dir + string(os.PathListSeparator) + os.Getenv("PATH")
 	display := []string{path, "DISPLAY=:99", "WAYLAND_DISPLAY="}
-
-	link := startDashboardWithoutTerminal(t, sender, ibx, display, "--open")
-	waitUntil(t, "xdg-open to get the link", 10*time.Second, func() bool { return o.links(t) != "" })
-	if got := o.links(t); got != link+"\n" {
-		t.Errorf("ibx dashboard --open gave xdg-open %q, want %q", got, link+"\n")
+	dashboard := func(env []string, args ...string) (int, string, string) {
+		cmd := sender.Command(ibx, append([]string{"dashboard"}, args...)...)
+		cmd.Env = append(cmd.Env, env...)
+		return run(t, cmd)
 	}
 
-	jar, _ := cookiejar.New(nil)
-	c := &http.Client{Jar: jar}
-	resp, err := c.Get(link)
-	if err != nil {
-		t.Fatal(err)
+	if exit, _, stderr := dashboard(display, "--open"); exit != ibxFailure || !strings.Contains(stderr, "ibx service install") {
+		t.Errorf("without the service ibx dashboard exited %d with %q, want how to start it", exit, stderr)
 	}
-	_ = resp.Body.Close()
-	u, _ := url.Parse(link)
-	root := u.Scheme + "://" + u.Host
-	req, _ := http.NewRequest(http.MethodPost, root+"/api/approvals/approve", strings.NewReader(`{"id":"sudo-0123456789ab","answer":"y"}`))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Origin", root)
-	resp, err = c.Do(req)
-	if err != nil {
-		t.Fatal(err)
+	d := startService(t, sender, ibx)
+	exit, out, stderr := dashboard(display, "--open")
+	if exit != 0 || strings.Contains(out, "#") || !strings.Contains(out, "ibx pair") {
+		t.Errorf("ibx dashboard --open exited %d and printed %q, want the plain address and how to pair\nstderr %q", exit, out, stderr)
 	}
-	refusal, err := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if resp.StatusCode != http.StatusForbidden || !strings.Contains(string(refusal), "started without an interactive terminal") || !strings.Contains(string(refusal), "ibx approve NAME") {
-		t.Errorf("a dashboard opened with --open and no terminal answered an approval with %d %q, want %d and how to approve in a terminal", resp.StatusCode, refusal, http.StatusForbidden)
+	waitUntil(t, "xdg-open to get the address", 10*time.Second, func() bool { return o.links(t) != "" })
+	if got := o.links(t); got != d.root+"\n" {
+		t.Errorf("ibx dashboard --open gave xdg-open %q, want %q", got, d.root+"\n")
 	}
 
-	if err := os.Remove(o.opened); err != nil {
-		t.Fatal(err)
-	}
-	startDashboardWithoutTerminal(t, sender, ibx, display)
-	startDashboardWithoutTerminal(t, sender, ibx, []string{path, "DISPLAY=", "WAYLAND_DISPLAY="}, "--open")
-	time.Sleep(2 * time.Second)
+	remove(t, o.dir, "opened")
+	dashboard(display)
+	dashboard([]string{path, "DISPLAY=", "WAYLAND_DISPLAY="}, "--open")
+	time.Sleep(time.Second)
 	if got := o.links(t); got != "" {
 		t.Errorf("xdg-open got %q from a plain ibx dashboard or from --open without a display, want nothing", got)
 	}
+
+	cmd := sender.Command(ibx, "dashboard")
+	cmd.Env = append(cmd.Env, display...)
+	if exit, output, err := harness.StartInTerminal(t, cmd).Wait(); err != nil || exit != 0 {
+		t.Fatalf("ibx dashboard in a terminal exited %d: %v\n%s", exit, err, output)
+	}
+	waitUntil(t, "xdg-open to get the pairing link", 10*time.Second, func() bool { return pairingLink.MatchString(o.links(t)) })
 }
 
 type desktopEntry struct {

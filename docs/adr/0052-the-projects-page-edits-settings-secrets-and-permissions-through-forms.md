@@ -16,7 +16,7 @@ The page lists the Project Secrets the settings of any of the Project's Checkout
 
 ## Permissions
 
-The page lists each Machine of the Pool with whether the Project is allowed there, and the Withheld Files each Checkout has, which the terminal shows before it asks. Each has a switch that posts to `/api/projects/permissions/allow` or `/withdraw`. Boxes with an Allow or Withdraw button each came first, and five of them outweighed everything else on the page. Withdrawing deletes the copies from every Mirror of the Project on that Machine with the same function as `ibx permission withdraw`, and says what it deleted. The terminal gives a permission only in an interactive terminal, and the page gives one, or saves a Project Secret, only when a terminal started the dashboard ([ADR 0051](0051-the-dashboard-gives-approvals-only-when-a-terminal-started-it.md)).
+The page lists each Machine of the Pool with whether the Project is allowed there, and the Withheld Files each Checkout has, which the terminal shows before it asks. Each has a switch that posts to `/api/projects/permissions/allow` or `/withdraw`. Boxes with an Allow or Withdraw button each came first, and five of them outweighed everything else on the page. Withdrawing deletes the copies from every Mirror of the Project on that Machine with the same function as `ibx permission withdraw`, and says what it deleted. The terminal gives a permission only in an interactive terminal, and the page only to a Paired Device ([ADR 0057](0057-the-dashboard-is-a-background-service-that-paired-devices-reach-over-tailscale.md)).
 
 ## Typed text and live data
 

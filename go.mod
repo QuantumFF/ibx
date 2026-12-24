@@ -7,6 +7,7 @@ require (
 	github.com/chromedp/chromedp v0.24.8
 	github.com/zalando/go-keyring v0.2.9
 	mvdan.cc/sh/v3 v3.15.0
+	rsc.io/qr v0.2.0
 )
 
 require (

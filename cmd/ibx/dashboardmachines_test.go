@@ -142,8 +142,8 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 	s := &senderOnly{ibx: harness.BuildIBX(t, ""), sender: harness.NewSender(t, m)}
 	s.sender.NoticeCutsWithin(t, 3*time.Second)
 	s.sender.Pause(t, s.ibx)
-	d := startDashboardInTerminal(t, s.sender, s.ibx)
-	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/machines?add=true")), chromedp.WaitVisible(chromedp.ID("add-name"))); err != nil {
+	d := startDashboard(t, ctx, s.sender, s.ibx)
+	if err := chromedp.Do(ctx, chromedp.Navigate(d.page("/machines?add=true")), chromedp.WaitVisible(chromedp.ID("add-name"))); err != nil {
 		t.Fatalf("opening the Machines page: %v", err)
 	}
 
@@ -426,35 +426,5 @@ func TestTheDashboardAddsChangesAndRemovesAMachine(t *testing.T) {
 	}
 	if said, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.getElementById("notice").textContent`)); err != nil || said != "" {
 		t.Errorf("back on the Machines page the status line says %q, want it cleared when the page changed: %v", said, err)
-	}
-}
-
-func TestADashboardWithoutATerminalChecksAMachineButDoesntAddIt(t *testing.T) {
-	t.Parallel()
-	ctx := openBrowser(t)
-	m := harness.StartMachines(t, 1)[0]
-	s := &senderOnly{ibx: harness.BuildIBX(t, ""), sender: harness.NewSender(t, m)}
-	d := startDashboard(t, s.sender, s.ibx)
-	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/machines?add=true")), chromedp.WaitVisible(chromedp.ID("add-name"))); err != nil {
-		t.Fatalf("opening the Machines page: %v", err)
-	}
-	if check := checkFromPage(t, ctx, m.Name); !strings.Contains(check, "What ibx will install") {
-		t.Errorf("the check says %q, want what ibx would install", check)
-	}
-	page, err := chromedp.Run(ctx, chromedp.Text(chromedp.ID("content")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"started without an interactive terminal", "ibx machine add " + m.Name} {
-		if !strings.Contains(page, want) {
-			t.Errorf("the page doesn't say %q\n%s", want, page)
-		}
-	}
-	if n, err := chromedp.Run(ctx, chromedp.Evaluate[int](`document.querySelectorAll("#approve-add, #decline-add").length`)); err != nil || n != 0 {
-		t.Errorf("the page offers %d buttons that add the Machine: %v", n, err)
-	}
-	checkAccessibility(t, ctx, 1280, 900)
-	if inList(machineList(t, s.ibx, s.sender), m.Name) {
-		t.Error("the Machine joined the Pool from a dashboard without a terminal")
 	}
 }

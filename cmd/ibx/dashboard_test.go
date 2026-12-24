@@ -1,10 +1,10 @@
 package main_test
 
 import (
-	"bufio"
 	"context"
 	_ "embed"
-	"net/url"
+	"fmt"
+
 	"os"
 	"os/exec"
 	"regexp"
@@ -55,68 +55,88 @@ func openBrowser(t *testing.T) context.Context {
 }
 
 type dashboardProcess struct {
-	cmd  *exec.Cmd
-	link string
+	root string
 	done chan error
 }
 
-func startDashboard(t *testing.T, sender *harness.Sender, ibx string) *dashboardProcess {
+var pairingLink = regexp.MustCompile(`https?://\S+/pair#\S+`)
+
+func choosePort(t *testing.T, sender *harness.Sender, ibx string) int {
 	t.Helper()
-	cmd := sender.Command(ibx, "dashboard")
-	out, err := cmd.StdoutPipe()
-	if err != nil {
+	exit, out, stderr := run(t, sender.Command(ibx, "dirs"))
+	config, _, ok := strings.Cut(strings.TrimPrefix(out, "config "), "\n")
+	if exit != 0 || !ok {
+		t.Fatalf("ibx dirs exited %d and printed %q\nstderr %q", exit, out, stderr)
+	}
+	if err := os.MkdirAll(config, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	port := freePort(t)
+	write(t, config, "dashboard.json", fmt.Sprintf(`{"port": %d}`, port))
+	return port
+}
+
+func startService(t *testing.T, sender *harness.Sender, ibx string) *dashboardProcess {
+	t.Helper()
+	port := choosePort(t, sender, ibx)
+	cmd := sender.Command(ibx, "service", "run")
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
+	d := &dashboardProcess{root: fmt.Sprintf("http://127.0.0.1:%d", port), done: make(chan error, 1)}
 	ended := make(chan struct{})
-	t.Cleanup(func() {
-		_ = cmd.Process.Kill()
-		<-ended
-	})
-	first, err := bufio.NewReader(out).ReadString('\n')
-	link := regexp.MustCompile(`http://\S+`).FindString(first)
-	d := &dashboardProcess{cmd: cmd, link: link, done: make(chan error, 1)}
 	go func() {
 		d.done <- cmd.Wait()
 		close(ended)
 	}()
-	if err != nil || link == "" {
-		t.Fatalf("ibx dashboard printed %q, want a link: %v", first, err)
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		<-ended
+	})
+	waitForService(t, sender, ibx)
+	return d
+}
+
+func waitForService(t *testing.T, sender *harness.Sender, ibx string) {
+	t.Helper()
+	waitUntil(t, "the dashboard's service to run", 20*time.Second, func() bool {
+		_, out, _ := run(t, sender.Command(ibx, "service", "status"))
+		return hasLine(out, "running yes")
+	})
+}
+
+func inPlainTerminal(t *testing.T, sender *harness.Sender, ibx string, args ...string) (int, string) {
+	t.Helper()
+	cmd := sender.Command(ibx, args...)
+	cmd.Env = append(cmd.Env, "DISPLAY=", "WAYLAND_DISPLAY=")
+	exit, output, err := harness.StartInTerminal(t, cmd).Wait()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return exit, output
+}
+
+func newPairingLink(t *testing.T, sender *harness.Sender, ibx string) string {
+	t.Helper()
+	exit, output := inPlainTerminal(t, sender, ibx, "dashboard")
+	link := pairingLink.FindString(output)
+	if exit != 0 || link == "" {
+		t.Fatalf("ibx dashboard in a terminal exited %d and printed no pairing link:\n%s", exit, output)
+	}
+	return link
+}
+
+func startDashboard(t *testing.T, ctx context.Context, sender *harness.Sender, ibx string) *dashboardProcess {
+	t.Helper()
+	d := startService(t, sender, ibx)
+	if err := chromedp.Do(ctx, chromedp.Navigate(newPairingLink(t, sender, ibx)), chromedp.WaitVisible(chromedp.ID("live-state"))); err != nil {
+		t.Fatalf("pairing the browser: %v", err)
 	}
 	return d
 }
 
-func startDashboardInTerminal(t *testing.T, sender *harness.Sender, ibx string) *dashboardProcess {
-	t.Helper()
-	cmd := sender.Command(ibx, "dashboard")
-	cmd.Env = append(cmd.Env, "DISPLAY=", "WAYLAND_DISPLAY=")
-	term := harness.StartInTerminal(t, cmd)
-	term.WaitFor(t, "It stops")
-	link := regexp.MustCompile(`http://\S+`).FindString(term.Output())
-	if link == "" {
-		t.Fatalf("ibx dashboard printed no link:\n%s", term.Output())
-	}
-	return &dashboardProcess{link: link}
-}
-
-func (d *dashboardProcess) page(t *testing.T, path string) string {
-	t.Helper()
-	link, err := url.Parse(d.link)
-	if err != nil {
-		t.Fatal(err)
-	}
-	at, err := url.Parse(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	query := link.Query()
-	for name, values := range at.Query() {
-		query[name] = values
-	}
-	link.Path, link.RawQuery = at.Path, query.Encode()
-	return link.String()
+func (d *dashboardProcess) page(path string) string {
+	return d.root + path
 }
 
 type shownRun struct {
@@ -285,7 +305,7 @@ func choosePeriod(t *testing.T, ctx context.Context) {
 	})
 }
 
-func TestTheDashboardShowsWhatTheTerminalReportsAndStopsWhenClosed(t *testing.T) {
+func TestTheDashboardShowsWhatTheTerminalReportsAndKeepsRunningWhenClosed(t *testing.T) {
 	t.Parallel()
 	ctx := openBrowser(t)
 	s := newSenderOnly(t)
@@ -301,8 +321,8 @@ func TestTheDashboardShowsWhatTheTerminalReportsAndStopsWhenClosed(t *testing.T)
 		t.Fatalf("ibx status reported %+v, want the Sender with the Run %q", terminal, sleep)
 	}
 
-	d := startDashboard(t, s.sender, s.ibx)
-	if err := chromedp.Do(ctx, chromedp.Navigate(d.link), chromedp.WaitVisible(chromedp.CSS("[data-run]"))); err != nil {
+	d := startDashboard(t, ctx, s.sender, s.ibx)
+	if err := chromedp.Do(ctx, chromedp.Navigate(d.page("/")), chromedp.WaitVisible(chromedp.CSS("[data-run]"))); err != nil {
 		t.Fatalf("opening the dashboard: %v", err)
 	}
 	page, err := chromedp.Run(ctx, chromedp.Evaluate[[]shownMachine](readMachines))
@@ -355,7 +375,7 @@ func TestTheDashboardShowsWhatTheTerminalReportsAndStopsWhenClosed(t *testing.T)
 	}
 
 	choosePeriod(t, ctx)
-	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/?period=fortnight"))); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Navigate(d.page("/?period=fortnight"))); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, "an unknown period to show the 24 hours the server counted", 10*time.Second, func() bool {
@@ -372,10 +392,7 @@ func TestTheDashboardShowsWhatTheTerminalReportsAndStopsWhenClosed(t *testing.T)
 	}
 	select {
 	case err := <-d.done:
-		if err != nil {
-			t.Errorf("ibx dashboard ended with %v", err)
-		}
-	case <-time.After(30 * time.Second):
-		t.Fatal("ibx dashboard still runs 30 seconds after the page closed")
+		t.Errorf("the dashboard stopped after its page closed: %v", err)
+	case <-time.After(3 * time.Second):
 	}
 }

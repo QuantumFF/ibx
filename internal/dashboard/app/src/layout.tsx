@@ -2,7 +2,15 @@ import { Link, Outlet, useRouterState } from "@tanstack/react-router"
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu"
 import { Ellipsis } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
-import { type Alert, gathered, type Past, poolAlerts, RaiseContext, Tray } from "./alerts"
+import {
+  type Alert,
+  gathered,
+  type Past,
+  poolAlerts,
+  RaiseContext,
+  Tray,
+  updateAlerts,
+} from "./alerts"
 import type { Pool } from "./api.gen"
 import { cn } from "./cn"
 import { count } from "./format"
@@ -10,6 +18,7 @@ import { type Live, useLiveWhileVisible } from "./live"
 import { type Notice, NoticeContext, StatusLine } from "./notice"
 import { type Page, pageAt, pages } from "./pages"
 import { PoolContext } from "./pool-context"
+import { useSession } from "./session"
 
 const tab =
   "relative flex min-w-0 flex-col items-center gap-1 rounded-lg px-1 py-1.5 text-[0.6875rem] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring data-[here=true]:text-foreground lg:flex-row lg:gap-3 lg:px-3 lg:py-2 lg:text-sm lg:hover:bg-accent/60 lg:data-[here=true]:bg-accent lg:data-[here=true]:font-medium [&>svg]:size-5 [&>svg]:shrink-0 lg:[&>svg]:size-4"
@@ -121,6 +130,7 @@ function PoolState({ pool }: { pool: Live<Pool> }) {
 export function Layout() {
   const path = useRouterState({ select: (s) => s.location.pathname })
   const here = pageAt(path)
+  const { updated } = useSession()
   const pool = useLiveWhileVisible<Pool>("/api/pool")
   const [notice, setNotice] = useState<{ path: string; notice: Notice }>()
   const [past, setPast] = useState<Past[]>([])
@@ -154,7 +164,11 @@ export function Layout() {
           <div className="contents lg:flex lg:items-center lg:justify-between lg:pr-1">
             <p className="font-mono text-lg font-semibold tracking-tight lg:px-3">ibx</p>
             <Tray
-              alerts={gathered([...poolAlerts(pool), ...Object.values(raised)])}
+              alerts={gathered([
+                ...poolAlerts(pool),
+                ...updateAlerts(updated),
+                ...Object.values(raised),
+              ])}
               past={past}
               className="max-lg:order-last max-lg:ml-3"
             />

@@ -109,8 +109,8 @@ function Installed({ state }: { state: State }) {
         <div className="grid gap-2">
           {stale && (
             <p data-restart>
-              This dashboard still runs <Build id={state.running} />. Start{" "}
-              <code className="font-mono">ibx dashboard</code> again to use the installed build.
+              This dashboard still runs <Build id={state.running} />. It restarts by itself within a
+              minute to use the installed build.
             </p>
           )}
           {state.problem && (

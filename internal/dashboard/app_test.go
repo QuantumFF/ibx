@@ -84,7 +84,7 @@ func quiet(t *testing.T, events <-chan event, d time.Duration) {
 const appPolicy = "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
 
 func TestTheAppAnswersItsPagesWithItsShell(t *testing.T) {
-	s := open(t, newWaitingPool(), defaults())
+	s := open(t, newWaitingPool())
 	resp, err := s.client.Get(s.root + "/queue")
 	if err != nil {
 		t.Fatal(err)
@@ -102,7 +102,7 @@ func TestTheAppAnswersItsPagesWithItsShell(t *testing.T) {
 }
 
 func TestEveryPagePathOpensTheAppsShell(t *testing.T) {
-	s := open(t, newWaitingPool(), defaults())
+	s := open(t, newWaitingPool())
 	shell := s.page(t, "/")
 	for _, path := range []string{"/queue", "/approvals", "/runs", "/run?id=a1", "/machines", "/projects", "/updates"} {
 		if body := s.page(t, path); body != shell {
@@ -112,7 +112,7 @@ func TestEveryPagePathOpensTheAppsShell(t *testing.T) {
 }
 
 func TestTheServerRenderedDashboardIsGone(t *testing.T) {
-	s := open(t, newWaitingPool(), fromTerminal())
+	s := open(t, newWaitingPool())
 	for _, gone := range []struct{ method, path string }{
 		{http.MethodGet, "/static/style.css"},
 		{http.MethodGet, "/static/live.js"},
@@ -141,19 +141,9 @@ func TestTheServerRenderedDashboardIsGone(t *testing.T) {
 	}
 }
 
-func TestTheAppsRoutesNeedTheSecret(t *testing.T) {
-	s := serveWith(t, newWaitingPool(), defaults())
-	root := base(t, s.server.Link())
-	for _, path := range []string{"/queue", "/assets/index.js", "/api/queue", "/events?api=/api/queue"} {
-		if status, _ := get(t, browser(t), root+path, nil); status != http.StatusForbidden {
-			t.Errorf("%s without the secret answered %d, want %d", path, status, http.StatusForbidden)
-		}
-	}
-}
-
 func TestTheEventsStreamSendsAnAPIsJSONOnlyWhenItChanges(t *testing.T) {
 	p := newWaitingPool()
-	s := open(t, p, defaults())
+	s := open(t, p)
 	events := s.stream(t, "/events?api=/api/queue")
 	first := next(t, events)
 	var queue []struct {
@@ -177,7 +167,7 @@ func TestTheEventsStreamSendsAnAPIsJSONOnlyWhenItChanges(t *testing.T) {
 func TestTheEventsStreamSaysWhatWentWrong(t *testing.T) {
 	p := newWaitingPool()
 	p.trouble = errors.New("tower didn't answer")
-	s := open(t, p, defaults())
+	s := open(t, p)
 	events := s.stream(t, "/events?api=/api/queue")
 	got := []event{next(t, events), next(t, events)}
 	if got[0].name != "data" || !strings.Contains(got[0].data, `"run":"aa"`) {
@@ -195,43 +185,10 @@ func TestTheEventsStreamSaysWhatWentWrong(t *testing.T) {
 }
 
 func TestTheEventsStreamRefusesWhatIsNotAnAPI(t *testing.T) {
-	s := open(t, newWaitingPool(), defaults())
+	s := open(t, newWaitingPool())
 	for _, path := range []string{"/events?api=/api/nothing", "/events?api=/queue"} {
 		if status, _ := s.get(t, path); status != http.StatusNotFound {
 			t.Errorf("%s answered %d, want %d", path, status, http.StatusNotFound)
 		}
-	}
-}
-
-func TestTheServerStopsWhenTheAppCloses(t *testing.T) {
-	o := defaults()
-	o.Linger = 100 * time.Millisecond
-	served := serveWith(t, newWaitingPool(), o)
-	c := browser(t)
-	get(t, c, served.server.Link(), nil)
-	s := session{client: c, root: base(t, served.server.Link())}
-	ctx, cancel := context.WithCancel(context.Background())
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, s.root+"/events?api=/api/queue", nil)
-	resp, err := c.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if line, err := bufio.NewReader(resp.Body).ReadString('\n'); err != nil || line != "event: data\n" {
-		t.Fatalf("the events stream began with %q: %v", line, err)
-	}
-	select {
-	case err := <-served.done:
-		t.Fatalf("the server stopped while the app was open: %v", err)
-	case <-time.After(500 * time.Millisecond):
-	}
-	cancel()
-	_ = resp.Body.Close()
-	select {
-	case err := <-served.done:
-		if err != nil {
-			t.Errorf("Serve: %v", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the server still runs after the app closed")
 	}
 }

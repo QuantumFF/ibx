@@ -40,7 +40,7 @@ func (s *Server) machineRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/machines/settings", act(s.changeSettings))
 	mux.HandleFunc("POST /api/machines/pause", act(s.pause))
 	mux.HandleFunc("POST /api/machines/check", ask(s.checkMachine))
-	mux.Handle("POST /api/machines/add", s.inTerminal(errors.New(refusedWithoutTerminal("add Machines", "ibx machine add NAME")), act(s.addMachine)))
+	mux.HandleFunc("POST /api/machines/add", act(s.addMachine))
 	mux.HandleFunc("POST /api/machines/decline", act(s.declineMachine))
 	mux.HandleFunc("POST /api/machines/remove", act(s.removeMachine))
 }
@@ -67,10 +67,6 @@ func (s *Server) checkMachine(r api.NamedMachine) (api.MachineCheck, error) {
 	if err := report.Ready(); err != nil {
 		s.ops.DeclineMachine(report)
 		v.Problem = err.Error()
-		return v, nil
-	}
-	if !s.options.Approve {
-		s.ops.DeclineMachine(report)
 		return v, nil
 	}
 	s.checks.put(report)

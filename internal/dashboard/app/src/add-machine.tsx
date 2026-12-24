@@ -8,8 +8,7 @@ import { cn } from "./cn"
 import { button, control, footer, primary } from "./controls"
 import { size } from "./format"
 import { controlRow, Group, SettingRow, smallRow } from "./rows"
-import { useTerminal } from "./terminal"
-import { Aside, Breakable, bar, card, Reason } from "./ui"
+import { Breakable, bar, card, Reason } from "./ui"
 
 function useSuggestions() {
   const [suggestions, setSuggestions] = useState<Suggestions>()
@@ -71,15 +70,7 @@ function InstallPlan({ install }: { install: Install }) {
   )
 }
 
-function CheckReport({
-  check,
-  terminal,
-  done,
-}: {
-  check: MachineCheck
-  terminal?: boolean
-  done: (added: boolean) => void
-}) {
+function CheckReport({ check, done }: { check: MachineCheck; done: (added: boolean) => void }) {
   const run = useAct()
   const request: NamedMachine = { machine: check.machine }
   const answer = async (path: string, added: boolean) => {
@@ -128,7 +119,7 @@ function CheckReport({
       </div>
       <div className={cn(bar, "grid gap-3 border-t")}>
         {check.problem && <p className="text-destructive">{check.problem}</p>}
-        {check.approvable && terminal && (
+        {check.approvable && (
           <p className={footer}>
             <Button
               id="decline-add"
@@ -146,19 +137,12 @@ function CheckReport({
             </Button>
           </p>
         )}
-        {!check.problem && terminal === false && (
-          <p>
-            Run <code className="font-mono">ibx machine add {check.machine}</code> in a terminal to
-            add it.
-          </p>
-        )}
       </div>
     </section>
   )
 }
 
 export function AddMachine({ added }: { added: (machine: string) => void }) {
-  const terminal = useTerminal()
   const suggestions = useSuggestions()
   const name = useRef<HTMLInputElement>(null)
   const [check, setCheck] = useState<MachineCheck>()
@@ -193,12 +177,6 @@ export function AddMachine({ added }: { added: (machine: string) => void }) {
   const notes = [...(suggestions?.notes ?? []), suggestions?.problem ?? ""].filter(Boolean)
   return (
     <div className="grid gap-4">
-      {terminal === false && (
-        <Aside>
-          This dashboard started without an interactive terminal, so it checks Machines but doesn't
-          add them. Use <code className="font-mono">ibx machine add NAME</code> in a terminal.
-        </Aside>
-      )}
       <div className={cn(card, "divide-y")}>
         <Group id="add-heading" title="Add a Machine">
           <form onSubmit={submit}>
@@ -268,7 +246,7 @@ export function AddMachine({ added }: { added: (machine: string) => void }) {
       <p role="status" className="sr-only">
         {check && verdict(check)}
       </p>
-      {check && <CheckReport check={check} terminal={terminal} done={done} />}
+      {check && <CheckReport check={check} done={done} />}
     </div>
   )
 }

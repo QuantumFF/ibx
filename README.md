@@ -34,9 +34,27 @@ ibx update status
 
 The Updates page of `ibx dashboard` does the same. Update only the computers you start Runs from: ibx copies its own build to the other Machines. When ibx finds `gh`, it also has it check that GitHub built the download from this repository's `main` branch.
 
+## The dashboard
+
+The dashboard shows every Machine and Run, and lets you approve commands that wait. It runs all the time as a systemd user service:
+
+```sh
+ibx service install    # start it now and whenever you log in
+ibx dashboard          # open it on this computer
+```
+
+To open it from your phone or another computer, connect both to your [Tailscale](https://tailscale.com) network and run these on the computer that runs the dashboard:
+
+```sh
+ibx service tailscale on    # serve it to your tailnet over HTTPS
+ibx pair                    # show a QR code and a link that let one browser in
+```
+
+A link works once, within 5 minutes. The Devices page lists the browsers you let in and removes them.
+
 ## Privacy
 
-ibx sends no usage data. It connects to your machines only through the `ssh` command it starts. `ibx update` starts `curl` to download from GitHub, and `gh` to check the signature.
+ibx sends no usage data. It connects to your machines only through the `ssh` command it starts. `ibx update` starts `curl` to download from GitHub, and `gh` to check the signature. `ibx service tailscale on` has Tailscale serve the dashboard to your own tailnet, and to nobody else.
 
 ## Licence
 

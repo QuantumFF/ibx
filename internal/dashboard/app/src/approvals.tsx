@@ -18,8 +18,7 @@ import { sentence } from "./format"
 import { InfoTip } from "./info"
 import { useLive } from "./live"
 import { SettingRow } from "./rows"
-import { useTerminal } from "./terminal"
-import { Aside, bar, card, code, Empty, Loading, PageHead, Path } from "./ui"
+import { bar, card, code, Empty, Loading, PageHead, Path } from "./ui"
 
 function Ask({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
   return (
@@ -99,7 +98,7 @@ function PasswordForm({ step }: { step: PasswordStep }) {
   )
 }
 
-function ApprovalCard({ approval, give }: { approval: Approval; give: boolean }) {
+function ApprovalCard({ approval }: { approval: Approval }) {
   const run = useAct()
   return (
     <li data-approval={approval.id} className={cn(card, "overflow-hidden")}>
@@ -115,66 +114,50 @@ function ApprovalCard({ approval, give }: { approval: Approval; give: boolean })
       <pre data-detail className={cn(code, "max-h-96 overflow-auto border-y")}>
         <code>{approval.detail}</code>
       </pre>
-      {!give && (
-        <p className={cn(bar, "text-muted-foreground")}>
-          In a terminal, run{" "}
-          <code className="font-mono text-foreground">ibx approve {approval.id}</code>
-        </p>
-      )}
-      {give && (
-        <p className={cn(bar, "flex flex-wrap gap-2 sm:flex-row-reverse")}>
-          {approval.choices.map((c, i) => {
-            const request: Approve = { id: approval.id, answer: c.answer }
-            return (
-              <Button
-                key={c.answer}
-                id={`approve-${approval.id}-${c.answer}`}
-                className={cn(i === 0 ? primary : button, "max-sm:w-full")}
-                onClick={() => run("/api/approvals/approve", request)}
-              >
-                {i === 0 && approval.machine && approval.choices.length > 1
-                  ? `Approve on ${approval.machine}`
-                  : c.label}
-                <span className="sr-only">: {approval.title}</span>
-              </Button>
-            )
-          })}
-        </p>
-      )}
+      <p className={cn(bar, "flex flex-wrap gap-2 sm:flex-row-reverse")}>
+        {approval.choices.map((c, i) => {
+          const request: Approve = { id: approval.id, answer: c.answer }
+          return (
+            <Button
+              key={c.answer}
+              id={`approve-${approval.id}-${c.answer}`}
+              className={cn(i === 0 ? primary : button, "max-sm:w-full")}
+              onClick={() => run("/api/approvals/approve", request)}
+            >
+              {i === 0 && approval.machine && approval.choices.length > 1
+                ? `Approve on ${approval.machine}`
+                : c.label}
+              <span className="sr-only">: {approval.title}</span>
+            </Button>
+          )
+        })}
+      </p>
     </li>
   )
 }
 
 export function Approvals() {
   const live = useLive<Waiting>("/api/approvals")
-  const terminal = useTerminal()
   const requests = live.data?.requests ?? []
-  const agents = terminal === false
   return (
     <>
       <PageHead
         title={
           <span id="waiting-heading" className="inline-flex items-center gap-2">
             Approvals
-            {!agents && (
-              <InfoTip id="about-approvals" name="Approvals">
-                What you approve is exactly the text shown. To refuse one, leave it: it keeps
-                waiting, and nothing that needs it runs.
-              </InfoTip>
-            )}
+            <InfoTip id="about-approvals" name="Approvals">
+              What you approve is exactly the text shown. To refuse one, leave it: it keeps waiting,
+              and nothing that needs it runs.
+            </InfoTip>
           </span>
         }
       />
       <div className="grid gap-4">
-        {agents && (
-          <Aside>
-            This dashboard started without an interactive terminal, so it only lists what waits.
-          </Aside>
-        )}
         <Trouble what="the approvals" live={live} />
         {!live.data && !live.problem && <Loading what="the approvals" />}
-        {terminal &&
-          live.data?.passwords.map((step) => <PasswordForm key={step.machine} step={step} />)}
+        {live.data?.passwords.map((step) => (
+          <PasswordForm key={step.machine} step={step} />
+        ))}
         {live.data && requests.length === 0 && (
           <section aria-label="Waiting for approval" className={card}>
             <Empty icon={ShieldCheck} title="Nothing waits for approval">
@@ -185,7 +168,7 @@ export function Approvals() {
         {requests.length > 0 && (
           <ul className="grid gap-4">
             {requests.map((a) => (
-              <ApprovalCard key={a.id} approval={a} give={terminal === true} />
+              <ApprovalCard key={a.id} approval={a} />
             ))}
           </ul>
         )}

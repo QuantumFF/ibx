@@ -4,9 +4,9 @@
 
 ## The flag
 
-`ibx dashboard --open` starts `xdg-open` with the link whenever `DISPLAY` or `WAYLAND_DISPLAY` is set, with or without a terminal. Plain `ibx dashboard` keeps the rule of ADR 0046, so an agent or a test that runs it gets no browser window. An agent's session often has a display set, since the agent runs inside a desktop session, so a display alone can't be the signal.
+`ibx dashboard --open` starts `xdg-open` with the address whenever `DISPLAY` or `WAYLAND_DISPLAY` is set, with or without a terminal. Plain `ibx dashboard` keeps the rule of ADR 0046, so an agent or a test that runs it gets no browser window. An agent's session often has a display set, since the agent runs inside a desktop session, so a display alone can't be the signal.
 
-`--open` doesn't change approvals. A dashboard started without a terminal gives none, as [ADR 0051](0051-the-dashboard-gives-approvals-only-when-a-terminal-started-it.md) requires, because an agent can run `ibx dashboard --open` too. Its pages say which command to run in a terminal instead.
+`--open` never pairs a browser unless standard input is a terminal ([ADR 0057](0057-the-dashboard-is-a-background-service-that-paired-devices-reach-over-tailscale.md)), because an agent can run `ibx dashboard --open` too. A browser that isn't paired is told to run `ibx pair`.
 
 ## The entry
 
