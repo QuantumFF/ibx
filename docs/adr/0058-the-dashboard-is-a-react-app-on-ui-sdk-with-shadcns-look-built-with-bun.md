@@ -30,7 +30,7 @@ The API sends durations as milliseconds in fields ending in `_ms`, and the page 
 
 ### Live data
 
-One stream serves every page: `/events?api=<path>` streams the answer of a `GET` API path, so a page shows exactly what its endpoint gives and has nothing to fetch first. The server reloads it every 2 seconds and sends a `data` event only when its JSON changed. When loading fails it sends a `problem` event with the reason, and an empty one when the problem goes away; a `data` event can come with it, because some answers, such as the Queue when one Machine doesn't answer, are partial rather than missing. A path the stream doesn't know answers 404. The server counts these streams to stop when the last page closes ([ADR 0046](0046-the-dashboard-answers-only-its-opening-link-and-stops-when-the-page-closes.md)).
+One stream serves every page: `/events?api=<path>` streams the answer of a `GET` API path, so a page shows exactly what its endpoint gives and has nothing to fetch first. The server reloads it every 2 seconds and sends a `data` event only when its JSON changed. When loading fails it sends a `problem` event with the reason, and an empty one when the problem goes away; a `data` event can come with it, because some answers, such as the Queue when one Machine doesn't answer, are partial rather than missing. A path the stream doesn't know answers 404. Browsers retry a dropped stream themselves but give up when a proxy answers for a server that is restarting, as `tailscale serve` does, so `useLive` opens a new one every 3 seconds.
 
 ### Actions
 
@@ -42,9 +42,9 @@ Same-origin `fetch` sends the page's `Origin`, and the guard refuses a `POST` wi
 
 An action keeps the focus where the person acted. A list item's React `key` and its controls' `id`s name the thing they act on, such as `move-up-<machine>-<run>`, so a reordered item moves with its focused button instead of being drawn again. A control that can't act is `disabled` with `focusableWhenDisabled`, which leaves it focusable with `aria-disabled`, as [ADR 0050](0050-the-queue-page-moves-runs-with-buttons-and-keeps-the-focus.md) explains. It dims its text or fill rather than the whole button, because the focus can stay on it, as on Move to first after the move, and a button drawn at half opacity draws its focus ring below 3:1.
 
-### The terminal rule
+### Pairing
 
-[ADR 0051](0051-the-dashboard-gives-approvals-only-when-a-terminal-started-it.md) lets only a dashboard started in a terminal approve, give a permission, save a Project Secret or add a Machine. `GET /api/dashboard` answers `api.Dashboard`, whose `terminal` says whether a terminal started it, and `useTerminal` reads it. It can't change while the server runs, so a page reads it once instead of over the stream, and draws no such control until it knows. Without a terminal the page hides those controls and names the command to run. On the server, `inTerminal` wraps the action's handler and answers 403 with the refusal before `act` reads the request, so the page shows it like any other failure.
+`GET /api/dashboard` answers 401 to a browser that isn't paired ([ADR 0057](0057-the-dashboard-is-a-background-service-that-paired-devices-reach-over-tailscale.md)). `usePairing` asks it when the app opens, when a stream drops and when an action is refused, and the app shows how to pair in place of every page. The answer also names the build, so a page notices an update.
 
 A `sudo` password travels only in the body of its action. It never goes in a URL, where history and the address bar would keep it, nor in the live JSON: the server keeps the question in memory, never the password. The server writes no request log. The field is uncontrolled, so a live update doesn't wipe what was typed, and a wrong password clears it for the next try.
 

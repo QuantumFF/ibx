@@ -2,13 +2,22 @@ import { Link, Outlet, useRouterState } from "@tanstack/react-router"
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu"
 import { Ellipsis } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
-import { type Alert, gathered, type Past, poolAlerts, RaiseContext, Tray } from "./alerts"
+import {
+  type Alert,
+  gathered,
+  type Past,
+  poolAlerts,
+  RaiseContext,
+  Tray,
+  updateAlerts,
+} from "./alerts"
 import type { Pool } from "./api.gen"
 import { cn } from "./cn"
 import { count } from "./format"
 import { type Live, useLiveWhileVisible } from "./live"
 import { type Notice, NoticeContext, StatusLine } from "./notice"
 import { type Page, pageAt, pages } from "./pages"
+import { usePairing } from "./pairing"
 import { PoolContext } from "./pool-context"
 
 const tab =
@@ -121,6 +130,7 @@ function PoolState({ pool }: { pool: Live<Pool> }) {
 export function Layout() {
   const path = useRouterState({ select: (s) => s.location.pathname })
   const here = pageAt(path)
+  const { updated } = usePairing()
   const pool = useLiveWhileVisible<Pool>("/api/pool")
   const [notice, setNotice] = useState<{ path: string; notice: Notice }>()
   const [past, setPast] = useState<Past[]>([])
@@ -154,7 +164,11 @@ export function Layout() {
           <div className="contents lg:flex lg:items-center lg:justify-between lg:pr-1">
             <p className="font-mono text-lg font-semibold tracking-tight lg:px-3">ibx</p>
             <Tray
-              alerts={gathered([...poolAlerts(pool), ...Object.values(raised)])}
+              alerts={gathered([
+                ...poolAlerts(pool),
+                ...updateAlerts(updated),
+                ...Object.values(raised),
+              ])}
               past={past}
               className="max-lg:order-last max-lg:ml-3"
             />

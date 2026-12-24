@@ -2,9 +2,6 @@ package main_test
 
 import (
 	"context"
-	"net/http"
-	"net/http/cookiejar"
-	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,7 +13,7 @@ import (
 
 func approvalsPage(t *testing.T, ctx context.Context, d *dashboardProcess) {
 	t.Helper()
-	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/approvals")), chromedp.WaitVisible(chromedp.CSS("#waiting-heading"))); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Navigate(d.page("/approvals")), chromedp.WaitVisible(chromedp.CSS("#waiting-heading"))); err != nil {
 		t.Fatalf("opening the Approvals page: %v", err)
 	}
 }
@@ -32,7 +29,7 @@ func TestTheDashboardApprovesSettingsThatWaitInAnyProject(t *testing.T) {
 		t.Fatal("the settings don't wait for approval")
 	}
 
-	approvalsPage(t, ctx, startDashboardInTerminal(t, p.sender, p.ibx))
+	approvalsPage(t, ctx, startDashboard(t, ctx, p.sender, p.ibx))
 	card := `[data-approval="` + id + `"]`
 	shown, err := chromedp.Run(ctx, chromedp.Text(chromedp.CSS(card+" [data-detail]")))
 	if err != nil {
@@ -41,44 +38,6 @@ func TestTheDashboardApprovesSettingsThatWaitInAnyProject(t *testing.T) {
 	if shown != strings.TrimRight(content, "\n") && shown != content {
 		t.Errorf("the page shows %q to approve, want the file's exact text %q", shown, content)
 	}
-	checkAccessibility(t, ctx, 1280, 900)
-	checkAccessibility(t, ctx, 360, 740)
-
-	if err := chromedp.Do(ctx, chromedp.Click(chromedp.CSS("#approve-"+id+"-y")), chromedp.WaitNotPresent(chromedp.CSS(card))); err != nil {
-		t.Fatalf("approving on the page: %v", err)
-	}
-	if notice := approvalNotice(t, ctx); notice != "Approved the Project settings." {
-		t.Errorf("after approving the page says %q", notice)
-	}
-	if got := p.mustIBX(p.checkout, "approvals"); got != "Nothing waits for approval.\n" {
-		t.Errorf("after approving on the page, ibx approvals says %q", got)
-	}
-	if got := p.mustIBX(p.checkout, "project", "status"); !strings.Contains(got, "was approved on this Sender") {
-		t.Errorf("after approving on the page, ibx project status says:\n%s", got)
-	}
-}
-
-func TestADashboardAnAgentStartedOnlyListsApprovals(t *testing.T) {
-	t.Parallel()
-	ctx := openBrowser(t)
-	p := newProject(t)
-	p.write(filepath.Join(p.checkout, "ibx.toml"), "os = \"linux\"\n")
-	id := p.waitingSettings()
-	d := startDashboard(t, p.sender, p.ibx)
-
-	approvalsPage(t, ctx, d)
-	if err := chromedp.Do(ctx, chromedp.WaitVisible(chromedp.CSS(`[data-approval="`+id+`"]`))); err != nil {
-		t.Fatal(err)
-	}
-	buttons, err := chromedp.Run(ctx, chromedp.Evaluate[int](`document.querySelectorAll("#content button, #content input").length`))
-	if err != nil || buttons != 0 {
-		t.Errorf("the page offers %d controls to approve with: %v", buttons, err)
-	}
-	text, err := chromedp.Run(ctx, chromedp.Text(chromedp.CSS("#content")))
-	if err != nil || !strings.Contains(text, "started without an interactive terminal") || !strings.Contains(text, "ibx approve "+id) {
-		t.Errorf("the page says %q, want how to approve in a terminal: %v", text, err)
-	}
-
 	alert := chromedp.CSS(`[data-alert] a[href="/approvals"]`)
 	if err := chromedp.Do(ctx, chromedp.Click(chromedp.ID("alerts")), chromedp.WaitVisible(alert)); err != nil {
 		t.Fatalf("opening the alerts: %v", err)
@@ -89,28 +48,17 @@ func TestADashboardAnAgentStartedOnlyListsApprovals(t *testing.T) {
 	checkAccessibility(t, ctx, 1280, 900)
 	checkAccessibility(t, ctx, 360, 740)
 
-	jar, _ := cookiejar.New(nil)
-	c := &http.Client{Jar: jar}
-	resp, err := c.Get(d.link)
-	if err != nil {
-		t.Fatal(err)
+	if err := chromedp.Do(ctx, chromedp.KeyEvent("\x1b"), chromedp.Click(chromedp.CSS("#approve-"+id+"-y")), chromedp.WaitNotPresent(chromedp.CSS(card))); err != nil {
+		t.Fatalf("approving on the page: %v", err)
 	}
-	_ = resp.Body.Close()
-	u, _ := url.Parse(d.link)
-	root := u.Scheme + "://" + u.Host
-	req, _ := http.NewRequest(http.MethodPost, root+"/api/approvals/approve", strings.NewReader(`{"id":"`+id+`","answer":"y"}`))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Origin", root)
-	resp, err = c.Do(req)
-	if err != nil {
-		t.Fatal(err)
+	if notice := approvalNotice(t, ctx); notice != "Approved the Project settings." {
+		t.Errorf("after approving the page says %q", notice)
 	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusForbidden {
-		t.Errorf("approving through a dashboard started without a terminal answered %d, want %d", resp.StatusCode, http.StatusForbidden)
+	if got := p.mustIBX(p.checkout, "approvals"); got != "Nothing waits for approval.\n" {
+		t.Errorf("after approving on the page, ibx approvals says %q", got)
 	}
-	if p.waitingSettings() != id {
-		t.Error("the settings no longer wait")
+	if got := p.mustIBX(p.checkout, "project", "status"); !strings.Contains(got, "was approved on this Sender") {
+		t.Errorf("after approving on the page, ibx project status says:\n%s", got)
 	}
 }
 
@@ -127,7 +75,7 @@ func TestTheDashboardApprovesASudoCommandAndKeepsThePassword(t *testing.T) {
 	}
 	id := p.waitingSudo(t)
 
-	approvalsPage(t, ctx, startDashboardInTerminal(t, p.sender, p.ibx))
+	approvalsPage(t, ctx, startDashboard(t, ctx, p.sender, p.ibx))
 	card := `[data-approval="` + id + `"]`
 	shown, err := chromedp.Run(ctx, chromedp.Text(chromedp.CSS(card+" [data-detail]")))
 	if err != nil || strings.TrimSpace(shown) != sudoCommand {

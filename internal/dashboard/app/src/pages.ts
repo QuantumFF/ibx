@@ -5,12 +5,21 @@ import {
   LayoutDashboard,
   ListOrdered,
   type LucideIcon,
+  MonitorSmartphone,
   Server,
   ShieldCheck,
 } from "lucide-react"
 
 export type Page = {
-  path: "/" | "/runs" | "/queue" | "/approvals" | "/machines" | "/projects" | "/updates"
+  path:
+    | "/"
+    | "/runs"
+    | "/queue"
+    | "/approvals"
+    | "/machines"
+    | "/projects"
+    | "/devices"
+    | "/updates"
   title: string
   icon: LucideIcon
   setup?: boolean
@@ -23,6 +32,7 @@ export const pages: Page[] = [
   { path: "/approvals", title: "Approvals", icon: ShieldCheck },
   { path: "/machines", title: "Machines", icon: Server, setup: true },
   { path: "/projects", title: "Projects", icon: FolderGit2, setup: true },
+  { path: "/devices", title: "Devices", icon: MonitorSmartphone, setup: true },
   { path: "/updates", title: "Updates", icon: CircleFadingArrowUp, setup: true },
 ]
 

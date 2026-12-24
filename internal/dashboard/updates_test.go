@@ -41,7 +41,7 @@ func (p *updatingPool) SetAutomaticUpdates(on bool) (string, error) {
 }
 
 func TestTheUpdatesAPISaysWhatIsInstalled(t *testing.T) {
-	s := open(t, &updatingPool{}, defaults())
+	s := open(t, &updatingPool{})
 	status, body := s.get(t, "/api/updates")
 	var got map[string]any
 	if err := json.Unmarshal([]byte(body), &got); status != http.StatusOK || err != nil {
@@ -59,7 +59,7 @@ func TestTheUpdatesAPISaysWhatIsInstalled(t *testing.T) {
 
 func TestTheUpdatesPagesActionsReachTheUpdater(t *testing.T) {
 	p := &updatingPool{}
-	s := open(t, p, defaults())
+	s := open(t, p)
 	for _, test := range []struct {
 		path   string
 		body   any

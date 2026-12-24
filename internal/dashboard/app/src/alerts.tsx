@@ -20,6 +20,7 @@ export type Alert = {
   title: string
   detail?: string
   target?: Target
+  press?: () => void
 }
 
 export type Past = Notice & { at: number }
@@ -40,7 +41,7 @@ export function poolAlerts({ data: pool, problem, connection }: Live<Pool>): Ale
       tone: "bad",
       title: "This page is out of date",
       detail:
-        "The dashboard stopped answering. It stops when its last page closes; run `ibx dashboard` for a new link.",
+        "The dashboard stopped answering, and this page keeps trying. In a terminal, `ibx service status` says whether it runs.",
     })
   }
   if (problem) {
@@ -105,6 +106,21 @@ export function poolAlerts({ data: pool, problem, connection }: Live<Pool>): Ale
   return alerts
 }
 
+export function updateAlerts(updated: boolean): Alert[] {
+  if (!updated) {
+    return []
+  }
+  return [
+    {
+      id: "updated",
+      tone: "info",
+      title: "ibx was updated while this page was open",
+      detail: "Press here to reload the page and use the new build.",
+      press: () => location.reload(),
+    },
+  ]
+}
+
 const weight = { bad: 0, warn: 1, info: 2 }
 
 export function gathered(alerts: Alert[]) {
@@ -139,6 +155,9 @@ export function Trouble({ what, live }: { what: string; live: Live<unknown> }) {
   )
 }
 
+const pressable =
+  "outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
+
 const line = "grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 px-4 py-3"
 
 function Item({ alert, close }: { alert: Alert; close: () => void }) {
@@ -162,16 +181,17 @@ function Item({ alert, close }: { alert: Alert; close: () => void }) {
   return (
     <li data-alert={alert.id}>
       {alert.target ? (
-        <Link
-          {...alert.target}
-          onClick={close}
-          className={cn(
-            line,
-            "outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset",
-          )}
-        >
+        <Link {...alert.target} onClick={close} className={cn(line, pressable)}>
           {inside}
         </Link>
+      ) : alert.press ? (
+        <button
+          type="button"
+          onClick={alert.press}
+          className={cn(line, pressable, "w-full text-left")}
+        >
+          {inside}
+        </button>
       ) : (
         <div className={line}>{inside}</div>
       )}

@@ -56,7 +56,24 @@ export interface NoSudoPassword {
 // source: dashboard.go
 
 export interface Dashboard {
-  terminal: boolean;
+  version: string;
+  device: string;
+}
+
+//////////
+// source: devices.go
+
+export interface Device {
+  id: string;
+  name: string;
+  paired: string;
+  used: string;
+}
+export interface Pair {
+  code: string;
+}
+export interface RemoveDevice {
+  id: string;
 }
 
 //////////

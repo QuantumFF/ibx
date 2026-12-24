@@ -9,8 +9,10 @@ import {
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
 import { Approvals } from "./approvals"
+import { Devices } from "./devices"
 import { Layout } from "./layout"
 import { Machines, machinesSearch } from "./machines"
+import { Pair, Paired } from "./pair"
 import { Pool, validatePoolSearch } from "./pool"
 import { Projects, projectsSearch } from "./projects"
 import { Queue } from "./queue"
@@ -19,19 +21,33 @@ import { Runs, runsSearch } from "./runs"
 import { Updates } from "./updates"
 import "./index.css"
 
-const root = createRootRoute({ component: Layout })
+const root = createRootRoute()
+
+const pair = createRoute({ getParentRoute: () => root, path: "/pair", component: Pair })
+
+const paired = createRoute({
+  getParentRoute: () => root,
+  id: "paired",
+  component: function PairedPages() {
+    return (
+      <Paired>
+        <Layout />
+      </Paired>
+    )
+  },
+})
 
 const pool = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => paired,
   path: "/",
   component: Pool,
   validateSearch: validatePoolSearch,
 })
 
-const queue = createRoute({ getParentRoute: () => root, path: "/queue", component: Queue })
+const queue = createRoute({ getParentRoute: () => paired, path: "/queue", component: Queue })
 
 const machines = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => paired,
   path: "/machines",
   validateSearch: machinesSearch,
   component: function MachinesPage() {
@@ -40,13 +56,13 @@ const machines = createRoute({
 })
 
 const approvals = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => paired,
   path: "/approvals",
   component: Approvals,
 })
 
 const projects = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => paired,
   path: "/projects",
   validateSearch: projectsSearch,
   component: function ProjectsPage() {
@@ -55,7 +71,7 @@ const projects = createRoute({
 })
 
 const runs = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => paired,
   path: "/runs",
   validateSearch: runsSearch,
   component: function RunsPage() {
@@ -64,7 +80,7 @@ const runs = createRoute({
 })
 
 const run = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => paired,
   path: "/run",
   validateSearch: runSearch,
   component: function RunPage() {
@@ -72,10 +88,15 @@ const run = createRoute({
   },
 })
 
-const updates = createRoute({ getParentRoute: () => root, path: "/updates", component: Updates })
+const devices = createRoute({ getParentRoute: () => paired, path: "/devices", component: Devices })
+
+const updates = createRoute({ getParentRoute: () => paired, path: "/updates", component: Updates })
 
 const router = createRouter({
-  routeTree: root.addChildren([pool, queue, machines, approvals, runs, run, projects, updates]),
+  routeTree: root.addChildren([
+    pair,
+    paired.addChildren([pool, queue, machines, approvals, runs, run, projects, devices, updates]),
+  ]),
   parseSearch: parseSearchWith((value) => value),
   stringifySearch: stringifySearchWith(String),
 })

@@ -1,5 +1,6 @@
 package api
 
 type Dashboard struct {
-	Terminal bool `json:"terminal"`
+	Version string `json:"version"`
+	Device  string `json:"device"`
 }

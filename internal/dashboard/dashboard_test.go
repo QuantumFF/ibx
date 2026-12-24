@@ -1,12 +1,12 @@
 package dashboard_test
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -17,8 +17,10 @@ import (
 	"github.com/QuantumFF/ibx/internal/approval"
 	"github.com/QuantumFF/ibx/internal/chooser"
 	"github.com/QuantumFF/ibx/internal/dashboard"
+	"github.com/QuantumFF/ibx/internal/dashboard/api"
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/machine"
+	"github.com/QuantumFF/ibx/internal/pairing"
 	"github.com/QuantumFF/ibx/internal/readings"
 	"github.com/QuantumFF/ibx/internal/run"
 	"github.com/QuantumFF/ibx/internal/runlog"
@@ -99,25 +101,32 @@ func (pool) RollBackUpdate() (string, error) { return "", nil }
 func (pool) SetAutomaticUpdates(bool) (string, error) { return "", nil }
 
 type served struct {
-	server *dashboard.Server
-	done   chan error
+	server  *dashboard.Server
+	devices pairing.Store
+	tailnet *string
+	done    chan error
 }
 
-func serve(t *testing.T, o dashboard.Options) served {
+func serveWith(t *testing.T, ops dashboard.Operations) served {
 	t.Helper()
-	return serveWith(t, pool{}, o)
-}
-
-func serveWith(t *testing.T, ops dashboard.Operations, o dashboard.Options) served {
-	t.Helper()
-	s, err := dashboard.Listen(ops, o)
+	tailnet := ""
+	devices := pairing.NewStore(t.TempDir())
+	s, err := dashboard.Listen(ops, dashboard.Options{
+		Refresh: 50 * time.Millisecond, Host: "ibx.localhost", Version: "1.2.3", Devices: devices, Tailnet: func() (string, error) { return tailnet, nil },
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
 	go func() { done <- s.Serve() }()
-	t.Cleanup(func() { _ = s.Close() })
-	return served{server: s, done: done}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := s.Stop(ctx); err != nil {
+			t.Errorf("stopping the server: %v", err)
+		}
+	})
+	return served{server: s, devices: devices, tailnet: &tailnet, done: done}
 }
 
 type session struct {
@@ -125,14 +134,32 @@ type session struct {
 	root   string
 }
 
-func open(t *testing.T, ops dashboard.Operations, o dashboard.Options) session {
+func (s served) visitor(t *testing.T) session {
 	t.Helper()
-	s := serveWith(t, ops, o)
-	c := browser(t)
-	if status, body := get(t, c, s.server.Link(), nil); status != http.StatusOK {
-		t.Fatalf("the opening link answered %d\n%s", status, body)
+	return session{client: browser(t), root: s.server.Address()}
+}
+
+func (s served) paired(t *testing.T) session {
+	t.Helper()
+	v := s.visitor(t)
+	if status, body := v.act(t, "/api/pair", api.Pair{Code: s.code(t)}); status != http.StatusOK {
+		t.Fatalf("pairing answered %d %q", status, body)
 	}
-	return session{client: c, root: base(t, s.server.Link())}
+	return v
+}
+
+func (s served) code(t *testing.T) string {
+	t.Helper()
+	code, err := s.devices.NewCode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return code
+}
+
+func open(t *testing.T, ops dashboard.Operations) session {
+	t.Helper()
+	return serveWith(t, ops).paired(t)
 }
 
 func (s session) get(t *testing.T, path string) (int, string) {
@@ -195,15 +222,13 @@ func (s session) act(t *testing.T, path string, body any) (int, string) {
 	return resp.StatusCode, string(answer)
 }
 
-func defaults() dashboard.Options {
-	return dashboard.Options{Refresh: 50 * time.Millisecond, Linger: time.Minute, FirstVisit: time.Minute}
-}
-
-func fromTerminal() dashboard.Options {
-	o := defaults()
-	o.Approve = true
-	return o
-}
+var onLoopback = &http.Transport{DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+	_, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil, err
+	}
+	return new(net.Dialer).DialContext(ctx, network, net.JoinHostPort("127.0.0.1", port))
+}}
 
 func browser(t *testing.T) *http.Client {
 	t.Helper()
@@ -211,7 +236,7 @@ func browser(t *testing.T) *http.Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &http.Client{Jar: jar, Timeout: 10 * time.Second}
+	return &http.Client{Jar: jar, Transport: onLoopback, Timeout: 10 * time.Second}
 }
 
 func get(t *testing.T, c *http.Client, link string, header http.Header) (int, string) {
@@ -232,91 +257,15 @@ func get(t *testing.T, c *http.Client, link string, header http.Header) (int, st
 	return resp.StatusCode, string(body)
 }
 
-func base(t *testing.T, link string) string {
-	t.Helper()
-	u, err := url.Parse(link)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return u.Scheme + "://" + u.Host
-}
-
-func TestTheLinkListensOnLoopbackOnly(t *testing.T) {
-	s := serve(t, defaults())
-	u, err := url.Parse(s.server.Link())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if u.Hostname() != "127.0.0.1" {
-		t.Errorf("the link %s points at %s, want 127.0.0.1", u, u.Hostname())
-	}
-}
-
-func TestTheOpeningLinkShowsThePool(t *testing.T) {
-	s := serve(t, defaults())
-	resp, err := browser(t).Get(s.server.Link())
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || resp.Request.URL.Path != "/" || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
-		t.Errorf("the opening link led to %s, answering %d with %q, want the app's shell at /", resp.Request.URL, resp.StatusCode, resp.Header.Get("Content-Type"))
-	}
-}
-
-func TestRequestsWithoutTheSecretAreRefused(t *testing.T) {
-	s := serve(t, defaults())
-	root := base(t, s.server.Link())
-	for _, path := range []string{"/", "/api/machines", "/events?api=/api/approvals", "/?key=wrong"} {
-		if status, _ := get(t, browser(t), root+path, nil); status != http.StatusForbidden {
-			t.Errorf("%s without the secret answered %d, want %d", path, status, http.StatusForbidden)
-		}
-	}
-}
-
-func TestRequestsFromAnotherOriginAreRefused(t *testing.T) {
-	s := serve(t, defaults())
-	c := browser(t)
-	if status, _ := get(t, c, s.server.Link(), nil); status != http.StatusOK {
-		t.Fatalf("the opening link answered %d", status)
-	}
-	root := base(t, s.server.Link())
-	tests := map[string]http.Header{
-		"another Origin":  {"Origin": {"http://evil.example"}},
-		"another site":    {"Sec-Fetch-Site": {"cross-site"}},
-		"another Host":    {"Host": {"evil.example"}},
-		"another port":    {"Origin": {"http://127.0.0.1:1"}},
-		"a loopback name": {"Host": {"localhost"}},
-	}
-	for name, header := range tests {
-		t.Run(name, func(t *testing.T) {
-			req, _ := http.NewRequest(http.MethodGet, root+"/api/machines", nil)
-			for k, v := range header {
-				req.Header[k] = v
-			}
-			if host := header.Get("Host"); host != "" {
-				req.Host = host
-			}
-			resp, err := c.Do(req)
-			if err != nil {
-				t.Fatal(err)
-			}
-			_ = resp.Body.Close()
-			if resp.StatusCode != http.StatusForbidden {
-				t.Errorf("answered %d, want %d", resp.StatusCode, http.StatusForbidden)
-			}
-		})
-	}
-	if status, _ := get(t, c, root+"/api/machines", http.Header{"Origin": {root}, "Sec-Fetch-Site": {"same-origin"}}); status != http.StatusOK {
-		t.Errorf("a same-origin request answered %d, want 200", status)
+func TestTheServerHasAHostNameOfItsOwn(t *testing.T) {
+	s := serveWith(t, pool{})
+	if u, err := url.Parse(s.server.Address()); err != nil || u.Hostname() != "ibx.localhost" {
+		t.Errorf("the server is at %s, want ibx.localhost: %v", s.server.Address(), err)
 	}
 }
 
 func TestTheAPIGivesTheMachines(t *testing.T) {
-	s := serve(t, defaults())
-	c := browser(t)
-	get(t, c, s.server.Link(), nil)
-	status, body := get(t, c, base(t, s.server.Link())+"/api/machines", nil)
+	status, body := open(t, pool{}).get(t, "/api/machines")
 	var machines []run.MachineStatus
 	if err := json.Unmarshal([]byte(body), &machines); err != nil || status != http.StatusOK {
 		t.Fatalf("answered %d %q: %v", status, body, err)
@@ -326,50 +275,93 @@ func TestTheAPIGivesTheMachines(t *testing.T) {
 	}
 }
 
-func TestTheServerStopsWhenThePageCloses(t *testing.T) {
-	o := defaults()
-	o.Linger = 100 * time.Millisecond
-	s := serve(t, o)
-	c := browser(t)
-	get(t, c, s.server.Link(), nil)
-	ctx, cancel := context.WithCancel(context.Background())
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base(t, s.server.Link())+"/events?api=/api/queue", nil)
-	resp, err := c.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	line, err := bufio.NewReader(resp.Body).ReadString('\n')
-	if err != nil || !strings.HasPrefix(line, "event: data") {
-		t.Fatalf("the events stream began with %q: %v", line, err)
-	}
+type stuck struct {
+	pool
+	asked chan struct{}
+	free  chan struct{}
+}
+
+func (s stuck) Queue() ([]run.Queued, error) {
 	select {
-	case err := <-s.done:
-		t.Fatalf("the server stopped while the page was open: %v", err)
-	case <-time.After(500 * time.Millisecond):
+	case s.asked <- struct{}{}:
+	default:
 	}
-	cancel()
-	_ = resp.Body.Close()
-	select {
-	case err := <-s.done:
-		if err != nil {
-			t.Errorf("Serve: %v", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the server still runs after the page closed")
+	<-s.free
+	return nil, nil
+}
+
+func TestAStreamThatWaitsForAMachineStillEnds(t *testing.T) {
+	for name, end := range map[string]func(t *testing.T, s served){
+		"when its device is removed": func(t *testing.T, s served) {
+			devices, err := s.devices.Devices()
+			if err != nil || len(devices) != 1 {
+				t.Fatalf("the devices are %+v: %v", devices, err)
+			}
+			if _, err := s.devices.Remove(devices[0].ID); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"when the server stops": func(t *testing.T, s served) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := s.server.Stop(ctx); err != nil {
+				t.Errorf("stopping: %v", err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ops := stuck{asked: make(chan struct{}, 1), free: make(chan struct{})}
+			t.Cleanup(func() { close(ops.free) })
+			s := serveWith(t, ops)
+			v := s.paired(t)
+			ended := make(chan error, 1)
+			go func() {
+				resp, err := v.client.Get(v.root + "/events?api=/api/queue")
+				if err == nil {
+					_, err = io.Copy(io.Discard, resp.Body)
+					_ = resp.Body.Close()
+				}
+				ended <- err
+			}()
+			<-ops.asked
+			end(t, s)
+			select {
+			case err := <-ended:
+				if err != nil {
+					t.Errorf("the stream ended with %v", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Error("the stream is still open")
+			}
+		})
 	}
 }
 
-func TestTheServerStopsWhenNobodyOpensTheLink(t *testing.T) {
-	o := defaults()
-	o.FirstVisit = 100 * time.Millisecond
-	s := serve(t, o)
-	select {
-	case err := <-s.done:
-		if err != nil {
-			t.Errorf("Serve: %v", err)
+type panicking struct{ pool }
+
+func (panicking) Queue() ([]run.Queued, error) { panic("no Queue") }
+
+func TestAPanicInALoadIsAProblemOnItsStream(t *testing.T) {
+	s := open(t, panicking{})
+	events := s.stream(t, "/events?api=/api/queue")
+	for e := next(t, events); e.name != "problem" || !strings.Contains(e.data, "no Queue"); e = next(t, events) {
+		if e.name != "data" {
+			t.Fatalf("the stream sent %+v, want the problem", e)
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the server still runs though nobody opened the link")
+	}
+}
+
+func TestStoppingTheServerEndsItsOpenStreams(t *testing.T) {
+	s := serveWith(t, pool{})
+	events := s.paired(t).stream(t, "/events?api=/api/queue")
+	next(t, events)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := s.server.Stop(ctx); err != nil {
+		t.Errorf("stopping with a page open: %v", err)
+	}
+	if err := <-s.done; err != nil {
+		t.Errorf("Serve: %v", err)
 	}
 }
 

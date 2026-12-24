@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"context"
+	"syscall"
 	"testing"
 	"time"
 
@@ -17,14 +18,30 @@ func waitForText(t *testing.T, ctx context.Context, selector, want string) {
 	})
 }
 
+func keepRestarting(t *testing.T, u *updating) string {
+	t.Helper()
+	choosePort(t, u.sender, u.program)
+	cmd := u.sender.Command("sh", "-c", `while :; do "$0" service run; sleep 0.2; done`, u.program)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); _ = cmd.Wait() })
+	waitForService(t, u.sender, u.program)
+	return localAddress(t, u.sender, u.program)
+}
+
 func TestTheUpdatesPageInstallsAnUpdateAndGoesBack(t *testing.T) {
 	t.Parallel()
 	ctx := openBrowser(t)
 	u := newUpdating(t, "1.0.0")
 	u.publish(t, harness.BuildIBX(t, "1.0.1"))
-	d := startDashboard(t, u.sender, u.program)
+	root := keepRestarting(t, u)
+	if err := chromedp.Do(ctx, chromedp.Navigate(newPairingLink(t, u.sender, u.program)), chromedp.WaitVisible(chromedp.ID("live-state"))); err != nil {
+		t.Fatalf("pairing the browser: %v", err)
+	}
 
-	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/updates")), chromedp.WaitVisible(chromedp.CSS("#update-now"))); err != nil {
+	if err := chromedp.Do(ctx, chromedp.Navigate(root+"/updates"), chromedp.WaitVisible(chromedp.CSS("#update-now"))); err != nil {
 		t.Fatalf("opening the Updates page: %v", err)
 	}
 	waitForText(t, ctx, "[data-installed]", "1.0.0")
@@ -43,8 +60,13 @@ func TestTheUpdatesPageInstallsAnUpdateAndGoesBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitForNotice(t, ctx, "Updated ibx from 1.0.0 to 1.0.1.")
-	waitForText(t, ctx, "[data-installed]", "1.0.1")
-	waitForText(t, ctx, "[data-restart]", "This dashboard still runs 1.0.0. Start ibx dashboard again to use the installed build.")
+	if err := chromedp.Do(ctx, chromedp.WaitNotPresent(chromedp.CSS(`#live-state[data-connection="on"]`)), chromedp.WaitVisible(chromedp.CSS(`#live-state[data-connection="on"]`)), chromedp.Click(chromedp.ID("alerts")), chromedp.WaitVisible(chromedp.CSS("[data-alert=updated] button"))); err != nil {
+		t.Fatalf("waiting for the page to notice the new build: %v", err)
+	}
+	checkAccessibility(t, ctx, 360, 740)
+	if err := chromedp.Do(ctx, chromedp.EmulateViewport(1280, 900), chromedp.Click(chromedp.CSS("[data-alert=updated] button")), chromedp.WaitNotPresent(chromedp.CSS("[data-alert=updated]")), chromedp.WaitVisible(chromedp.ID("roll-back"))); err != nil {
+		t.Fatalf("reloading the page: %v", err)
+	}
 	waitForText(t, ctx, "#roll-back", "Go back to 1.0.0")
 	u.wantVersion(t, "1.0.1")
 	checkAccessibility(t, ctx, 1280, 900)
@@ -69,8 +91,8 @@ func TestTheUpdatesPageOfADevelopmentBuildOnlySaysWhy(t *testing.T) {
 	t.Parallel()
 	ctx := openBrowser(t)
 	u := newUpdating(t, "")
-	d := startDashboard(t, u.sender, u.program)
-	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/updates")), chromedp.WaitVisible(chromedp.CSS("[data-refusal]"))); err != nil {
+	d := startDashboard(t, ctx, u.sender, u.program)
+	if err := chromedp.Do(ctx, chromedp.Navigate(d.page("/updates")), chromedp.WaitVisible(chromedp.CSS("[data-refusal]"))); err != nil {
 		t.Fatalf("opening the Updates page: %v", err)
 	}
 	waitForText(t, ctx, "[data-refusal]", "No updates here: this is a development build of ibx, which doesn't update itself.")

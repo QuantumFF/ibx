@@ -15,12 +15,6 @@ import (
 	"github.com/QuantumFF/ibx/internal/sudo"
 )
 
-var errListsOnly = errors.New("this dashboard started without an interactive terminal, so it only lists what waits. A person approves by starting `ibx dashboard` in an interactive terminal, or with `ibx approve NAME` in one")
-
-func refusedWithoutTerminal(what, command string) string {
-	return fmt.Sprintf("this dashboard started without an interactive terminal, so it doesn't %s. A person does that by starting `ibx dashboard` in an interactive terminal, or with `%s` in one", what, command)
-}
-
 type passwordStep struct {
 	sudo.PasswordStep
 	title   string
@@ -29,7 +23,6 @@ type passwordStep struct {
 
 type desk struct {
 	Operations
-	give      bool
 	mu        sync.Mutex
 	passwords []passwordStep
 }
@@ -139,7 +132,7 @@ func (s *Server) skipPassword(p api.NoSudoPassword) (string, error) {
 }
 
 func (s *Server) approvalRoutes(mux *http.ServeMux) {
-	mux.Handle("POST /api/approvals/approve", s.inTerminal(errListsOnly, act(s.approve)))
-	mux.Handle("POST /api/approvals/password", s.inTerminal(errListsOnly, act(s.password)))
-	mux.Handle("POST /api/approvals/password/skip", s.inTerminal(errListsOnly, act(s.skipPassword)))
+	mux.HandleFunc("POST /api/approvals/approve", act(s.approve))
+	mux.HandleFunc("POST /api/approvals/password", act(s.password))
+	mux.HandleFunc("POST /api/approvals/password/skip", act(s.skipPassword))
 }

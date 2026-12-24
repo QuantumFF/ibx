@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react"
+import { checkPairing } from "./pairing"
+
+const reconnectAfter = 3_000
 
 export type Connection = "connecting" | "on" | "lost"
 
@@ -24,14 +27,37 @@ export function useLive<T>(api: string, open = true): Live<T> {
     if (!open) {
       return
     }
-    const events = new EventSource(`/events?${new URLSearchParams({ api })}`)
-    events.addEventListener("open", () => setLive((l) => ({ ...l, problem: "", connection: "on" })))
-    events.addEventListener("error", () => setLive((l) => ({ ...l, connection: "lost" })))
-    events.addEventListener("data", (e) =>
-      setLive((l) => ({ ...l, data: JSON.parse(e.data) as T })),
-    )
-    events.addEventListener("problem", (e) => setLive((l) => ({ ...l, problem: e.data })))
-    return () => events.close()
+    let events: EventSource
+    let again: ReturnType<typeof setTimeout> | undefined
+    let interrupted = false
+    const connect = () => {
+      const stream = new EventSource(`/events?${new URLSearchParams({ api })}`)
+      stream.addEventListener("open", () => {
+        setLive((l) => ({ ...l, problem: "", connection: "on" }))
+        if (interrupted) {
+          interrupted = false
+          void checkPairing()
+        }
+      })
+      stream.addEventListener("error", () => {
+        interrupted = true
+        setLive((l) => ({ ...l, connection: "lost" }))
+        if (stream.readyState === EventSource.CLOSED) {
+          void checkPairing()
+          again = setTimeout(connect, reconnectAfter)
+        }
+      })
+      stream.addEventListener("data", (e) =>
+        setLive((l) => ({ ...l, data: JSON.parse(e.data) as T })),
+      )
+      stream.addEventListener("problem", (e) => setLive((l) => ({ ...l, problem: e.data })))
+      events = stream
+    }
+    connect()
+    return () => {
+      clearTimeout(again)
+      events.close()
+    }
   }, [api, open])
   return live
 }

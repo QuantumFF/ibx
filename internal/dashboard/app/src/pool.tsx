@@ -25,7 +25,7 @@ import { useNow } from "./now"
 import { usePool } from "./pool-context"
 import { card, Empty, fiveTiles, Loading, Moment, PageHead, Panel, Prose, strip } from "./ui"
 
-const route = getRouteApi("/")
+const route = getRouteApi("/paired/")
 
 export function validatePoolSearch(search: Record<string, unknown>): { period?: string } {
   return typeof search.period === "string" ? { period: search.period } : {}

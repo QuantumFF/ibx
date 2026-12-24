@@ -25,8 +25,8 @@ func TestTheDashboardReadsStopsAndSearchesRuns(t *testing.T) {
 	waitUntil(t, "the Run to start", 30*time.Second, func() bool { return hostProcesses(t, sleep) != "" })
 	id := runID(t, s, command)
 
-	d := startDashboard(t, s.sender, s.ibx)
-	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/run?"+url.Values{"id": {id}}.Encode())), chromedp.WaitVisible(chromedp.CSS("#stop"))); err != nil {
+	d := startDashboard(t, ctx, s.sender, s.ibx)
+	if err := chromedp.Do(ctx, chromedp.Navigate(d.page("/run?"+url.Values{"id": {id}}.Encode())), chromedp.WaitVisible(chromedp.CSS("#stop"))); err != nil {
 		t.Fatalf("opening the Run's page: %v", err)
 	}
 	output, err := chromedp.Run(ctx, chromedp.Text(chromedp.CSS("#output")))
@@ -52,7 +52,7 @@ func TestTheDashboardReadsStopsAndSearchesRuns(t *testing.T) {
 		t.Errorf("the page gives the reason %q for the stopped Run: %v", reason, err)
 	}
 
-	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/runs")),
+	if err := chromedp.Do(ctx, chromedp.Navigate(d.page("/runs")),
 		chromedp.WaitVisible(chromedp.CSS(`[data-logged="`+id+`"]`)),
 		chromedp.Click(chromedp.CSS("#result-failed")),
 		chromedp.WaitVisible(chromedp.CSS("#result-failed[aria-checked=true]")),

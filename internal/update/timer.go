@@ -2,11 +2,10 @@ package update
 
 import (
 	"errors"
-	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
+
+	"github.com/QuantumFF/ibx/internal/systemd"
 )
 
 const (
@@ -43,11 +42,11 @@ func (u Updater) SetAutomatic(on bool) (string, error) {
 	if err := u.refusal(); err != nil {
 		return "", err
 	}
-	program, err := quoteForUnit(u.program)
+	program, err := systemd.Quote(u.program)
 	if err != nil {
 		return "", err
 	}
-	state, err := quoteForUnit("IBX_STATE_DIR=" + u.state)
+	state, err := systemd.Quote("IBX_STATE_DIR=" + u.state)
 	if err != nil {
 		return "", err
 	}
@@ -93,19 +92,9 @@ func (u Updater) removeUnits() error {
 }
 
 func systemctl(args ...string) error {
-	out, err := exec.Command("systemctl", append([]string{"--user"}, args...)...).CombinedOutput()
-	if errors.Is(err, exec.ErrNotFound) {
+	err := systemd.Control(args...)
+	if errors.Is(err, systemd.ErrMissing) {
 		return errors.New("automatic updates need systemd, and there is no systemctl on PATH. Run `ibx update` yourself, or from cron")
 	}
-	if err != nil {
-		return fmt.Errorf("systemctl --user %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
-	}
-	return nil
-}
-
-func quoteForUnit(value string) (string, error) {
-	if strings.ContainsAny(value, "\"'\\$") || strings.ContainsFunc(value, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
-		return "", fmt.Errorf("ibx can't write %q in a systemd unit, since it holds a quote, a backslash, a dollar sign or a control character", value)
-	}
-	return `"` + strings.ReplaceAll(value, "%", "%%") + `"`, nil
+	return err
 }

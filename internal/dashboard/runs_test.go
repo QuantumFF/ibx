@@ -91,7 +91,7 @@ type foundRuns struct {
 
 func TestTheRunsAPISearchesTheLogWithTheLogAPIsFilters(t *testing.T) {
 	h := &history{}
-	s := open(t, h, defaults())
+	s := open(t, h)
 	filters := "command=go+test&machine=desk&checkout=/src/app/&exit=failed&since=2026-12-18&until=2026-12-19T08:00"
 
 	s.get(t, "/api/runs?"+filters)
@@ -132,7 +132,7 @@ func TestTheRunsAPISearchesTheLogWithTheLogAPIsFilters(t *testing.T) {
 }
 
 func TestTheRunsPagesAreTheApps(t *testing.T) {
-	s := open(t, &history{}, defaults())
+	s := open(t, &history{})
 	for _, path := range []string{"/runs?exit=failed", "/run?id=a1"} {
 		resp, err := s.client.Get(s.root + path)
 		if err != nil {
@@ -148,7 +148,7 @@ func TestTheRunsPagesAreTheApps(t *testing.T) {
 
 func TestTheAPISearchesTheLog(t *testing.T) {
 	h := &history{}
-	s := open(t, h, defaults())
+	s := open(t, h)
 
 	status, body := s.get(t, "/api/log?machine=tower&exit=0&n=5")
 	var entries []runlog.Entry
@@ -194,7 +194,7 @@ func runOf(t *testing.T, s session, id string) shownRun {
 }
 
 func TestTheRunAPIGivesItsOutputAndItsLogEntry(t *testing.T) {
-	s := open(t, &history{}, defaults())
+	s := open(t, &history{})
 
 	r := runOf(t, s, "a1")
 	if r.ID != "a1" || r.Output == nil || r.Output.Machine != "desk" || r.Output.Command != "go test ./..." || r.Output.Finished || r.Output.Exit != nil {
@@ -215,7 +215,7 @@ func TestTheRunAPIGivesItsOutputAndItsLogEntry(t *testing.T) {
 
 func TestStoppingARunSaysSo(t *testing.T) {
 	h := &history{}
-	s := open(t, h, defaults())
+	s := open(t, h)
 
 	status, body := s.act(t, "/api/run/stop", map[string]any{"run": "a1"})
 	if status != http.StatusOK || strings.TrimSpace(body) != `{"notice":"Stopped the Run a1"}` {
@@ -233,7 +233,7 @@ func TestStoppingARunSaysSo(t *testing.T) {
 
 func TestStoppingARunThatIsNotThereSaysWhy(t *testing.T) {
 	h := &history{}
-	s := open(t, h, defaults())
+	s := open(t, h)
 
 	status, body := s.act(t, "/api/run/stop", map[string]any{"run": "zz"})
 	if status != http.StatusConflict || strings.TrimSpace(body) != "no Machine in the Pool has the Run zz" {
@@ -270,7 +270,7 @@ func (longHistory) Log(f runlog.Filter) ([]runlog.Entry, error) {
 }
 
 func TestTheRunsAPISumsUpEveryMatchAndSeparatesWhatStayedHere(t *testing.T) {
-	s := open(t, longHistory{}, defaults())
+	s := open(t, longHistory{})
 	for query, want := range map[string]api.Matched{
 		"":                      {Entries: 42, Runs: 41, Failed: 20, KeptHere: 1, MedianMs: 20000, SpentMs: 821000},
 		"kind=run&command=cd":   {Entries: 40, Runs: 40, Failed: 20, MedianMs: 20500, SpentMs: 820000},
@@ -286,7 +286,7 @@ func TestTheRunsAPISumsUpEveryMatchAndSeparatesWhatStayedHere(t *testing.T) {
 }
 
 func TestTheRunAPIGivesTheLastRunsOfTheSameCommandInTheProject(t *testing.T) {
-	s := open(t, longHistory{}, defaults())
+	s := open(t, longHistory{})
 	_, body := s.get(t, "/api/run?id=test39")
 	var r api.Run
 	if err := json.Unmarshal([]byte(body), &r); err != nil {

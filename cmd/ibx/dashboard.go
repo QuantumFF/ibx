@@ -6,9 +6,9 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"syscall"
 
 	"github.com/QuantumFF/ibx/internal/commandline"
-	"github.com/QuantumFF/ibx/internal/dashboard"
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/launcher"
 	"github.com/QuantumFF/ibx/internal/run"
@@ -63,23 +63,34 @@ func removeLauncher() error {
 }
 
 func showDashboard(open bool) error {
-	options := dashboard.Defaults
-	options.Approve = terminal.Is(os.Stdin)
-	u, err := updater()
+	s, err := runningService()
+	if err != nil {
+		if open && !terminal.Is(os.Stdin) {
+			_ = exec.Command("notify-send", "ibx dashboard", err.Error()).Run()
+		}
+		return err
+	}
+	link, _, err := s.Addresses()
 	if err != nil {
 		return err
 	}
-	s, err := dashboard.Listen(dashboard.On(resolveDirs(), u), options)
-	if err != nil {
-		return err
+	person := terminal.Is(os.Stdin)
+	if person {
+		if link, err = pairingLink(link); err != nil {
+			return err
+		}
+		fmt.Printf("Open the dashboard at %s\nThe link pairs one browser on this computer, and works once in the next 5 minutes.\n", link)
+	} else {
+		fmt.Printf("Open the dashboard at %s\nA browser that isn't paired yet needs the link that `ibx pair` prints in a terminal.\n", link)
 	}
-	fmt.Printf("Open the dashboard at %s\nIt stops a few seconds after you close the page.\n", s.Link())
-	if (open || options.Approve) && (os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "") {
+	if (open || person) && (os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "") {
 		if opener, err := exec.LookPath("xdg-open"); err == nil {
-			_ = exec.Command(opener, s.Link()).Start()
+			browser := exec.Command(opener, link)
+			browser.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+			return browser.Start()
 		}
 	}
-	return s.Serve()
+	return nil
 }
 
 func showStatus() error {

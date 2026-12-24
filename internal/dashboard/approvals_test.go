@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/QuantumFF/ibx/internal/approval"
-	"github.com/QuantumFF/ibx/internal/dashboard"
 	"github.com/QuantumFF/ibx/internal/dashboard/api"
 	"github.com/QuantumFF/ibx/internal/sudo"
 )
@@ -81,7 +80,7 @@ func approvals(t *testing.T, s session) api.Approvals {
 }
 
 func TestTheApprovalsAPIGivesTheExactTextAndEveryAnswer(t *testing.T) {
-	s := open(t, &waiting{}, fromTerminal())
+	s := open(t, &waiting{})
 	a := approvals(t, s)
 	if len(a.Requests) != 1 || len(a.Passwords) != 0 {
 		t.Fatalf("/api/approvals gave %+v, want one request and no password asked", a)
@@ -97,7 +96,7 @@ func TestTheApprovalsAPIGivesTheExactTextAndEveryAnswer(t *testing.T) {
 }
 
 func TestNothingWaitingIsAnEmptyList(t *testing.T) {
-	s := open(t, pool{}, fromTerminal())
+	s := open(t, pool{})
 	if status, body := s.get(t, "/api/approvals"); status != http.StatusOK || strings.TrimSpace(body) != `{"passwords":[],"requests":[]}` {
 		t.Errorf("/api/approvals answered %d %q, want empty lists", status, body)
 	}
@@ -105,7 +104,7 @@ func TestNothingWaitingIsAnEmptyList(t *testing.T) {
 
 func TestApprovingGrantsTheChosenAnswerAndSaysWhat(t *testing.T) {
 	w := &waiting{}
-	s := open(t, w, fromTerminal())
+	s := open(t, w)
 	status, body := s.act(t, "/api/approvals/approve", api.Approve{ID: "sudo-0123456789ab", Answer: "a"})
 	if status != http.StatusOK || strings.TrimSpace(body) != `{"notice":"Approved on every Machine."}` {
 		t.Errorf("approving answered %d %q", status, body)
@@ -120,7 +119,7 @@ func TestApprovingGrantsTheChosenAnswerAndSaysWhat(t *testing.T) {
 
 func TestApprovingWhatDoesNotWaitSaysWhy(t *testing.T) {
 	w := &waiting{}
-	s := open(t, w, fromTerminal())
+	s := open(t, w)
 	status, body := s.act(t, "/api/approvals/approve", api.Approve{ID: "sudo-0123456789ab", Answer: "n"})
 	if status != http.StatusConflict || !strings.Contains(body, "not one of the answers") {
 		t.Errorf("approving with an answer it doesn't offer answered %d %q", status, body)
@@ -133,7 +132,7 @@ func TestApprovingWhatDoesNotWaitSaysWhy(t *testing.T) {
 func askedForThePassword(t *testing.T, w *waiting) session {
 	t.Helper()
 	w.needs = true
-	s := open(t, w, fromTerminal())
+	s := open(t, w)
 	status, body := s.act(t, "/api/approvals/approve", api.Approve{ID: "sudo-0123456789ab", Answer: "y"})
 	if status != http.StatusOK || strings.TrimSpace(body) != `{"notice":"Approved on desk. sudo needs a password there, so give it below."}` {
 		t.Fatalf("approving answered %d %q, want it to ask for the password", status, body)
@@ -200,39 +199,5 @@ func TestTheSudoPasswordIsNeverInTheLiveData(t *testing.T) {
 	s.act(t, "/api/approvals/password", api.SudoPassword{Machine: "desk", Password: "right", Save: true})
 	if e := next(t, events); e.name != "data" || strings.Contains(e.data, "right") || strings.Contains(e.data, "wrong") {
 		t.Errorf("the stream sent %+v, want the change without the password", e)
-	}
-}
-
-func TestTheAPISaysWhetherATerminalStartedTheDashboard(t *testing.T) {
-	for o, want := range map[*dashboard.Options]string{ptr(defaults()): `{"terminal":false}`, ptr(fromTerminal()): `{"terminal":true}`} {
-		s := open(t, pool{}, *o)
-		if status, body := s.get(t, "/api/dashboard"); status != http.StatusOK || strings.TrimSpace(body) != want {
-			t.Errorf("/api/dashboard answered %d %q, want %s", status, body, want)
-		}
-	}
-}
-
-func ptr[T any](v T) *T {
-	return &v
-}
-
-func TestADashboardWithoutATerminalOnlyListsApprovals(t *testing.T) {
-	w := &waiting{needs: true}
-	s := open(t, w, defaults())
-	if a := approvals(t, s); len(a.Requests) != 1 {
-		t.Errorf("without a terminal the API gives %+v, want the approval listed", a.Requests)
-	}
-	for path, request := range map[string]any{
-		"/api/approvals/approve":       api.Approve{ID: "sudo-0123456789ab", Answer: "y"},
-		"/api/approvals/password":      api.SudoPassword{Machine: "desk", Password: "right", Save: true},
-		"/api/approvals/password/skip": api.NoSudoPassword{Machine: "desk"},
-	} {
-		status, body := s.act(t, path, request)
-		if status != http.StatusForbidden || !strings.Contains(body, "started without an interactive terminal") || !strings.Contains(body, "ibx approve NAME") {
-			t.Errorf("%s answered %d %q, want %d and how to approve", path, status, body, http.StatusForbidden)
-		}
-	}
-	if len(w.granted) != 0 || len(w.kept) != 0 {
-		t.Errorf("granted %v and kept %v", w.granted, w.kept)
 	}
 }

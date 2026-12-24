@@ -91,8 +91,8 @@ func TestTheQueuePageShowsWhatIbxQueueListsAndFollowsIt(t *testing.T) {
 	}
 	third, _ := waitingRun(t, q.ibx, q.sender, "echo third")
 
-	d := startDashboard(t, q.sender, q.ibx)
-	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/queue")), chromedp.WaitVisible(chromedp.CSS(`[data-queued="`+third+`"]`))); err != nil {
+	d := startDashboard(t, ctx, q.sender, q.ibx)
+	if err := chromedp.Do(ctx, chromedp.Navigate(d.page("/queue")), chromedp.WaitVisible(chromedp.CSS(`[data-queued="`+third+`"]`))); err != nil {
 		t.Fatalf("opening the Queue page: %v", err)
 	}
 	waitForOrder(t, q, ctx, waitForTerminal)
@@ -141,17 +141,5 @@ func TestTheQueuePageShowsWhatIbxQueueListsAndFollowsIt(t *testing.T) {
 	waitForNotice(t, ctx, "Moved echo third up to number 1")
 	if focused := focusedID(t, ctx); focused != first {
 		t.Errorf("after moving by pointer, the focus is on %q, want %q", focused, first)
-	}
-
-	if err := chromedp.Cancel(ctx); err != nil {
-		t.Fatalf("closing the browser: %v", err)
-	}
-	select {
-	case err := <-d.done:
-		if err != nil {
-			t.Errorf("ibx dashboard ended with %v", err)
-		}
-	case <-time.After(30 * time.Second):
-		t.Error("ibx dashboard still runs after the Queue page closed")
 	}
 }

@@ -23,7 +23,7 @@ func (storing) Machines() ([]run.MachineStatus, error) {
 }
 
 func TestThePoolAPIGivesEachMachinesStorageAndWhatItsRunsAre(t *testing.T) {
-	s := open(t, storing{}, defaults())
+	s := open(t, storing{})
 	_, body := s.get(t, "/api/pool")
 	var got api.Pool
 	if err := json.Unmarshal([]byte(body), &got); err != nil || len(got.Machines) != 1 || got.Machines[0].Report == nil {

@@ -2,24 +2,36 @@ package dashboard
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"runtime/debug"
+	"strconv"
 	"strings"
-	"sync"
 	"time"
+
+	"github.com/QuantumFF/ibx/internal/pairing"
 )
 
+const loopback = "127.0.0.1"
+
+var errGone = errors.New("nobody may follow this stream any more")
+
 type Options struct {
-	Refresh    time.Duration
-	Linger     time.Duration
-	FirstVisit time.Duration
-	Approve    bool
+	Refresh time.Duration
+	Host    string
+	Port    int
+	Version string
+	Devices pairing.Store
+	Tailnet func() (string, error)
 }
 
-var Defaults = Options{Refresh: 2 * time.Second, Linger: 5 * time.Second, FirstVisit: 10 * time.Minute}
+const Refresh = 2 * time.Second
 
 type Server struct {
 	access   Access
@@ -28,10 +40,7 @@ type Server struct {
 	options  Options
 	listener net.Listener
 	http     *http.Server
-	presence chan int
-	stopped  chan struct{}
-	mu       sync.Mutex
-	open     int
+	stopping context.Context
 	checks   pendingChecks
 	app      app
 	apis     map[string]func(url.Values) (any, error)
@@ -42,22 +51,18 @@ func Listen(ops Operations, o Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	listener, err := net.Listen("tcp4", net.JoinHostPort(loopback, strconv.Itoa(o.Port)))
 	if err != nil {
 		return nil, err
 	}
-	host, port, err := net.SplitHostPort(listener.Addr().String())
-	if err != nil {
-		_ = listener.Close()
-		return nil, err
-	}
-	access, err := newAccess(host, port)
+	_, port, err := net.SplitHostPort(listener.Addr().String())
 	if err != nil {
 		_ = listener.Close()
 		return nil, err
 	}
-	d := &desk{Operations: ops, give: o.Approve}
-	s := &Server{access: access, ops: d, desk: d, options: o, listener: listener, presence: make(chan int), stopped: make(chan struct{}), app: a}
+	stopping, stop := context.WithCancel(context.Background())
+	d := &desk{Operations: ops}
+	s := &Server{access: newAccess(o, port), ops: d, desk: d, options: o, listener: listener, stopping: stopping, app: a}
 	s.apis = map[string]func(url.Values) (any, error){
 		"/api/queue":                s.queue,
 		"/api/stats":                s.stats,
@@ -67,52 +72,41 @@ func Listen(ops Operations, o Options) (*Server, error) {
 		"/api/machines/settings":    s.machineSettings,
 		"/api/machines/suggestions": s.suggestions,
 		"/api/approvals":            s.approvals,
-		"/api/dashboard":            s.dashboard,
+		"/api/devices":              s.devices,
 		"/api/projects":             s.projects,
 		"/api/updates":              s.updates,
 	}
-	s.http = &http.Server{Handler: access.Guard(s.routes()), ReadHeaderTimeout: 10 * time.Second}
+	s.http = &http.Server{Handler: s.access.Guard(s.shell(), http.HandlerFunc(s.pair), s.data()), ReadHeaderTimeout: 10 * time.Second}
+	s.http.RegisterOnShutdown(stop)
 	return s, nil
 }
 
-func (s *Server) Link() string {
-	return s.access.Link("/")
-}
-
-func (s *Server) Close() error {
-	return s.http.Close()
+func (s *Server) Address() string {
+	return "http://" + s.access.local
 }
 
 func (s *Server) Serve() error {
-	defer close(s.stopped)
-	served := make(chan error, 1)
-	go func() { served <- s.http.Serve(s.listener) }()
-	idle := time.NewTimer(s.options.FirstVisit)
-	defer idle.Stop()
-	for {
-		select {
-		case err := <-served:
-			if errors.Is(err, http.ErrServerClosed) {
-				return nil
-			}
-			return err
-		case open := <-s.presence:
-			idle.Stop()
-			if open == 0 {
-				idle.Reset(s.options.Linger)
-			}
-		case <-idle.C:
-			return s.Close()
-		}
+	if err := s.http.Serve(s.listener); !errors.Is(err, http.ErrServerClosed) {
+		return err
 	}
+	return nil
 }
 
-func (s *Server) routes() http.Handler {
+func (s *Server) Stop(ctx context.Context) error {
+	return s.http.Shutdown(ctx)
+}
+
+func (s *Server) shell() *http.ServeMux {
 	mux := http.NewServeMux()
 	for _, path := range pagePaths {
 		mux.HandleFunc("GET "+exactly(path), s.app.serveShell)
 	}
 	mux.Handle("GET /assets/", s.app.assets())
+	return mux
+}
+
+func (s *Server) data() http.Handler {
+	mux := http.NewServeMux()
 	for path, load := range s.apis {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
 			v, err := load(r.URL.Query())
@@ -120,6 +114,8 @@ func (s *Server) routes() http.Handler {
 		})
 	}
 	mux.HandleFunc("GET /events", s.serveEvents)
+	mux.HandleFunc("GET /api/dashboard", s.dashboard)
+	mux.HandleFunc("POST /api/devices/remove", act(s.removeDevice))
 	mux.HandleFunc("POST /api/queue/move", act(s.moveInQueue))
 	s.machineRoutes(mux)
 	s.approvalRoutes(mux)
@@ -161,15 +157,16 @@ func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	load := s.apis[target.Path]
-	s.arrive()
-	defer s.leave()
 	w.Header().Set("Content-Type", "text/event-stream")
 	tick := time.NewTicker(s.options.Refresh)
 	defer tick.Stop()
 	var last []byte
 	said := ""
 	for {
-		v, err := load(target.Query())
+		v, err := s.loadFor(r, tick.C, func() (any, error) { return load(target.Query()) })
+		if errors.Is(err, errGone) || !s.access.stillPaired(r) {
+			return
+		}
 		data, marshalled := json.Marshal(v)
 		if marshalled == nil && !bytes.Equal(data, last) {
 			if sendEvent(w, "data", data) != nil {
@@ -191,7 +188,41 @@ func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 			return
+		case <-s.stopping.Done():
+			return
 		case <-tick.C:
+		}
+	}
+}
+
+func (s *Server) loadFor(r *http.Request, look <-chan time.Time, load func() (any, error)) (any, error) {
+	type loaded struct {
+		v   any
+		err error
+	}
+	done := make(chan loaded, 1)
+	go func() {
+		defer func() {
+			if p := recover(); p != nil {
+				fmt.Fprintf(os.Stderr, "ibx: %v\n%s", p, debug.Stack())
+				done <- loaded{err: fmt.Errorf("ibx failed while reading this: %v", p)}
+			}
+		}()
+		v, err := load()
+		done <- loaded{v, err}
+	}()
+	for {
+		select {
+		case l := <-done:
+			return l.v, l.err
+		case <-r.Context().Done():
+			return nil, errGone
+		case <-s.stopping.Done():
+			return nil, errGone
+		case <-look:
+			if !s.access.stillPaired(r) {
+				return nil, errGone
+			}
 		}
 	}
 }
@@ -210,24 +241,6 @@ func sendEvent(w http.ResponseWriter, name string, data []byte) error {
 	b.WriteString("\n")
 	_, err := w.Write(b.Bytes())
 	return err
-}
-
-func (s *Server) arrive() {
-	s.count(1)
-}
-
-func (s *Server) leave() {
-	s.count(-1)
-}
-
-func (s *Server) count(change int) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.open += change
-	select {
-	case s.presence <- s.open:
-	case <-s.stopped:
-	}
 }
 
 func answer(w http.ResponseWriter, v any, err error) {
