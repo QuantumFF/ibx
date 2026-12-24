@@ -3,9 +3,9 @@ package dashboard
 import (
 	"cmp"
 	"slices"
-	"strconv"
 	"time"
 
+	"github.com/QuantumFF/ibx/internal/commandline"
 	"github.com/QuantumFF/ibx/internal/runlog"
 )
 
@@ -59,6 +59,7 @@ type totals struct {
 	Lost     int
 	KeptHere int
 	Median   time.Duration
+	P95      time.Duration
 	Slowest  time.Duration
 	Spent    time.Duration
 	Overhead time.Duration
@@ -103,6 +104,7 @@ type share struct {
 	Failed  int
 	Percent int
 	Median  time.Duration
+	Spent   time.Duration
 	Last    time.Time
 }
 
@@ -121,8 +123,8 @@ type segment struct {
 	Name  string
 	Tone  string
 	Took  time.Duration
-	X     string
-	Width string
+	at    float64
+	width float64
 }
 
 type loggedRun struct {
@@ -135,36 +137,45 @@ type column struct {
 	Start     time.Time
 	Succeeded int
 	Failed    int
-	Dots      []dot
+	KeptHere  int
+	Median    time.Duration
+	P95       time.Duration
+	Busy      map[string]time.Duration
 }
 
 func (c column) Runs() int {
 	return c.Succeeded + c.Failed
 }
 
-type dot struct {
-	X, Y string
-	Tone string
+type band struct {
+	Label     string
+	Succeeded int
+	Failed    int
+	below     time.Duration
+}
+
+var durationBands = []band{
+	{Label: "< 10 s", below: 10 * time.Second},
+	{Label: "10–30 s", below: 30 * time.Second},
+	{Label: "30–60 s", below: time.Minute},
+	{Label: "1–2 min", below: 2 * time.Minute},
+	{Label: "2–5 min", below: 5 * time.Minute},
+	{Label: "5–15 min", below: 15 * time.Minute},
+	{Label: "15 min +"},
 }
 
 type activity struct {
 	Columns []column
-	Rows    int
-	Top     int
 	Busiest int
-	Labels  []string
 	Every   string
 	Since   time.Time
 }
 
-func (a activity) PerDot() int {
-	return a.Top / a.Rows
-}
-
 const (
-	chartRows    = 10
 	topShares    = 6
 	topCommands  = 8
+	topReasons   = 6
+	slowShare    = 95
 	recentShown  = 8
 	failureShown = 5
 )
@@ -184,14 +195,6 @@ var phaseKinds = []phaseOf{
 	{"Bringing files back", "return", func(t runlog.Timing) runlog.Millis { return t.Return }},
 }
 
-func phaseNames() []phase {
-	all := make([]phase, len(phaseKinds))
-	for i, k := range phaseKinds {
-		all[i] = phase{Name: k.name, Tone: k.tone}
-	}
-	return all
-}
-
 func queued(t runlog.Timing) runlog.Millis {
 	return max(0, t.Queue-t.Connect)
 }
@@ -207,25 +210,23 @@ type stats struct {
 	ByProject []share
 	ByAgent   []share
 	Commands  []share
+	Kept      []share
+	Durations []band
 	Phases    []phase
 	Recent    []loggedRun
 	Failures  []loggedRun
-	machines  map[string]share
-}
-
-func (s stats) Machine(name string) share {
-	return s.machines[name]
 }
 
 func gather(entries []runlog.Entry, p period, now time.Time) stats {
 	since, before := now.Add(-p.length), now.Add(-2*p.length)
-	var runs []runlog.Entry
+	var runs, kept []runlog.Entry
 	var s stats
 	for _, e := range entries {
 		switch {
 		case e.Start.Before(before) || e.Start.After(now):
 		case e.Kind == runlog.KindLocal && !e.Start.Before(since):
 			s.Totals.KeptHere++
+			kept = append(kept, e)
 		case e.Kind != runlog.KindRun:
 		case e.Start.Before(since):
 			s.Totals.Before++
@@ -234,15 +235,13 @@ func gather(entries []runlog.Entry, p period, now time.Time) stats {
 		}
 	}
 	s.Totals = summarize(runs, s.Totals)
-	s.Activity = chart(runs, p, now)
+	s.Activity = chart(runs, kept, p, now)
 	s.ByMachine = shares(runs, func(e runlog.Entry) string { return e.Machine }, 0)
-	s.machines = map[string]share{}
-	for _, m := range s.ByMachine {
-		s.machines[m.Name] = m
-	}
 	s.ByProject = shares(runs, func(e runlog.Entry) string { return e.Project }, topShares)
 	s.ByAgent = shares(runs, func(e runlog.Entry) string { return cmp.Or(e.Agent, "A person") }, topShares)
-	s.Commands = shares(runs, func(e runlog.Entry) string { return e.Command }, topCommands)
+	s.Commands = shares(runs, func(e runlog.Entry) string { return commandline.Kind(e.Command) }, topCommands)
+	s.Kept = shares(kept, func(e runlog.Entry) string { return e.Reason }, topReasons)
+	s.Durations = durations(runs)
 	s.Phases = phases(runs)
 	s.Recent = recent(entries, recentShown, func(runlog.Entry) bool { return true })
 	s.Failures = recent(runs, failureShown, func(e runlog.Entry) bool { return outcomeOf(e) != succeeded })
@@ -272,7 +271,7 @@ func summarize(runs []runlog.Entry, t totals) totals {
 			t.Waited += millis(queued(*e.Timing))
 		}
 	}
-	t.Median, t.Slowest = median(took), slices.Max(append(took, 0))
+	t.Median, t.P95, t.Slowest = median(took), slow(took), slices.Max(append(took, 0))
 	return t
 }
 
@@ -287,6 +286,28 @@ func median(took []time.Duration) time.Duration {
 		return (sorted[middle-1] + sorted[middle]) / 2
 	}
 	return sorted[middle]
+}
+
+func slow(took []time.Duration) time.Duration {
+	if len(took) == 0 {
+		return 0
+	}
+	sorted := slices.Clone(took)
+	slices.Sort(sorted)
+	return sorted[(len(sorted)*slowShare+99)/100-1]
+}
+
+func durations(runs []runlog.Entry) []band {
+	bands := slices.Clone(durationBands)
+	for _, e := range runs {
+		i := slices.IndexFunc(bands, func(b band) bool { return b.below == 0 || e.Duration() < b.below })
+		if outcomeOf(e) == succeeded {
+			bands[i].Succeeded++
+		} else {
+			bands[i].Failed++
+		}
+	}
+	return bands
 }
 
 func shares(runs []runlog.Entry, key func(runlog.Entry) string, limit int) []share {
@@ -309,6 +330,7 @@ func shares(runs []runlog.Entry, key func(runlog.Entry) string, limit int) []sha
 		if e.Start.After(s.Last) {
 			s.Last = e.Start
 		}
+		s.Spent += e.Duration()
 		took[name] = append(took[name], e.Duration())
 	}
 	all := make([]share, 0, len(byName))
@@ -378,59 +400,68 @@ func logged(e runlog.Entry) loggedRun {
 			continue
 		}
 		width := float64(d) / float64(whole) * 100
-		r.Segments = append(r.Segments, segment{Name: k.name, Tone: k.tone, Took: d, X: decimal(at), Width: decimal(width)})
+		r.Segments = append(r.Segments, segment{Name: k.name, Tone: k.tone, Took: d, at: at, width: width})
 		at += width
 	}
 	return r
 }
 
-func decimal(f float64) string {
-	return strconv.FormatFloat(f, 'f', 2, 64)
-}
-
-func chart(runs []runlog.Entry, p period, now time.Time) activity {
+func chart(runs, kept []runlog.Entry, p period, now time.Time) activity {
 	starts := bucketStarts(p, now)
-	a := activity{Columns: make([]column, len(starts)), Rows: chartRows, Every: p.Every, Since: now.Add(-p.length)}
+	a := activity{Columns: make([]column, len(starts)), Every: p.Every, Since: now.Add(-p.length)}
 	for i, start := range starts {
-		a.Columns[i].Start = start
+		a.Columns[i].Start, a.Columns[i].Busy = start, map[string]time.Duration{}
 	}
 	a.Columns[0].Start = a.Since
+	took := make([][]time.Duration, len(starts))
 	for _, e := range runs {
-		i, found := slices.BinarySearchFunc(starts, e.Start, func(start, t time.Time) int { return start.Compare(t) })
-		if !found {
-			i--
-		}
-		if i < 0 {
-			continue
-		}
+		i := bucketAt(starts, e.Start)
 		if outcomeOf(e) == succeeded {
 			a.Columns[i].Succeeded++
 		} else {
 			a.Columns[i].Failed++
 		}
+		took[i] = append(took[i], e.Duration())
+		a.busy(e, now)
 	}
-	for _, c := range a.Columns {
+	for _, e := range kept {
+		a.Columns[bucketAt(starts, e.Start)].KeptHere++
+	}
+	for i := range a.Columns {
+		c := &a.Columns[i]
+		c.Median, c.P95 = median(took[i]), slow(took[i])
 		a.Busiest = max(a.Busiest, c.Runs())
 	}
-	scale := max(1, (a.Busiest+chartRows-1)/chartRows)
-	a.Top = scale * chartRows
-	for x := range a.Columns {
-		c := &a.Columns[x]
-		lit := (c.Runs() + scale - 1) / scale
-		bad := min(lit, (c.Failed+scale-1)/scale)
-		for y := range chartRows {
-			tone := "off"
-			switch {
-			case y < lit-bad:
-				tone = "ok"
-			case y < lit:
-				tone = "bad"
-			}
-			c.Dots = append(c.Dots, dot{X: decimal(float64(x) + 0.15), Y: decimal(float64(chartRows-1-y) + 0.15), Tone: tone})
+	return a
+}
+
+func (a *activity) busy(e runlog.Entry, now time.Time) {
+	if e.Machine == "" {
+		return
+	}
+	for i := range a.Columns {
+		from, to := a.Columns[i].Start, now
+		if i+1 < len(a.Columns) {
+			to = a.Columns[i+1].Start
+		}
+		if e.Start.After(from) {
+			from = e.Start
+		}
+		if e.End.Before(to) {
+			to = e.End
+		}
+		if to.After(from) {
+			a.Columns[i].Busy[e.Machine] += to.Sub(from)
 		}
 	}
-	a.Labels = axisLabels(starts, p)
-	return a
+}
+
+func bucketAt(starts []time.Time, t time.Time) int {
+	i, found := slices.BinarySearchFunc(starts, t, func(start, t time.Time) int { return start.Compare(t) })
+	if !found {
+		i--
+	}
+	return max(i, 0)
 }
 
 func bucketStarts(p period, now time.Time) []time.Time {
@@ -451,20 +482,4 @@ func bucketStarts(p period, now time.Time) []time.Time {
 		}
 	}
 	return starts
-}
-
-func axisLabels(starts []time.Time, p period) []string {
-	layout := "15:00"
-	switch {
-	case p.days:
-		layout = "Jan 2"
-	case p.bucket > time.Hour:
-		layout = "Mon 15:00"
-	}
-	picks := []int{0, len(starts) / 3, 2 * len(starts) / 3, len(starts) - 1}
-	labels := make([]string, len(picks))
-	for i, at := range picks {
-		labels[i] = starts[at].Format(layout)
-	}
-	return labels
 }

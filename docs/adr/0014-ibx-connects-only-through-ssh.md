@@ -1,6 +1,6 @@
 # ibx connects to other computers only through the ssh it starts
 
-ibx sends no usage data and makes no network connection of its own. It reaches Machines by starting `ssh`, and `rsync` over `ssh`, so the person's SSH settings decide every connection.
+ibx sends no usage data and makes no network connection of its own. `ibx update` is the one command that reaches a computer outside the Pool, by starting `curl` and `gh` ([ADR 0060](0060-ibx-updates-itself-from-the-edge-build-on-a-timer.md)). It reaches Machines by starting `ssh`, and `rsync` over `ssh`, so the person's SSH settings decide every connection.
 
 `cmd/ibx/network_test.go` holds ibx to that. It lists every package linked into ibx and fails when a package outside Go's standard library imports `net`, `net/...`, `crypto/tls` or a standard package that imports one of them, such as `log/syslog`. Without those packages, Go code has no ordinary way to open a socket. Standard packages import each other freely; what the test watches is which of ibx's own and third-party packages reach them.
 

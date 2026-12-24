@@ -3,18 +3,20 @@ package helper
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"debug/buildinfo"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
 
+	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/remote"
 )
 
@@ -23,6 +25,8 @@ var architectures = map[string]string{
 	"aarch64": "arm64",
 	"arm64":   "arm64",
 }
+
+const runningProgram = "/proc/self/exe"
 
 type Plan struct {
 	Machine remote.Machine
@@ -48,16 +52,12 @@ func Install(m remote.Machine, helpersDir string) (string, error) {
 }
 
 func PlanInstall(m remote.Machine, helpersDir string) (Plan, error) {
-	self, err := os.Executable()
-	if err != nil {
-		return Plan{}, err
-	}
-	own, err := fileName(self)
+	running, err := inspect(runningProgram)
 	if err != nil {
 		return Plan{}, err
 	}
 	dir := remote.Quote(helpersDir)
-	answer, err := m.Run("uname -sm; touch -c "+dir+"/"+own+" 2>/dev/null; ls -1 "+dir+" 2>/dev/null || true", nil)
+	answer, err := m.Run("uname -sm; touch -c "+dir+"/"+running.name+" 2>/dev/null; ls -1 "+dir+" 2>/dev/null || true", nil)
 	if err != nil {
 		return Plan{}, err
 	}
@@ -71,22 +71,13 @@ func PlanInstall(m remote.Machine, helpersDir string) (Plan, error) {
 	if !ok {
 		return p, &UnsupportedError{fmt.Sprintf("the Machine %s has a %s processor, and ibx has no helper for it", m.Name, system[1])}
 	}
-	if p.Binary, err = binaryFor(self, arch); err != nil {
+	chosen, err := helperFor(running, arch)
+	if err != nil {
 		return p, &UnsupportedError{err.Error()}
 	}
-	name := own
-	if p.Binary != self {
-		if name, err = fileName(p.Binary); err != nil {
-			return p, err
-		}
-	}
-	info, err := os.Stat(p.Binary)
-	if err != nil {
-		return p, err
-	}
-	p.Size = info.Size()
-	p.Path = path.Join(helpersDir, name)
-	p.Present = slices.Contains(lines[1:], name)
+	p.Binary, p.Size = chosen.path, chosen.size
+	p.Path = path.Join(helpersDir, chosen.name)
+	p.Present = slices.Contains(lines[1:], chosen.name)
 	return p, nil
 }
 
@@ -99,6 +90,14 @@ func (p Plan) Install() error {
 		return err
 	}
 	defer func() { _ = f.Close() }()
+	if name, err := nameOf(f); err != nil {
+		return err
+	} else if name != path.Base(p.Path) {
+		return errors.New("an update replaced ibx's files while it was copying the helper; run the command again")
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
 	partial := remote.Quote(p.Path + partialMark + randomID())
 	script := fmt.Sprintf("mkdir -p %s && cat > %s && test \"$(wc -c < %[2]s)\" -eq %d && chmod 755 %[2]s && mv -f %[2]s %[4]s || { rm -f %[2]s; exit 1; }",
 		remote.Quote(path.Dir(p.Path)), partial, p.Size, remote.Quote(p.Path))
@@ -108,27 +107,68 @@ func (p Plan) Install() error {
 	return nil
 }
 
-func binaryFor(self, arch string) (string, error) {
-	if arch == runtime.GOARCH && runtime.GOOS == "linux" {
-		return self, nil
-	}
-	sibling := filepath.Join(filepath.Dir(self), "ibx-linux-"+arch)
-	if _, err := os.Stat(sibling); errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("the Machine needs the %s helper, and there is no %s beside %s", arch, sibling, self)
-	} else if err != nil {
-		return "", err
-	}
-	return sibling, nil
+type program struct {
+	path   string
+	name   string
+	source string
+	size   int64
 }
 
-func fileName(binary string) (string, error) {
-	f, err := os.Open(binary)
+func inspect(path string) (program, error) {
+	f, err := os.Open(path)
 	if err != nil {
-		return "", err
+		return program{}, err
 	}
 	defer func() { _ = f.Close() }()
+	info, err := buildinfo.Read(f)
+	if err != nil {
+		return program{}, err
+	}
+	stat, err := f.Stat()
+	if err != nil {
+		return program{}, err
+	}
+	name, err := nameOf(f)
+	return program{path: path, name: name, source: source(info), size: stat.Size()}, err
+}
+
+func helperFor(running program, arch string) (program, error) {
+	if arch == runtime.GOARCH {
+		return running, nil
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return program{}, err
+	}
+	return besideFor(running, self, arch)
+}
+
+func besideFor(running program, self, arch string) (program, error) {
+	beside := filepath.Join(filepath.Dir(self), "ibx-linux-"+arch)
+	for _, path := range []string{beside, beside + dirs.PreviousBuild} {
+		if candidate, err := inspect(path); err == nil && candidate.source == running.source {
+			return candidate, nil
+		}
+	}
+	return program{}, fmt.Errorf("the Machine needs the %s helper, and there is no %s from the same build as %s", arch, beside, self)
+}
+
+func source(info *debug.BuildInfo) string {
+	var revision, modified string
+	for _, s := range info.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			revision = s.Value
+		case "vcs.modified":
+			modified = s.Value
+		}
+	}
+	return revision + " " + modified
+}
+
+func nameOf(program io.Reader) (string, error) {
 	sum := sha256.New()
-	if _, err := io.Copy(sum, f); err != nil {
+	if _, err := io.Copy(sum, program); err != nil {
 		return "", err
 	}
 	return "ibx-" + hex.EncodeToString(sum.Sum(nil))[:16], nil

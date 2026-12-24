@@ -8,6 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/QuantumFF/ibx/internal/mirrors"
+	"github.com/QuantumFF/ibx/internal/project"
+	"github.com/QuantumFF/ibx/internal/settings"
 	"github.com/QuantumFF/ibx/internal/setup"
 )
 
@@ -135,5 +138,34 @@ func TestANegatedLastSudoStatementDoesntStopTheScript(t *testing.T) {
 	}
 	if strings.Contains(output, password) {
 		t.Errorf("set showed the password after the last sudo statement:\n%s", output)
+	}
+}
+
+func TestEachMirrorKeepsItsOwnRecordOfTheProjectsSetupScript(t *testing.T) {
+	t.Parallel()
+	config := t.TempDir()
+	if err := setup.SaveShared(config, "node", []byte("echo node\n")); err != nil {
+		t.Fatal(err)
+	}
+	s := settings.Setup{Script: "pnpm install\n", Shared: []string{"node"}}
+	keys := func(root, mirror string) (shared, own string) {
+		t.Helper()
+		scripts, err := setup.Scripts(project.Checkout{Root: root, ProjectID: "shop-0123456789ab"}, s, config, mirror)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return scripts[0].Mark.Key, scripts[1].Mark.Key
+	}
+	mainShared, mainOwn := keys(t.TempDir(), ".local/state/ibx/mirrors/src/shop")
+	featureShared, featureOwn := keys(t.TempDir(), ".local/state/ibx/mirrors/src/shop-feature")
+
+	if mainShared != featureShared {
+		t.Errorf("the shared Setup Script has the keys %q and %q in two worktrees, want one key per Machine", mainShared, featureShared)
+	}
+	if mainOwn == featureOwn {
+		t.Errorf("the Project's Setup Script has the key %q in two worktrees, want one key per Mirror", mainOwn)
+	}
+	if want := mirrors.SetupKey(".local/state/ibx/mirrors/src/shop"); mainOwn != want {
+		t.Errorf("the Project's Setup Script has the key %q, want %q, which the helper deletes with the Mirror", mainOwn, want)
 	}
 }

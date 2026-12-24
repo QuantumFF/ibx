@@ -1,24 +1,26 @@
 package dashboard
 
 import (
-	"net/http"
 	"net/url"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"time"
 
+	"github.com/QuantumFF/ibx/internal/commandline"
+	"github.com/QuantumFF/ibx/internal/dashboard/api"
 	"github.com/QuantumFF/ibx/internal/run"
 	"github.com/QuantumFF/ibx/internal/runlog"
 )
 
 const (
-	foundRuns  = 100
+	recentRuns = 10
 	outputTail = 256 << 10
+	pastShown  = 30
 )
 
-func logFilter(q url.Values, limit int, now time.Time) (runlog.Filter, error) {
-	f := runlog.Filter{Search: q.Get("command"), Machine: q.Get("machine"), Limit: limit}
+func logFilter(q url.Values, now time.Time) (runlog.Filter, error) {
+	f := runlog.Filter{Search: q.Get("command"), Machine: q.Get("machine"), Kind: runlog.Kind(q.Get("kind")), Limit: recentRuns}
 	if n, err := strconv.Atoi(q.Get("n")); err == nil && n >= 0 {
 		f.Limit = n
 	}
@@ -35,91 +37,120 @@ func logFilter(q url.Values, limit int, now time.Time) (runlog.Filter, error) {
 	return f, f.SetExit(q.Get("exit"))
 }
 
-type runsView struct {
-	Found []loggedRun
-	Error string
-}
-
-func searchRuns(ops Operations, q url.Values) (any, error) {
-	f, err := logFilter(q, foundRuns, time.Now())
-	if err != nil {
-		return runsView{Error: err.Error()}, nil
-	}
-	entries, err := ops.Log(f)
+func (s *Server) runs(q url.Values) (any, error) {
+	all, err := s.ops.Log(runlog.Filter{})
 	if err != nil {
 		return nil, err
 	}
-	v := runsView{Found: make([]loggedRun, len(entries))}
-	for i, e := range entries {
-		v.Found[len(entries)-1-i] = logged(e)
+	v := api.Runs{Found: []api.LoggedRun{}, Machines: []string{}, Checkouts: []string{}}
+	for _, e := range all {
+		if e.Machine != "" {
+			v.Machines = append(v.Machines, e.Machine)
+		}
+		if e.Checkout != "" {
+			v.Checkouts = append(v.Checkouts, e.Checkout)
+		}
+	}
+	slices.Sort(v.Machines)
+	slices.Sort(v.Checkouts)
+	v.Machines, v.Checkouts = slices.Compact(v.Machines), slices.Compact(v.Checkouts)
+	f, err := logFilter(q, time.Now())
+	if err != nil {
+		v.Problem = err.Error()
+		return v, nil
+	}
+	v.Matched = matched(all, f)
+	found, err := s.ops.Log(f)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range slices.Backward(found) {
+		v.Found = append(v.Found, loggedOf(e))
 	}
 	return v, nil
 }
 
-type runsChoices struct {
-	Machines  []string
-	Checkouts []string
-}
-
-func runsControls(ops Operations, _ url.Values) (any, error) {
-	entries, err := ops.Log(runlog.Filter{})
-	if err != nil {
-		return nil, err
-	}
-	var c runsChoices
-	for _, e := range entries {
-		if e.Machine != "" {
-			c.Machines = append(c.Machines, e.Machine)
-		}
-		if e.Checkout != "" {
-			c.Checkouts = append(c.Checkouts, e.Checkout)
+func matched(all []runlog.Entry, f runlog.Filter) api.Matched {
+	var runs []runlog.Entry
+	var m api.Matched
+	for _, e := range all {
+		switch {
+		case !f.Matches(e):
+		case e.Kind == runlog.KindLocal:
+			m.KeptHere++
+		default:
+			runs = append(runs, e)
 		}
 	}
-	slices.Sort(c.Machines)
-	slices.Sort(c.Checkouts)
-	c.Machines, c.Checkouts = slices.Compact(c.Machines), slices.Compact(c.Checkouts)
-	return c, nil
+	t := summarize(runs, totals{})
+	m.Entries, m.Runs, m.Failed, m.MedianMs, m.SpentMs = len(runs)+m.KeptHere, t.Runs, t.Failed+t.Broke, ms(t.Median), ms(t.Spent)
+	return m
 }
 
-type runView struct {
-	ID          string
-	Output      run.Output
-	OutputError string
-	Logged      *loggedRun
+func loggedOf(e runlog.Entry) api.LoggedRun {
+	return loggedJSON([]loggedRun{logged(e)})[0]
 }
 
-func (v runView) Running() bool {
-	return v.OutputError == "" && !v.Output.Run.Finished
-}
-
-func loadRun(ops Operations, q url.Values) (any, error) {
-	v := runView{ID: q.Get("id")}
-	output, err := ops.Output(v.ID, outputTail)
-	if err != nil {
-		v.OutputError = err.Error()
+func (s *Server) run(q url.Values) (any, error) {
+	v := api.Run{ID: q.Get("id")}
+	if output, err := s.ops.Output(v.ID, outputTail); err != nil {
+		v.Unread = err.Error()
 	} else {
-		v.Output = output
+		v.Output = outputOf(output)
 	}
-	entries, err := ops.Log(runlog.Filter{Run: v.ID})
+	entries, err := s.ops.Log(runlog.Filter{})
 	if err != nil {
 		return nil, err
 	}
-	for i := len(entries) - 1; i >= 0; i-- {
-		if entries[i].Run == v.ID {
-			l := logged(entries[i])
+	for _, e := range slices.Backward(entries) {
+		if e.Run == v.ID {
+			l := loggedOf(e)
 			v.Logged = &l
 			break
 		}
 	}
+	v.History = pastRuns(entries, v)
 	return v, nil
 }
 
-func (s *Server) stopRun(w http.ResponseWriter, r *http.Request) {
-	id := r.PostFormValue("id")
-	query := url.Values{"id": {id}}
-	if err := s.ops.Stop(id); err != nil {
-		s.show(w, s.page("/run"), query, nil, problem(err), http.StatusBadGateway)
-		return
+func pastRuns(entries []runlog.Entry, shown api.Run) []api.PastRun {
+	past := []api.PastRun{}
+	title, project := "", ""
+	switch {
+	case shown.Logged != nil:
+		title, project = shown.Logged.Title, shown.Logged.Project
+	case shown.Output != nil:
+		title = shown.Output.Title
+	default:
+		return past
 	}
-	s.done(w, r, "/run", query, "Stopped the Run "+id+".")
+	for _, e := range slices.Backward(entries) {
+		if len(past) == pastShown {
+			break
+		}
+		if e.Kind == runlog.KindRun && (project == "" || e.Project == project) && commandline.Title(e.Command) == title {
+			past = append(past, api.PastRun{Run: e.Run, Start: e.Start, TookMs: ms(e.Duration()), Machine: e.Machine, Outcome: string(outcomeOf(e))})
+		}
+	}
+	slices.Reverse(past)
+	return past
+}
+
+func outputOf(o run.Output) *api.Output {
+	v := &api.Output{Machine: o.Machine, Command: o.Run.Command, Title: commandline.Title(o.Run.Command), Checkout: o.Run.Dir, From: o.Run.From, Reason: o.Run.Reason, Started: o.Run.Started, Finished: o.Run.Finished, Skipped: o.Skipped, Chunks: make([]api.Chunk, len(o.Chunks))}
+	for i, c := range o.Chunks {
+		v.Chunks[i] = api.Chunk{Stderr: c.Stderr, Text: c.Text}
+	}
+	if o.Result != nil {
+		exit := o.Result.ExitCode
+		v.Exit, v.Ending = &exit, string(o.Result.Ending)
+	}
+	return v
+}
+
+func (s *Server) stopRun(stop api.Stop) (string, error) {
+	if err := s.ops.Stop(stop.Run); err != nil {
+		return "", err
+	}
+	return "Stopped the Run " + stop.Run, nil
 }

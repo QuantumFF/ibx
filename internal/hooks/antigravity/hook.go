@@ -59,7 +59,10 @@ func answer(m message, workingDir string, d dirs.Dirs) (Reply, error) {
 	switch decision.Action {
 	case routing.Send:
 		return Reply{Decision: "allow", Overwrite: map[string]string{commandLine: decision.Call}}, nil
-	case routing.KeepLocalWithAdvice:
+	case routing.KeepLocal, routing.KeepLocalWithAdvice:
+		if decision.Message == "" {
+			return Reply{}, nil
+		}
 		return Reply{Decision: "allow", Reason: decision.Message}, nil
 	case routing.Refuse:
 		return Reply{Decision: "deny", Reason: decision.Message}, nil

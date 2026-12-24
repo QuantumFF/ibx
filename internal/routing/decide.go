@@ -9,6 +9,7 @@ import (
 
 	"mvdan.cc/sh/v3/syntax"
 
+	"github.com/QuantumFF/ibx/internal/commandline"
 	"github.com/QuantumFF/ibx/internal/settings"
 )
 
@@ -22,6 +23,8 @@ const (
 )
 
 const KeepLocalVariable = "IBX_LOCAL"
+
+const keptLocalMessage = KeepLocalVariable + " kept only this command on this computer: leave it out of the next one unless that one has to run here too, and an unreachable Machine is no reason, since ibx asks the Pool again and runs the command here by itself when nothing else is reachable."
 
 type Decision struct {
 	Action  Action `json:"action"`
@@ -37,7 +40,7 @@ func Decide(command string, s settings.Settings) Decision {
 	if err != nil {
 		return Decision{Action: KeepLocal}
 	}
-	sc := scan{commands: s.Commands}
+	sc := scan{settings: s}
 	sc.file(file, 0)
 	if sc.viaIBX {
 		return Decision{Action: KeepLocal}
@@ -45,6 +48,8 @@ func Decide(command string, s settings.Settings) Decision {
 	if value, given := keepLocalValue(file); given {
 		reason, ok := meaningful(value)
 		switch {
+		case ok && sc.heavy != "":
+			return Decision{Action: KeepLocal, Reason: reason, Message: keptLocalMessage}
 		case ok:
 			return Decision{Action: KeepLocal, Reason: reason}
 		case sc.heavy != "":
@@ -70,7 +75,7 @@ func parse(command string) (*syntax.File, error) {
 }
 
 type scan struct {
-	commands map[string]settings.Command
+	settings settings.Settings
 	heavy    string
 	local    string
 	why      string
@@ -91,51 +96,30 @@ func (sc *scan) file(f *syntax.File, depth int) {
 }
 
 func (sc *scan) call(args []string, depth int) {
+	if key, c, found := sc.settings.Match(args); found && c.Heavy && sc.heavy == "" {
+		sc.heavy = key
+	}
 	for len(args) > 0 {
 		name := path.Base(args[0])
 		if name == "ibx" {
 			sc.viaIBX = true
 			return
 		}
-		if sc.heavy == "" {
-			sc.heavy = sc.heavyCommand(args)
-		}
 		if sc.local == "" {
 			sc.local, sc.why = localOnly(args)
 		}
-		if script, ok := shellScript(args); ok && depth < nestedShellDepth {
+		if script, ok := commandline.ShellScript(args); ok && depth < nestedShellDepth {
 			if f, err := parse(script); err == nil {
 				sc.file(f, depth+1)
 			}
 			return
 		}
-		next := unwrap(args)
-		if len(next) == len(args) {
+		next := commandline.Next(args)
+		if slices.Equal(next, args) {
 			return
 		}
 		args = next
 	}
-}
-
-func (sc *scan) heavyCommand(args []string) string {
-	best, heavy := "", false
-	for key, c := range sc.commands {
-		words := strings.Fields(key)
-		if len(words) > len(args) || len(key) <= len(best) {
-			continue
-		}
-		first := args[0]
-		if !strings.Contains(words[0], "/") {
-			first = path.Base(first)
-		}
-		if first == words[0] && slices.Equal(words[1:], args[1:len(words)]) {
-			best, heavy = key, c.Heavy
-		}
-	}
-	if !heavy {
-		return ""
-	}
-	return best
 }
 
 func literal(w *syntax.Word) (string, bool) {
@@ -179,60 +163,6 @@ func unescape(s string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
-}
-
-func shellScript(args []string) (string, bool) {
-	switch path.Base(args[0]) {
-	case "bash", "sh", "zsh", "dash", "ksh":
-	default:
-		return "", false
-	}
-	for i := 1; i < len(args)-1; i++ {
-		a := args[i]
-		if strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.HasSuffix(a, "c") {
-			return args[i+1], true
-		}
-	}
-	return "", false
-}
-
-func unwrap(args []string) []string {
-	rest := args[1:]
-	switch path.Base(args[0]) {
-	case "env":
-		for len(rest) > 0 && (strings.Contains(rest[0], "=") || strings.HasPrefix(rest[0], "-")) {
-			if rest[0] == "-u" || rest[0] == "-C" || rest[0] == "-S" {
-				rest = rest[min(1, len(rest)-1):]
-			}
-			rest = rest[1:]
-		}
-		return rest
-	case "timeout":
-		for len(rest) > 0 && strings.HasPrefix(rest[0], "-") {
-			if (rest[0] == "-s" || rest[0] == "-k" || rest[0] == "--signal" || rest[0] == "--kill-after") && len(rest) > 1 {
-				rest = rest[1:]
-			}
-			rest = rest[1:]
-		}
-		if len(rest) > 0 {
-			rest = rest[1:]
-		}
-		return rest
-	case "nice":
-		for len(rest) > 0 && strings.HasPrefix(rest[0], "-") {
-			if rest[0] == "-n" && len(rest) > 1 {
-				rest = rest[1:]
-			}
-			rest = rest[1:]
-		}
-		return rest
-	case "nohup", "command", "exec", "time", "stdbuf", "chrt", "ionice":
-		for len(rest) > 0 && strings.HasPrefix(rest[0], "-") {
-			rest = rest[1:]
-		}
-		return rest
-	}
-	return args
 }
 
 func keepLocalValue(f *syntax.File) (value string, given bool) {

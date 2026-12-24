@@ -54,6 +54,25 @@ func TestKeepLocalReasonIsTheAgentsWords(t *testing.T) {
 	}
 }
 
+func TestKeepingAHeavyCommandLocalSaysItHoldsForThatCommandOnly(t *testing.T) {
+	d := routing.Decide("IBX_LOCAL='cachyos is unreachable' pnpm test", exampleSettings(t))
+	for _, want := range []string{"only this command", "leave it out of the next one", "an unreachable Machine is no reason"} {
+		if !strings.Contains(d.Message, want) {
+			t.Errorf("message %q lacks %q", d.Message, want)
+		}
+	}
+	if d.Action != routing.KeepLocal {
+		t.Errorf("got %+v, want it kept local", d)
+	}
+}
+
+func TestKeepingALightCommandLocalSaysNothing(t *testing.T) {
+	d := routing.Decide("IBX_LOCAL='needs the USB phone on this computer' ls", exampleSettings(t))
+	if d.Action != routing.KeepLocal || d.Message != "" {
+		t.Errorf("got %+v, want it kept local without a message", d)
+	}
+}
+
 func TestMeaninglessKeepLocalValueIsExplained(t *testing.T) {
 	d := routing.Decide("IBX_LOCAL=1 pnpm test", exampleSettings(t))
 	if d.Action != routing.Refuse || !strings.Contains(d.Message, "IBX_LOCAL") || !strings.Contains(d.Message, "reason") {

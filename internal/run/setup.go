@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/QuantumFF/ibx/internal/checkoutsync"
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/machine"
@@ -90,7 +91,7 @@ func (r *remoteRun) sudoPassword(m remote.Machine, sudos [][]string) (string, er
 	if len(scripts) == 0 {
 		return "", nil
 	}
-	need := sudo.Need{State: r.req.Dirs.State, Keyring: sudo.Keyring(r.req.Dirs.Keyring), Machine: m, Scripts: scripts}
+	need := sudo.Need{State: r.req.Dirs.State, Keyring: sudo.Keyring(r.req.Dirs.Keyring), Machine: m, Project: r.checkout.ProjectID, Scripts: scripts}
 	if terminal.Is(os.Stdin) {
 		need.Prompt = terminal.NewPrompt(os.Stdin, r.stderr)
 	}
@@ -118,7 +119,7 @@ func RetrySetups(d dirs.Dirs, dir string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	scripts, err := setup.Scripts(checkout, loaded.Settings.Setup, d.Config)
+	scripts, err := setup.Scripts(checkout, loaded.Settings.Setup, d.Config, checkoutsync.MirrorPath(d.Mirrors, checkout))
 	if err != nil {
 		return err
 	}

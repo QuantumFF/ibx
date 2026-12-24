@@ -9,6 +9,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/rejoin"
 	"github.com/QuantumFF/ibx/internal/remote"
+	"github.com/QuantumFF/ibx/internal/report"
 	"github.com/QuantumFF/ibx/internal/runlog"
 	"github.com/QuantumFF/ibx/internal/terminal"
 )
@@ -23,6 +24,13 @@ func (r *remoteRun) here(pool []remote.Machine, m remote.Machine, h helper.Helpe
 	if r.req.Sandboxed {
 		r.entry.Kind = runlog.KindLocal
 		return 0, handBack(r.req, "the Chooser chose this computer, the Sender")
+	}
+	if r.othersUnreachable {
+		why := "no other Machine is reachable"
+		if r.copyFailedOn != "" {
+			why = "the copy to " + r.copyFailedOn + " failed and " + why
+		}
+		report.Say(why + ", so this command runs on this computer, in the real Checkout; " + r.nextTry(pool))
 	}
 	target, err := r.target(m, h)
 	if err != nil {

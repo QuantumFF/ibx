@@ -17,6 +17,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/readings"
 	"github.com/QuantumFF/ibx/internal/rejoin"
 	"github.com/QuantumFF/ibx/internal/remote"
+	"github.com/QuantumFF/ibx/internal/stalls"
 )
 
 var requiredTools = []string{"bash", "rsync", "base64"}
@@ -97,6 +98,18 @@ func (r Report) Ready() error {
 	return fmt.Errorf("ibx can't add %s: %s", r.Name, strings.Join(r.Problems, "; "))
 }
 
+type Install struct {
+	Helper  string
+	Size    int64
+	Present bool
+	Mirrors string
+	Records string
+}
+
+func (r Report) Install() Install {
+	return Install{Helper: r.plan.Path, Size: r.plan.Size, Present: r.plan.Present, Mirrors: r.dirs.Mirrors, Records: r.dirs.Machine}
+}
+
 func (r Report) Describe() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Connected to %s over SSH: %s\n", r.Name, r.System)
@@ -118,12 +131,13 @@ func (r Report) Describe() string {
 		return b.String()
 	}
 	b.WriteString("ibx will install:\n")
-	if r.plan.Present {
-		fmt.Fprintf(&b, "  nothing new for the helper, which is already at %s\n", r.plan.Path)
+	i := r.Install()
+	if i.Present {
+		fmt.Fprintf(&b, "  nothing new for the helper, which is already at %s\n", i.Helper)
 	} else {
-		fmt.Fprintf(&b, "  the helper, %s, at %s\n", size(uint64(r.plan.Size)), r.plan.Path)
+		fmt.Fprintf(&b, "  the helper, %s, at %s\n", size(uint64(i.Size)), i.Helper)
 	}
-	fmt.Fprintf(&b, "  Mirrors in %s and Run records in %s, as Runs need them\n", r.dirs.Mirrors, r.dirs.Machine)
+	fmt.Fprintf(&b, "  Mirrors in %s and Run records in %s, as Runs need them\n", i.Mirrors, i.Records)
 	return b.String()
 }
 
@@ -221,7 +235,7 @@ func deleteScript(d dirs.Dirs) string {
 	mirrorsDir := remote.Quote(d.Mirrors)
 	state := d.Machine
 	targets := []string{mirrorsDir, remote.Quote(d.Helpers)}
-	for _, name := range append([]string{"mirror-records", "runs", "settings.toml", helper.SettingsLockFile, helper.StartLockFile, helper.ReservationsFolder, readings.OverrideFile}, helper.AvailabilityFiles...) {
+	for _, name := range append([]string{"mirror-records", "runs", "settings.toml", helper.RunEnvFile, helper.SettingsLockFile, helper.StartLockFile, helper.ReservationsFolder, readings.OverrideFile}, helper.AvailabilityFiles...) {
 		targets = append(targets, remote.Quote(path.Join(state, name)))
 	}
 	return "chmod -R u+w " + mirrorsDir + " 2>/dev/null; rm -rf -- " + strings.Join(targets, " ") +
@@ -241,6 +255,7 @@ func Forget(d dirs.Dirs, name string) error {
 		checkoutsync.ForgetMachine(d.State, name),
 		rejoin.ForgetMachine(d.State, name),
 		lost.ForgetMachine(d.State, name),
+		stalls.ForgetMachine(d.State, name),
 		permission.Open(d.State).WithdrawMachine(name),
 	)
 }

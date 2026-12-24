@@ -27,7 +27,7 @@ type place struct {
 	position int
 }
 
-func (w *waiting) wait(pool []remote.Machine, helpers []helper.Helper, choice chooser.Choice) {
+func (w *waiting) join(pool []remote.Machine, helpers []helper.Helper, choice chooser.Choice) []place {
 	entry := helper.Waiting{Run: w.run.entry.Run, Command: w.run.req.Command, Checkout: w.run.checkout.Root, From: w.run.entry.Sender}
 	places := make([]place, len(pool))
 	var wg sync.WaitGroup
@@ -48,8 +48,7 @@ func (w *waiting) wait(pool []remote.Machine, helpers []helper.Helper, choice ch
 		})
 	}
 	wg.Wait()
-	places = slices.DeleteFunc(places, func(p place) bool { return p.position == 0 })
-	w.say(places, choice.Reason)
+	return slices.DeleteFunc(places, func(p place) bool { return p.position == 0 })
 }
 
 func (w *waiting) say(places []place, reason string) {

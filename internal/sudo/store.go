@@ -29,6 +29,7 @@ type Waiting struct {
 	Command string    `json:"command"`
 	Machine string    `json:"machine"`
 	Script  string    `json:"script"`
+	Project string    `json:"project,omitempty"`
 	Since   time.Time `json:"since"`
 }
 
@@ -61,14 +62,14 @@ func (s Store) Approved(machine, command string) (bool, error) {
 	return err == nil && r.approved(machine, command), err
 }
 
-func (s Store) Wait(machine, script string, commands []string, now time.Time) ([]Waiting, error) {
+func (s Store) Wait(machine, project string, script Script, now time.Time) ([]Waiting, error) {
 	var waiting []Waiting
 	err := s.update(func(r *record) {
-		for _, c := range commands {
+		for _, c := range script.Commands {
 			if r.approved(machine, c) {
 				continue
 			}
-			w := Waiting{Command: c, Machine: machine, Script: script, Since: now}
+			w := Waiting{Command: c, Machine: machine, Script: script.Name, Project: project, Since: now}
 			waiting = append(waiting, w)
 			if !slices.ContainsFunc(r.Waiting, func(o Waiting) bool { return o.ID() == w.ID() }) {
 				r.Waiting = append(r.Waiting, w)

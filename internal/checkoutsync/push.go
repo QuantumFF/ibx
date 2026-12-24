@@ -9,16 +9,25 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/QuantumFF/ibx/internal/helper"
 	"github.com/QuantumFF/ibx/internal/project"
 	"github.com/QuantumFF/ibx/internal/withheld"
 )
 
-const rsyncVanished = 24
+const (
+	rsyncPartial      = 23
+	rsyncVanished     = 24
+	fromPushingSender = "rsync: [sender] "
+)
+
+var stoppedHere = regexp.MustCompile(`\(code 20\) at rsync\.c\(\d+\) \[sender=`)
 
 var gitScratch = []string{
 	"--exclude=/objects/incoming-*/",
@@ -37,13 +46,28 @@ type Pushed struct {
 	Withheld []string
 }
 
-func Push(t Target) (Pushed, error) {
-	var out Pushed
+type CopyError struct {
+	Cause error
+	Took  time.Duration
+}
+
+func (e *CopyError) Error() string { return e.Cause.Error() }
+
+func (e *CopyError) Unwrap() error { return e.Cause }
+
+func Push(t Target) (out Pushed, err error) {
 	b, unlock, err := lockBase(t)
 	if err != nil {
 		return out, err
 	}
 	defer unlock()
+	began := time.Now()
+	defer func() {
+		var uncopied *CopyError
+		if errors.As(err, &uncopied) {
+			uncopied.Took = time.Since(began)
+		}
+	}()
 	list, err := listCheckout(t.Checkout.Root, t.Withheld)
 	if err != nil {
 		return out, err
@@ -57,7 +81,7 @@ func Push(t Target) (Pushed, error) {
 			}
 		}
 		if err := removeFromMirror(t.Machine, t.Helper, t.Mirror, sent); err != nil {
-			return out, err
+			return out, &CopyError{Cause: err}
 		}
 	}
 	listed := make(map[string]bool, len(list))
@@ -109,7 +133,7 @@ func Push(t Target) (Pushed, error) {
 	}
 	mirror, err := probeMirror(t, unchanged)
 	if err != nil {
-		return out, err
+		return out, &CopyError{Cause: err}
 	}
 	if senderGit == "" || mirror.Git != senderGit {
 		if err := pushGit(t); err != nil {
@@ -210,13 +234,17 @@ func copyToMirror(t Target, files []string, options ...string) error {
 }
 
 func rsync(t Target, files []string, doing string, args ...string) error {
-	cmd := exec.Command("rsync", append([]string{"--archive", "--modify-window=-1", "--from0", "--files-from=-", "--rsh", t.Machine.RsyncShell(), "--rsync-path", helper.RsyncPath(t.Helper, t.Mirror, t.Uses())}, args...)...)
+	cmd := exec.Command("rsync", append([]string{"--archive", "--modify-window=-1", silenceLimit(), "--from0", "--files-from=-", "--rsh", t.Machine.RsyncShell(), "--rsync-path", helper.RsyncPath(t.Helper, t.Mirror, t.Uses())}, args...)...)
 	cmd.Stdin = strings.NewReader(strings.Join(files, "\x00") + "\x00")
 	return copied(cmd, doing)
 }
 
 func rsyncDirs(t Target, doing string, args ...string) error {
-	return copied(exec.Command("rsync", append([]string{"--modify-window=-1", "--rsh", t.Machine.RsyncShell(), "--rsync-path", helper.RsyncPath(t.Helper, t.Mirror, t.Uses())}, args...)...), doing)
+	return copied(exec.Command("rsync", append([]string{"--modify-window=-1", silenceLimit(), "--rsh", t.Machine.RsyncShell(), "--rsync-path", helper.RsyncPath(t.Helper, t.Mirror, t.Uses())}, args...)...), doing)
+}
+
+func silenceLimit() string {
+	return "--timeout=" + strconv.Itoa(max(1, int(helper.LostAfter.Seconds())))
 }
 
 func copied(cmd *exec.Cmd, doing string) error {
@@ -230,5 +258,10 @@ func copied(cmd *exec.Cmd, doing string) error {
 	case errors.As(err, &exit) && exit.ExitCode() == rsyncVanished:
 		return nil
 	}
-	return fmt.Errorf("%s: %w\n%s", doing, err, strings.TrimSpace(stderr.String()))
+	said := strings.TrimSpace(stderr.String())
+	failure := fmt.Errorf("%s: %w\n%s", doing, err, said)
+	if exit == nil || !exit.Exited() || stoppedHere.MatchString(said) || exit.ExitCode() == rsyncPartial && strings.Contains(said, fromPushingSender) {
+		return failure
+	}
+	return &CopyError{Cause: failure}
 }

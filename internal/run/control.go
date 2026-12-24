@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/QuantumFF/ibx/internal/availability"
 	"github.com/QuantumFF/ibx/internal/chooser"
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/helper"
@@ -213,8 +214,25 @@ func Status(d dirs.Dirs) ([]MachineStatus, error) {
 			m = refused(a.machine.Name, a.err)
 		} else {
 			r := reports[a.machine.Name]
+			for i, held := range r.Mirrors {
+				if _, checkout, inside := strings.Cut(held.Mirror, d.Mirrors); inside {
+					r.Mirrors[i].Mirror = checkout
+				}
+			}
+			if a.machine.Here {
+				if err := explainLocal(d.State, r.Local); err != nil {
+					return nil, err
+				}
+			}
 			s.Reached, s.Report = true, &r
 			m = chooserMachine(a.machine.Name, r, r.Ahead(""), chooser.MirrorMissing)
+		}
+		if s, found := stallOn(d.State, a.machine); found {
+			why := s.Why()
+			if m.Unreachable != "" {
+				why += "; " + m.Unreachable
+			}
+			m.Unreachable = why
 		}
 		s.State, s.Room = chooser.Availability(m), chooser.RoomOn(m)
 		statuses[i] = s
@@ -241,6 +259,17 @@ func (s MachineStatus) Current() []helper.RunInfo {
 		}
 	}
 	return going
+}
+
+func (s MachineStatus) Local() []availability.LocalCommand {
+	if s.Report == nil {
+		return nil
+	}
+	return s.Report.Local
+}
+
+func Using(c availability.LocalCommand) string {
+	return fmt.Sprintf("%.1f cores, %s of memory", c.Cores, gib(c.Memory))
 }
 
 func gib(bytes uint64) string {

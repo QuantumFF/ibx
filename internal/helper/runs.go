@@ -71,6 +71,14 @@ func (d runDir) supervised() bool {
 	return syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB) != nil
 }
 
+func (d runDir) started() time.Time {
+	info, err := os.Stat(d.request())
+	if err != nil {
+		return time.Time{}
+	}
+	return info.ModTime()
+}
+
 func (d runDir) readRequest() (Request, error) {
 	data, err := os.ReadFile(d.request())
 	if err != nil {
@@ -97,7 +105,7 @@ func listRuns(state string) ([]RunInfo, error) {
 		if err != nil || !d.supervised() {
 			continue
 		}
-		runs = append(runs, RunInfo{Run: req.Run, Part: req.Part, Dir: req.Dir, Command: req.Command, Finished: d.finished(), From: req.From, Reason: req.Reason, SetupFor: req.SetupFor})
+		runs = append(runs, RunInfo{Run: req.Run, Part: req.Part, Dir: req.Dir, Command: req.Command, Finished: d.finished(), From: req.From, Reason: req.Reason, SetupFor: req.SetupFor, Started: d.started()})
 	}
 	return runs, nil
 }

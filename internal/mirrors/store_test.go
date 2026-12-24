@@ -164,3 +164,57 @@ func TestDeletingAMirrorKeepsAGitFolderAnotherMirrorUses(t *testing.T) {
 		t.Errorf("the git folder %s is still there after the last Mirror that used it was deleted", git)
 	}
 }
+
+func TestDeletingAMirrorDeletesItsSetupRecord(t *testing.T) {
+	root := t.TempDir()
+	state := filepath.Join(root, "state")
+	m := &machine{now: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), free: 500}
+	store := mirrors.NewStore(state, m)
+	gone, kept := filepath.Join(root, "mirrors", "gone"), filepath.Join(root, "mirrors", "kept")
+	record := func(mirror string) string {
+		return filepath.Join(state, mirrors.SetupRecordsDir, mirrors.SetupKey(mirror)+".json")
+	}
+	for _, mirror := range []string{gone, kept} {
+		use(t, store, m, mirror)
+		if err := os.MkdirAll(filepath.Dir(record(mirror)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(record(mirror), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := store.Tidy(kept, []string{gone}); err != nil {
+		t.Fatal(err)
+	}
+
+	if exists(record(gone)) {
+		t.Errorf("the Setup record of the deleted Mirror %s is still there", gone)
+	}
+	if !exists(record(kept)) {
+		t.Errorf("the Setup record of %s, which wasn't deleted, is gone", kept)
+	}
+}
+
+func TestStorageListsTheMirrorsThatStillExistNewestFirst(t *testing.T) {
+	root := t.TempDir()
+	m := &machine{now: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), free: 400}
+	store := mirrors.NewStore(filepath.Join(root, "state"), m)
+	oldest, gone, newest := filepath.Join(root, "mirrors", "oldest"), filepath.Join(root, "mirrors", "gone"), filepath.Join(root, "mirrors", "newest")
+	for _, mirror := range []string{oldest, gone, newest} {
+		use(t, store, m, mirror)
+	}
+	m.mirrors = nil
+	if err := os.RemoveAll(gone); err != nil {
+		t.Fatal(err)
+	}
+
+	listed, disk, err := store.Storage(root)
+
+	if err != nil || disk != (readings.Disk{Total: 1000, Free: 400}) {
+		t.Errorf("the disk is %+v, want 400 of 1000 free: %v", disk, err)
+	}
+	if len(listed) != 2 || listed[0].Mirror != newest || listed[1].Mirror != oldest || !listed[0].LastUsed.After(listed[1].LastUsed) {
+		t.Errorf("the Mirrors are %+v, want %s and then %s", listed, newest, oldest)
+	}
+}

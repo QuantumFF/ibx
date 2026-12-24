@@ -3,12 +3,35 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+app=internal/dashboard/app
+types=$app/src/api.gen.ts
+
 if [[ ${1:-} == --fix ]]; then
   golangci-lint fmt
+  go tool tygo generate
+  env -C "$app" biome check --write .
 fi
 
 step() { echo "== $*"; "$@"; }
 
+types-match-go() {
+  local committed
+  committed=$(mktemp)
+  cp "$types" "$committed"
+  go tool tygo generate
+  if ! cmp -s "$committed" "$types"; then
+    cp "$committed" "$types"
+    rm "$committed"
+    echo "$types doesn't match the Go types in internal/dashboard/api; run scripts/check --fix" >&2
+    return 1
+  fi
+  rm "$committed"
+}
+
+step types-match-go
+step env -C "$app" biome ci .
+step scripts/build-dashboard
+step env -C "$app" bun --bun run typecheck
 step golangci-lint fmt --diff
 step golangci-lint run
 step go mod tidy -diff

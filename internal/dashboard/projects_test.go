@@ -1,9 +1,10 @@
 package dashboard_test
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
-	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -30,7 +31,7 @@ func (p *projects) Projects() ([]dashboard.ProjectState, error) {
 	_, saved := p.secrets["DB_URL"]
 	return []dashboard.ProjectState{{
 		ID:        "app-0123456789ab",
-		Checkouts: []dashboard.CheckoutState{{Root: "/home/me/app", Settings: p.settings, Exists: true, Trust: "/home/me/app/ibx.toml was saved by ibx on this Sender", Withheld: []string{".env"}}},
+		Checkouts: []dashboard.CheckoutState{{Root: "/home/me/app", Settings: p.settings, Exists: true, Trust: "/home/me/app/ibx.toml was saved by ibx on this Sender", Standing: "saved", Withheld: []string{".env"}}},
 		Secrets:   []secrets.Listed{{Name: "DB_URL", Commands: []string{"pnpm test"}, Saved: saved}},
 		Machines:  []dashboard.MachinePermission{{Machine: "desk", Allowed: p.allowed["desk"], Given: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)}},
 	}}, nil
@@ -68,17 +69,54 @@ func (p *projects) Withdraw(project, machine string) (string, error) {
 	return "Withdrew the permission and deleted .env from " + machine + ".", nil
 }
 
-func TestTheProjectsPageShowsSettingsSecretsAndPermissions(t *testing.T) {
+func TestTheProjectsAPIGivesSettingsSecretsAndPermissions(t *testing.T) {
 	t.Parallel()
 	s := open(t, newProjects(), fromTerminal())
-	status, body := s.get(t, "/projects")
-	if status != http.StatusOK {
-		t.Fatalf("answered %d\n%s", status, body)
+	status, body := s.get(t, "/api/projects")
+	var got []struct {
+		ID        string `json:"id"`
+		Checkouts []struct {
+			Root     string   `json:"root"`
+			Settings string   `json:"settings"`
+			Exists   bool     `json:"exists"`
+			Trust    string   `json:"trust"`
+			Standing string   `json:"standing"`
+			Withheld []string `json:"withheld"`
+		} `json:"checkouts"`
+		Secrets []struct {
+			Name     string   `json:"name"`
+			Commands []string `json:"commands"`
+			Saved    bool     `json:"saved"`
+		} `json:"secrets"`
+		Machines []struct {
+			Machine string `json:"machine"`
+			Allowed bool   `json:"allowed"`
+		} `json:"machines"`
 	}
-	for _, want := range []string{"app-0123456789ab", "/home/me/app", "returned = [&#34;reports&#34;]", "saved by ibx on this Sender", ".env", "DB_URL", "pnpm test", "desk", "Allow"} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the page doesn't say %q\n%s", want, body)
-		}
+	if err := json.Unmarshal([]byte(body), &got); status != http.StatusOK || err != nil || len(got) != 1 {
+		t.Fatalf("/api/projects answered %d %q: %v", status, body, err)
+	}
+	p := got[0]
+	if p.ID != "app-0123456789ab" || len(p.Checkouts) != 1 || len(p.Secrets) != 1 || len(p.Machines) != 1 {
+		t.Fatalf("/api/projects gave %+v", p)
+	}
+	c := p.Checkouts[0]
+	if c.Root != "/home/me/app" || c.Settings != "returned = [\"reports\"]\n" || !c.Exists || !strings.Contains(c.Trust, "saved by ibx on this Sender") || c.Standing != "saved" || !slices.Equal(c.Withheld, []string{".env"}) {
+		t.Errorf("the Checkout is %+v", c)
+	}
+	if secret := p.Secrets[0]; secret.Name != "DB_URL" || !slices.Equal(secret.Commands, []string{"pnpm test"}) || secret.Saved {
+		t.Errorf("the Project Secret is %+v", secret)
+	}
+	if m := p.Machines[0]; m.Machine != "desk" || m.Allowed {
+		t.Errorf("the permission is %+v", m)
+	}
+}
+
+func TestTheProjectsPageIsInTheApp(t *testing.T) {
+	t.Parallel()
+	s := open(t, newProjects(), fromTerminal())
+	if shell, body := s.page(t, "/queue"), s.page(t, "/projects"); body != shell {
+		t.Errorf("/projects isn't the app's shell\n%s", body)
 	}
 }
 
@@ -86,27 +124,32 @@ func TestSettingsEditedOnThePageAreSaved(t *testing.T) {
 	t.Parallel()
 	ops := newProjects()
 	s := open(t, ops, defaults())
-	status, to := s.redirect(t, "/projects/settings", url.Values{"checkout": {"/home/me/app"}, "settings": {"returned = [\"out\"]\r\nos = \"linux\"\r\n"}})
-	if status != http.StatusSeeOther || ops.saved["/home/me/app"] != "returned = [\"out\"]\nos = \"linux\"\n" {
-		t.Fatalf("answered %d, saved %q", status, ops.saved)
+	status, body := s.act(t, "/api/projects/settings", map[string]string{"checkout": "/home/me/app", "settings": "returned = [\"out\"]\r\nos = \"linux\"\r\n"})
+	if status != http.StatusOK || ops.saved["/home/me/app"] != "returned = [\"out\"]\nos = \"linux\"\n" {
+		t.Fatalf("answered %d %q, saved %q", status, body, ops.saved)
 	}
-	if body := s.page(t, to); !strings.HasPrefix(to, "/projects?") || !strings.Contains(body, "Saved /home/me/app/ibx.toml.") {
-		t.Errorf("went to %s, want the Projects page saying what it saved\n%s", to, body)
+	if strings.TrimSpace(body) != `{"notice":"Saved /home/me/app/ibx.toml."}` {
+		t.Errorf("answered %q, want the status line's text", body)
 	}
 }
 
-func TestInvalidSettingsAreRefusedAndKeptOnThePage(t *testing.T) {
+func TestLongSettingsAreSaved(t *testing.T) {
 	t.Parallel()
 	ops := newProjects()
 	s := open(t, ops, defaults())
-	status, body := s.post(t, "/projects/settings", url.Values{"checkout": {"/home/me/app"}, "settings": {"wrong = 1\n"}})
-	if status != http.StatusUnprocessableEntity || len(ops.saved) != 0 {
-		t.Fatalf("answered %d and saved %q, want %d and nothing saved", status, ops.saved, http.StatusUnprocessableEntity)
+	long := "returned = [\"" + strings.Repeat("a", 512<<10) + "\"]\n"
+	if status, body := s.act(t, "/api/projects/settings", map[string]string{"checkout": "/home/me/app", "settings": long}); status != http.StatusOK || ops.saved["/home/me/app"] != long {
+		t.Errorf("saving 512 KiB of settings answered %d %q", status, body)
 	}
-	for _, want := range []string{"line 1: unknown setting wrong", "wrong = 1", `role="alert"`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the page doesn't say %q\n%s", want, body)
-		}
+}
+
+func TestInvalidSettingsAreRefusedWithTheReason(t *testing.T) {
+	t.Parallel()
+	ops := newProjects()
+	s := open(t, ops, defaults())
+	status, body := s.act(t, "/api/projects/settings", map[string]string{"checkout": "/home/me/app", "settings": "wrong = 1\n"})
+	if status != http.StatusConflict || len(ops.saved) != 0 || strings.TrimSpace(body) != "line 1: unknown setting wrong" {
+		t.Errorf("answered %d %q and saved %q, want %d, the reason and nothing saved", status, body, ops.saved, http.StatusConflict)
 	}
 }
 
@@ -114,23 +157,24 @@ func TestAProjectSecretIsSetAndDeletedButNeverShown(t *testing.T) {
 	t.Parallel()
 	ops := newProjects()
 	s := open(t, ops, fromTerminal())
-	status, body := s.post(t, "/projects/secrets/set", url.Values{"project": {"app-0123456789ab"}, "name": {"DB_URL"}, "value": {typedSecret}})
-	if status != http.StatusOK || ops.secrets["DB_URL"] != typedSecret || !strings.Contains(body, "Saved the Project Secret DB_URL.") {
-		t.Fatalf("answered %d, saved %q\n%s", status, ops.secrets, body)
+	status, body := s.act(t, "/api/projects/secrets/set", map[string]string{"project": "app-0123456789ab", "name": "DB_URL", "value": typedSecret})
+	if status != http.StatusOK || ops.secrets["DB_URL"] != typedSecret || strings.TrimSpace(body) != `{"notice":"Saved the Project Secret DB_URL."}` {
+		t.Fatalf("answered %d %q, saved %q", status, body, ops.secrets)
 	}
-	_, refused := s.post(t, "/projects/secrets/set", url.Values{"project": {"app-0123456789ab"}, "name": {"1BAD"}, "value": {typedSecret}})
+	refusedStatus, refused := s.act(t, "/api/projects/secrets/set", map[string]string{"project": "app-0123456789ab", "name": "1BAD", "value": typedSecret})
+	_, unreadable := s.act(t, "/api/projects/secrets/set", map[string]any{"project": "app-0123456789ab", "name": "DB_URL", "value": typedSecret, "other": typedSecret})
 	_, api := s.get(t, "/api/projects")
-	for name, text := range map[string]string{"the answer": body, "the refusal": refused, "the API": api} {
+	for name, text := range map[string]string{"the answer": body, "the refusal": refused, "the unreadable request's answer": unreadable, "the API": api} {
 		if strings.Contains(text, typedSecret) {
 			t.Errorf("%s holds the secret's value\n%s", name, text)
 		}
 	}
-	if !strings.Contains(refused, "not a Project Secret name") {
-		t.Errorf("the refusal doesn't name the problem\n%s", refused)
+	if refusedStatus != http.StatusConflict || !strings.Contains(refused, "not a Project Secret name") {
+		t.Errorf("the refusal answered %d %q, want %d naming the problem", refusedStatus, refused, http.StatusConflict)
 	}
-	status, body = s.post(t, "/projects/secrets/delete", url.Values{"project": {"app-0123456789ab"}, "name": {"DB_URL"}})
-	if _, still := ops.secrets["DB_URL"]; status != http.StatusOK || still || !strings.Contains(body, "Deleted the Project Secret DB_URL.") {
-		t.Errorf("answered %d, secrets %q\n%s", status, ops.secrets, body)
+	status, body = s.act(t, "/api/projects/secrets/delete", map[string]string{"project": "app-0123456789ab", "name": "DB_URL"})
+	if _, still := ops.secrets["DB_URL"]; status != http.StatusOK || still || strings.TrimSpace(body) != `{"notice":"Deleted the Project Secret DB_URL."}` {
+		t.Errorf("deleting answered %d %q, secrets %q", status, body, ops.secrets)
 	}
 }
 
@@ -138,32 +182,39 @@ func TestAPermissionIsGivenAndWithdrawn(t *testing.T) {
 	t.Parallel()
 	ops := newProjects()
 	s := open(t, ops, fromTerminal())
-	form := url.Values{"project": {"app-0123456789ab"}, "machine": {"desk"}}
-	status, body := s.post(t, "/projects/permissions/allow", form)
-	if status != http.StatusOK || !ops.allowed["desk"] || !strings.Contains(body, "Withdraw") {
-		t.Fatalf("answered %d, allowed %v\n%s", status, ops.allowed, body)
+	request := map[string]string{"project": "app-0123456789ab", "machine": "desk"}
+	status, body := s.act(t, "/api/projects/permissions/allow", request)
+	if status != http.StatusOK || !ops.allowed["desk"] || strings.TrimSpace(body) != `{"notice":"Allowed the Project app-0123456789ab on the Machine desk."}` {
+		t.Fatalf("allowing answered %d %q, allowed %v", status, body, ops.allowed)
 	}
-	status, body = s.post(t, "/projects/permissions/withdraw", form)
+	status, body = s.act(t, "/api/projects/permissions/withdraw", request)
 	if status != http.StatusOK || ops.allowed["desk"] || !strings.Contains(body, "deleted .env from desk") {
-		t.Errorf("answered %d, allowed %v\n%s", status, ops.allowed, body)
+		t.Errorf("withdrawing answered %d %q, allowed %v", status, body, ops.allowed)
 	}
 }
 
 func TestADashboardWithoutATerminalGivesNoPermissionAndSavesNoProjectSecret(t *testing.T) {
 	t.Parallel()
 	ops := newProjects()
+	ops.allowed["desk"] = true
+	ops.secrets["DB_URL"] = "kept"
 	s := open(t, ops, defaults())
-	_, body := s.get(t, "/projects")
-	if strings.Contains(body, ">Allow<") || strings.Contains(body, `action="/projects/secrets/set"`) {
-		t.Errorf("the page offers an Allow button or the Project Secret form\n%s", body)
+	if status, body := s.act(t, "/api/projects/permissions/allow", map[string]string{"project": "app-0123456789ab", "machine": "tower"}); status != http.StatusForbidden || !strings.Contains(body, "ibx permission allow MACHINE") {
+		t.Errorf("allowing answered %d %q", status, body)
 	}
-	if status, body := s.post(t, "/projects/permissions/allow", url.Values{"project": {"app-0123456789ab"}, "machine": {"desk"}}); status != http.StatusForbidden || !strings.Contains(body, "interactive terminal") {
-		t.Errorf("allowing answered %d\n%s", status, body)
+	if status, body := s.act(t, "/api/projects/secrets/set", map[string]string{"project": "app-0123456789ab", "name": "API_KEY", "value": typedSecret}); status != http.StatusForbidden || !strings.Contains(body, "ibx secret set NAME") || strings.Contains(body, typedSecret) {
+		t.Errorf("saving a Project Secret answered %d %q", status, body)
 	}
-	if status, _ := s.post(t, "/projects/secrets/set", url.Values{"project": {"app-0123456789ab"}, "name": {"DB_URL"}, "value": {typedSecret}}); status != http.StatusForbidden {
-		t.Errorf("saving a Project Secret answered %d, want %d", status, http.StatusForbidden)
+	if ops.allowed["tower"] || ops.secrets["API_KEY"] != "" {
+		t.Errorf("allowed %v and saved %v, want nothing new", ops.allowed, ops.secrets)
 	}
-	if len(ops.allowed) != 0 || len(ops.secrets) != 0 {
-		t.Errorf("allowed %v and saved %v, want nothing", ops.allowed, ops.secrets)
+	if status, _ := s.act(t, "/api/projects/permissions/withdraw", map[string]string{"project": "app-0123456789ab", "machine": "desk"}); status != http.StatusOK || ops.allowed["desk"] {
+		t.Errorf("withdrawing without a terminal answered %d, allowed %v", status, ops.allowed)
+	}
+	if status, _ := s.act(t, "/api/projects/secrets/delete", map[string]string{"project": "app-0123456789ab", "name": "DB_URL"}); status != http.StatusOK {
+		t.Errorf("deleting a Project Secret without a terminal answered %d", status)
+	}
+	if _, still := ops.secrets["DB_URL"]; still {
+		t.Error("the Project Secret is still saved after deleting it without a terminal")
 	}
 }

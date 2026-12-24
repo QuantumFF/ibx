@@ -5,9 +5,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+
+	"github.com/QuantumFF/ibx/internal/session"
 )
 
 type Sender struct {
@@ -19,6 +23,8 @@ type Sender struct {
 	config     string
 	inputLimit int
 	sshOptions []string
+	silence    string
+	broken     string
 }
 
 func NewSender(t testing.TB, machines ...*Machine) *Sender {
@@ -68,7 +74,7 @@ func NewSender(t testing.TB, machines ...*Machine) *Sender {
 	}
 	for _, kv := range os.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
-		if !overridden(env, name) && !strings.HasPrefix(name, "IBX_") && name != "SSH_AUTH_SOCK" {
+		if !overridden(env, name) && !strings.HasPrefix(name, "IBX_") && !slices.Contains(session.Variables(), name) && name != "SSH_AUTH_SOCK" {
 			env = append(env, kv)
 		}
 	}
@@ -93,6 +99,42 @@ func (s *Sender) NoticeCutsWithin(t testing.TB, d time.Duration) {
 	s.writeSSH(t)
 }
 
+func (s *Sender) SilenceCopies(t testing.TB) {
+	t.Helper()
+	s.silenceCopies(t, "")
+}
+
+func (s *Sender) SilenceCopiesTo(t testing.TB, m *Machine) {
+	t.Helper()
+	s.silenceCopies(t, shellQuote(" "+m.Name+" ")+"*")
+}
+
+func (s *Sender) silenceCopies(t testing.TB, to string) {
+	t.Helper()
+	fifo := filepath.Join(s.bin, "silence")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.silence = fmt.Sprintf("case \" $* \" in *%s\" helper hold \"*) exec 0<>%s ;; esac\n", to, shellQuote(fifo))
+	s.writeSSH(t)
+}
+
+func (s *Sender) RestoreCopies(t testing.TB) {
+	t.Helper()
+	s.silence, s.broken = "", ""
+	s.writeSSH(t)
+}
+
+func (s *Sender) BreakCopies(t testing.TB, m *Machine, times int) {
+	t.Helper()
+	left := filepath.Join(s.bin, "copies-to-break")
+	if err := os.WriteFile(left, []byte(strings.Repeat("x\n", times)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.broken = fmt.Sprintf("case \" $* \" in *%s*\" helper hold \"*) if [ -s %s ]; then sed -i 1d %[2]s; exit 255; fi ;; esac\n", shellQuote(" "+m.Name+" "), shellQuote(left))
+	s.writeSSH(t)
+}
+
 func (s *Sender) writeSSH(t testing.TB) {
 	t.Helper()
 	ssh := "exec " + shellQuote(s.realSSH) + " -F " + shellQuote(s.config)
@@ -104,6 +146,10 @@ func (s *Sender) writeSSH(t testing.TB) {
 	if s.inputLimit > 0 {
 		wrapper = fmt.Sprintf("#!/bin/sh\nhead -c %d | %s", s.inputLimit, ssh)
 	}
+	if s.silence != "" {
+		wrapper = "#!/bin/sh\n" + s.silence + ssh
+	}
+	wrapper = strings.Replace(wrapper, "#!/bin/sh\n", "#!/bin/sh\n"+s.broken, 1)
 	if err := os.WriteFile(filepath.Join(s.bin, "ssh"), []byte(wrapper), 0o700); err != nil {
 		t.Fatal(err)
 	}

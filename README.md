@@ -17,11 +17,26 @@ chmod +x "ibx-linux-$arch"
 "./ibx-linux-$arch" version
 ```
 
-A release replaces the earlier Bash version of ibx. Remove the Bash version's hook from your agents' settings and its `~/.local/bin/ibx` before you install a release, because the hook would send commands in the old form to the new `ibx`. The files the Bash version left in `~/.config/ibx` and `~/.local/state/ibx` are never read, so you can delete them. [ADR 0008](docs/adr/0008-development-builds-have-their-own-folders.md) explains the folders.
+If you still have the earlier Bash version of ibx, remove it and its agent hooks before you install a release.
 
 ibx runs on Linux. Inside WSL it works, but support is experimental, and ibx says so the first time it runs there.
 
-ibx sends no usage data. It connects to your machines only through the `ssh` command it starts.
+## Stay up to date
+
+Every change that passes its checks on `main` is published as the [Edge Build](https://github.com/QuantumFF/ibx/releases/tag/edge). These commands need a build newer than 0.1.0. To get one, use the commands above with `releases/download/edge` in place of `releases/latest/download`, and put the file where you want to keep it, such as `~/.local/bin/ibx`.
+
+```sh
+ibx update             # install the newest build now
+ibx update auto on     # look for one every 10 minutes and install it, with a systemd user timer
+ibx update rollback    # go back to the build before
+ibx update status
+```
+
+The Updates page of `ibx dashboard` does the same. Update only the computers you start Runs from: ibx copies its own build to the other Machines. When ibx finds `gh`, it also has it check that GitHub built the download from this repository's `main` branch.
+
+## Privacy
+
+ibx sends no usage data. It connects to your machines only through the `ssh` command it starts. `ibx update` starts `curl` to download from GitHub, and `gh` to check the signature.
 
 ## Licence
 

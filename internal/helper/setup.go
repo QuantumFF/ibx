@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+
+	"github.com/QuantumFF/ibx/internal/mirrors"
 )
 
 type SetupMark struct {
@@ -40,7 +42,7 @@ func setupFile(state, key string) (string, error) {
 	if !setupKey.MatchString(key) {
 		return "", fmt.Errorf("%q is not a Setup Script key", key)
 	}
-	return filepath.Join(state, "setup", key+".json"), nil
+	return filepath.Join(state, mirrors.SetupRecordsDir, key+".json"), nil
 }
 
 func readSetup(state, key string) (SetupRecord, bool, error) {

@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -171,6 +172,7 @@ func (s System) Programs() ([]Program, error) {
 	if err != nil {
 		return nil, err
 	}
+	boot := s.boot()
 	var programs []Program
 	for _, e := range entries {
 		if _, err := strconv.Atoi(e.Name()); err != nil {
@@ -180,14 +182,14 @@ func (s System) Programs() ([]Program, error) {
 		if err != nil {
 			continue
 		}
-		if p, ok := parseStat(string(data)); ok {
+		if p, ok := parseStat(string(data), boot); ok {
 			programs = append(programs, p)
 		}
 	}
 	return programs, nil
 }
 
-func parseStat(stat string) (Program, bool) {
+func parseStat(stat string, boot time.Time) (Program, bool) {
 	open, end := strings.IndexByte(stat, '('), strings.LastIndexByte(stat, ')')
 	if open < 0 || end < open {
 		return Program{}, false
@@ -197,20 +199,65 @@ func parseStat(stat string) (Program, bool) {
 		return Program{}, false
 	}
 	fields := strings.Fields(stat[end+1:])
-	if len(fields) < 15 {
+	if len(fields) < 22 {
 		return Program{}, false
 	}
 	ppid, err := strconv.Atoi(fields[1])
 	if err != nil {
 		return Program{}, false
 	}
-	var ticks uint64
-	for _, field := range fields[11:15] {
+	var ticks, reaped uint64
+	for i, field := range fields[11:15] {
 		n, err := strconv.ParseUint(field, 10, 64)
 		if err != nil {
 			return Program{}, false
 		}
 		ticks += n
+		if i >= 2 {
+			reaped += n
+		}
 	}
-	return Program{PID: pid, PPID: ppid, Name: stat[open+1 : end], CPU: ticksToDuration(ticks)}, true
+	p := Program{PID: pid, PPID: ppid, Name: stat[open+1 : end], CPU: ticksToDuration(ticks), Reaped: ticksToDuration(reaped)}
+	if sinceBoot, err := strconv.ParseUint(fields[19], 10, 64); err == nil && !boot.IsZero() {
+		p.Started = boot.Add(ticksToDuration(sinceBoot))
+	}
+	if pages, err := strconv.ParseUint(fields[21], 10, 64); err == nil {
+		p.Memory = pages * uint64(os.Getpagesize())
+	}
+	return p, true
+}
+
+func (s System) boot() time.Time {
+	data, err := os.ReadFile(filepath.Join(s.Proc, "stat"))
+	if err != nil {
+		return time.Time{}
+	}
+	for line := range strings.Lines(string(data)) {
+		if text, found := strings.CutPrefix(line, "btime "); found {
+			if seconds, err := strconv.ParseInt(strings.TrimSpace(text), 10, 64); err == nil {
+				return time.Unix(seconds, 0)
+			}
+		}
+	}
+	return time.Time{}
+}
+
+func (s System) Detail(pid int, variables ...string) Detail {
+	dir := filepath.Join(s.Proc, strconv.Itoa(pid))
+	var d Detail
+	if data, err := os.ReadFile(filepath.Join(dir, "cmdline")); err == nil && len(data) > 0 {
+		d.Args = strings.Split(strings.TrimRight(string(data), "\x00"), "\x00")
+	}
+	d.Dir, _ = os.Readlink(filepath.Join(dir, "cwd"))
+	data, err := os.ReadFile(filepath.Join(dir, "environ"))
+	if err != nil {
+		return d
+	}
+	d.Env = map[string]string{}
+	for pair := range strings.SplitSeq(string(data), "\x00") {
+		if name, value, found := strings.Cut(pair, "="); found && slices.Contains(variables, name) {
+			d.Env[name] = value
+		}
+	}
+	return d
 }

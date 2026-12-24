@@ -18,18 +18,24 @@ import (
 )
 
 const (
-	KeepUnused   = 14 * 24 * time.Hour
-	MinFreeShare = 0.10
-	recordsDir   = "mirror-records"
+	KeepUnused      = 14 * 24 * time.Hour
+	MinFreeShare    = 0.10
+	recordsDir      = "mirror-records"
+	SetupRecordsDir = "setup"
 )
 
 type Store struct {
 	dir      string
+	setups   string
 	readings readings.Source
 }
 
 func NewStore(stateDir string, r readings.Source) Store {
-	return Store{dir: filepath.Join(stateDir, recordsDir), readings: r}
+	return Store{dir: filepath.Join(stateDir, recordsDir), setups: filepath.Join(stateDir, SetupRecordsDir), readings: r}
+}
+
+func SetupKey(mirror string) string {
+	return "mirror-" + key(mirror)
 }
 
 type record struct {
@@ -78,6 +84,32 @@ func (s Store) Tidy(current string, gone []string) (forgotten []string, err erro
 	}
 	problems = append(problems, s.makeRoom(current))
 	return forgotten, errors.Join(problems...)
+}
+
+type Listed struct {
+	Mirror   string    `json:"mirror"`
+	LastUsed time.Time `json:"last_used"`
+}
+
+func (s Store) Storage(stateDir string) ([]Listed, readings.Disk, error) {
+	records, err := s.records()
+	if err != nil {
+		return nil, readings.Disk{}, err
+	}
+	slices.SortFunc(records, func(a, b record) int { return b.LastUsed.Compare(a.LastUsed) })
+	var listed []Listed
+	holds := stateDir
+	for _, r := range records {
+		if _, err := os.Stat(r.Mirror); err != nil {
+			continue
+		}
+		if len(listed) == 0 {
+			holds = r.Mirror
+		}
+		listed = append(listed, Listed{Mirror: r.Mirror, LastUsed: r.LastUsed})
+	}
+	disk, err := s.readings.Disk(holds)
+	return listed, disk, err
 }
 
 func (s Store) Delete(mirror string) (bool, error) {
@@ -153,6 +185,9 @@ func (s Store) delete(mirror string, due func(record) bool) (bool, error) {
 		if err := removeTree(use, keep); err != nil {
 			return false, fmt.Errorf("deleting %s, which the Mirror %s used: %w", use, mirror, err)
 		}
+	}
+	if err := os.Remove(filepath.Join(s.setups, SetupKey(mirror)+".json")); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, err
 	}
 	if err := os.Remove(s.recordPath(mirror)); err != nil {
 		return false, err

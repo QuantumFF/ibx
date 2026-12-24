@@ -32,6 +32,8 @@ func (r *remoteRun) choose(pool []remote.Machine) (remote.Machine, helper.Helper
 	began := time.Now()
 	q := &waiting{run: r, joined: map[string]helper.Helper{}, began: began}
 	defer q.leave()
+	r.needs.OthersStillUnreachable = false
+	queued := false
 	for round := 0; ; round++ {
 		step := time.Now()
 		states, helpers, setups := r.askAll(pool)
@@ -40,8 +42,9 @@ func (r *remoteRun) choose(pool []remote.Machine) (remote.Machine, helper.Helper
 		}
 		r.needs.PastWaitLimit = time.Since(began) >= r.waitLimit
 		m, h, held, choice, err := r.reserve(pool, states, helpers, setups)
+		r.othersUnreachable = choice.OthersUnreachable
 		if err != nil || held != nil {
-			if round > 0 {
+			if queued {
 				r.entry.Timing.Queue = runlog.Since(began)
 				r.entry.Reason = q.waited() + r.entry.Reason
 			}
@@ -50,25 +53,38 @@ func (r *remoteRun) choose(pool []remote.Machine) (remote.Machine, helper.Helper
 		if choice.GiveUp {
 			return remote.Machine{}, helper.Helper{}, nil, errors.New(choice.Reason)
 		}
-		q.wait(pool, helpers, choice)
+		askAgain := choice.OthersUnreachable && !r.needs.OthersStillUnreachable
+		r.needs.OthersStillUnreachable = choice.OthersUnreachable
+		if !askAgain && r.copyFailedOn != "" && len(choice.Full) == 0 && (!queued || r.needs.PastWaitLimit) {
+			return remote.Machine{}, helper.Helper{}, nil, errors.New(choice.Reason)
+		}
+		places := q.join(pool, helpers, choice)
+		if !askAgain || len(places) > 0 {
+			queued = true
+			q.say(places, choice.Reason)
+		}
 		time.Sleep(helper.RenewWaitEvery)
 	}
 }
 
 func (r *remoteRun) askAll(pool []remote.Machine) ([]chooser.Machine, []helper.Helper, [][]setup.Script) {
 	answers := make(chan answer, len(pool))
-	for i, m := range pool {
-		go func() { answers <- r.ask(i, m) }()
-	}
 	states := make([]chooser.Machine, len(pool))
+	waiting := 0
+	for i, m := range pool {
+		if left, ok := r.isLeftOut(m); ok {
+			states[i] = left
+			continue
+		}
+		states[i] = chooser.Machine{Name: m.Name, Unreachable: fmt.Sprintf("no answer within %s", answerWithin)}
+		waiting++
+		go func(run string) { answers <- r.ask(i, m, run) }(r.entry.Run)
+	}
 	helpers := make([]helper.Helper, len(pool))
 	setups := make([][]setup.Script, len(pool))
-	for i, m := range pool {
-		states[i] = chooser.Machine{Name: m.Name, Unreachable: fmt.Sprintf("no answer within %s", answerWithin)}
-	}
 	limit := time.After(answerWithin)
 	expired, usable := false, false
-	for waiting := len(pool); waiting > 0 && (!expired || !usable); {
+	for waiting > 0 && (!expired || !usable) {
 		select {
 		case a := <-answers:
 			states[a.index], helpers[a.index], setups[a.index] = a.state, a.helper, a.setups
@@ -83,6 +99,11 @@ func (r *remoteRun) askAll(pool []remote.Machine) ([]chooser.Machine, []helper.H
 
 func (r *remoteRun) reserve(pool []remote.Machine, states []chooser.Machine, helpers []helper.Helper, setups [][]setup.Script) (remote.Machine, helper.Helper, *reserved, chooser.Choice, error) {
 	for range maxChoices {
+		for i, m := range pool {
+			if left, ok := r.isLeftOut(m); ok {
+				states[i] = left
+			}
+		}
 		choice := chooser.Choose(r.needs, states)
 		r.entry.Reason = r.shortNote() + choice.Reason
 		if choice.Wait() {
@@ -99,12 +120,17 @@ func (r *remoteRun) reserve(pool []remote.Machine, states []chooser.Machine, hel
 			states[i] = chooser.Machine{Name: pool[i].Name, Unreachable: err.Error()}
 		case reservation.Refused != "":
 			failed, allowed := states[i].SetupFailed, states[i].Allowed
-			states[i] = r.machineState(pool[i].Name, reservation.Report, states[i].Mirror)
+			states[i] = r.machineState(pool[i], r.entry.Run, reservation.Report, states[i].Mirror)
 			states[i].SetupFailed, states[i].Allowed = failed, allowed
 			if states[i].Runs+states[i].Ahead <= seen {
 				states[i].Refused = reservation.Refused
 			}
 		default:
+			if _, ok := r.isLeftOut(pool[i]); ok {
+				id := r.entry.Run
+				releaseSoon(func() { _ = helpers[i].Release(id) })
+				continue
+			}
 			r.entry.Machine = pool[i].Name
 			r.needed = setups[i]
 			return pool[i], helpers[i], keepReserved(helpers[i], r.entry.Run, seen, r.needs.Short), choice, nil
@@ -113,7 +139,7 @@ func (r *remoteRun) reserve(pool []remote.Machine, states []chooser.Machine, hel
 	return remote.Machine{}, helper.Helper{}, nil, chooser.Choice{}, fmt.Errorf("the Machines took other Runs each of the %d times ibx chose one; %s", maxChoices, r.entry.Reason)
 }
 
-func (r *remoteRun) ask(index int, m remote.Machine) answer {
+func (r *remoteRun) ask(index int, m remote.Machine, run string) answer {
 	a := answer{index: index, state: chooser.Machine{Name: m.Name}}
 	h, err := install(m, r.req.Dirs)
 	if err != nil {
@@ -134,7 +160,7 @@ func (r *remoteRun) ask(index int, m remote.Machine) answer {
 		return a
 	}
 	a.helper, a.ok = h, true
-	a.state = r.machineState(m.Name, report, r.mirrorOn(m, h))
+	a.state = r.machineState(m, run, report, r.mirrorOn(m, h))
 	a.state.Allowed = r.allowedOn(m)
 	if !m.Here {
 		a.setups, a.state.SetupFailed = r.setupsFor(report.Setups)
@@ -142,8 +168,10 @@ func (r *remoteRun) ask(index int, m remote.Machine) answer {
 	return a
 }
 
-func (r *remoteRun) machineState(name string, report helper.Report, mirror chooser.Mirror) chooser.Machine {
-	return chooserMachine(name, report, r.ahead(report), mirror)
+func (r *remoteRun) machineState(m remote.Machine, run string, report helper.Report, mirror chooser.Mirror) chooser.Machine {
+	state := chooserMachine(m.Name, report, r.ahead(run, report), mirror)
+	state.Here = m.Here
+	return state
 }
 
 func chooserMachine(name string, report helper.Report, ahead int, mirror chooser.Mirror) chooser.Machine {
@@ -239,11 +267,11 @@ func (k *reserved) release() {
 	_ = k.helper.Release(k.run)
 }
 
-func (r *remoteRun) ahead(report helper.Report) int {
+func (r *remoteRun) ahead(run string, report helper.Report) int {
 	if r.needs.Short {
 		return 0
 	}
-	return report.Ahead(r.entry.Run)
+	return report.Ahead(run)
 }
 
 func (r *remoteRun) shortNote() string {

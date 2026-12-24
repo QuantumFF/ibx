@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -69,14 +70,21 @@ func startDashboard(t *testing.T, sender *harness.Sender, ibx string) *dashboard
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = cmd.Process.Kill() })
+	ended := make(chan struct{})
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		<-ended
+	})
 	first, err := bufio.NewReader(out).ReadString('\n')
 	link := regexp.MustCompile(`http://\S+`).FindString(first)
+	d := &dashboardProcess{cmd: cmd, link: link, done: make(chan error, 1)}
+	go func() {
+		d.done <- cmd.Wait()
+		close(ended)
+	}()
 	if err != nil || link == "" {
 		t.Fatalf("ibx dashboard printed %q, want a link: %v", first, err)
 	}
-	d := &dashboardProcess{cmd: cmd, link: link, done: make(chan error, 1)}
-	go func() { d.done <- cmd.Wait() }()
 	return d
 }
 
@@ -122,16 +130,31 @@ type shownMachine struct {
 	State string     `json:"state"`
 	Load  string     `json:"load"`
 	Runs  []shownRun `json:"runs"`
+
+	Local []shownLocal `json:"local"`
+}
+
+type shownLocal struct {
+	Command string `json:"command"`
+	Session string `json:"session"`
+	Dir     string `json:"dir"`
+	Reason  string `json:"reason"`
 }
 
 const readMachines = `[...document.querySelectorAll("[data-machine]")].map(m => ({
 	name: m.dataset.machine,
-	state: m.querySelector("[data-state]").textContent,
-	load: m.querySelector("[data-load]")?.textContent ?? "",
+	state: m.querySelector("[data-state]").title,
+	load: m.textContent.match(/of \d+ cores/)?.[0] ?? "",
 	runs: [...m.querySelectorAll("[data-run]")].map(r => ({
 		run: r.dataset.run,
 		command: r.querySelector("[data-command]").textContent,
-		reason: r.querySelector("[data-reason]")?.textContent ?? "",
+		reason: r.querySelector("[data-reason]")?.title ?? "",
+	})),
+	local: [...m.querySelectorAll("[data-local]")].map(c => ({
+		command: c.querySelector("[data-command]").textContent,
+		session: c.querySelector("[data-session]").textContent,
+		dir: c.querySelector("[data-dir]").title,
+		reason: c.querySelector("[data-reason]")?.textContent.replace("Why here: ", "") ?? "",
 	})),
 }))`
 
@@ -149,7 +172,10 @@ func statusOf(t *testing.T, s *senderOnly) []shownMachine {
 			machines = append(machines, shownMachine{Name: fields[0], State: fields[1], Load: fields[2]})
 		case len(fields) == 4 && fields[0] == "" && len(machines) > 0:
 			last := &machines[len(machines)-1]
-			last.Runs = append(last.Runs, shownRun{Run: fields[1], Command: fields[2], Reason: "Why here: " + fields[3]})
+			last.Runs = append(last.Runs, shownRun{Run: fields[1], Command: fields[2], Reason: fields[3]})
+		case len(fields) == 7 && fields[1] == "outside ibx" && len(machines) > 0:
+			last := &machines[len(machines)-1]
+			last.Local = append(last.Local, shownLocal{Command: fields[2], Session: fields[3], Dir: fields[4], Reason: fields[6]})
 		default:
 			t.Fatalf("ibx status printed a line it shouldn't: %q\nall of it:\n%s", line, out)
 		}
@@ -188,6 +214,77 @@ func checkAccessibility(t *testing.T, ctx context.Context, width, height int64) 
 	}
 }
 
+const controlContrast = `(id => {
+	const rgba = c => {
+		const x = document.createElement("canvas").getContext("2d")
+		x.fillStyle = c
+		x.fillRect(0, 0, 1, 1)
+		return [...x.getImageData(0, 0, 1, 1).data]
+	}
+	const over = (fg, bg) => fg.slice(0, 3).map((v, i) => (v * fg[3] + bg[i] * (255 - fg[3])) / 255)
+	const lum = c => c.slice(0, 3).map(v => v / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0)
+	const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)
+	const control = document.getElementById(id)
+	let host = control.parentElement
+	while (rgba(getComputedStyle(host).backgroundColor)[3] < 255) host = host.parentElement
+	const background = rgba(getComputedStyle(host).backgroundColor)
+	const opacity = e => e === host ? 1 : getComputedStyle(e).opacity * opacity(e.parentElement)
+	const dim = c => [...c.slice(0, 3), c[3] * opacity(control)]
+	const edge = dim(rgba(getComputedStyle(control).borderTopColor))
+	control.focus()
+	const ring = dim(getComputedStyle(control).boxShadow.match(/[a-z]+\([^)]*\)/g).map(rgba).find(c => c[3] > 0))
+	return {edge: ratio(over(edge, background), background), ring: ratio(over(ring, background), background)}
+})`
+
+type contrast struct {
+	Edge float64 `json:"edge"`
+	Ring float64 `json:"ring"`
+}
+
+func checkControlContrast(t *testing.T, ctx context.Context, id string) {
+	t.Helper()
+	got, err := chromedp.Run(ctx, chromedp.Evaluate[contrast](controlContrast+`("`+id+`")`))
+	if err != nil {
+		t.Fatalf("measuring %s: %v", id, err)
+	}
+	if got.Edge < 3 || got.Ring < 3 {
+		t.Errorf("%s's edge has a contrast of %.2f and its focus ring %.2f against the card, want 3 or more", id, got.Edge, got.Ring)
+	}
+}
+
+func shownTooltips(t *testing.T, ctx context.Context) []string {
+	t.Helper()
+	shown, err := chromedp.Run(ctx, chromedp.Evaluate[[]string](`[...document.querySelectorAll("[role=tooltip]")].filter(c => c.checkVisibility()).map(c => c.textContent)`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return shown
+}
+
+func choosePeriod(t *testing.T, ctx context.Context) {
+	t.Helper()
+	week := chromedp.CSS(`a[href="/?period=7d"]`)
+	heading := chromedp.Text(chromedp.ID("activity-heading"))
+	if err := chromedp.Do(ctx, chromedp.Click(week), chromedp.WaitVisible(chromedp.CSS(`a[href="/?period=7d"][aria-current]`))); err != nil {
+		t.Fatalf("choosing 7 days: %v", err)
+	}
+	address, err := chromedp.Run(ctx, chromedp.Evaluate[string](`location.pathname + location.search`))
+	if err != nil || address != "/?period=7d" {
+		t.Errorf("after choosing 7 days the address is %q, want /?period=7d: %v", address, err)
+	}
+	waitUntil(t, "the chart to count every 4 hours", 10*time.Second, func() bool {
+		said, err := chromedp.Run(ctx, heading)
+		return err == nil && said == "Runs per 4 hours"
+	})
+	if err := chromedp.Do(ctx, chromedp.Reload(), chromedp.WaitVisible(chromedp.CSS(`a[href="/?period=7d"][aria-current]`))); err != nil {
+		t.Fatalf("reloading: %v", err)
+	}
+	waitUntil(t, "the reloaded chart to count every 4 hours", 10*time.Second, func() bool {
+		said, err := chromedp.Run(ctx, heading)
+		return err == nil && said == "Runs per 4 hours"
+	})
+}
+
 func TestTheDashboardShowsWhatTheTerminalReportsAndStopsWhenClosed(t *testing.T) {
 	t.Parallel()
 	ctx := openBrowser(t)
@@ -219,8 +316,8 @@ func TestTheDashboardShowsWhatTheTerminalReportsAndStopsWhenClosed(t *testing.T)
 	if got.Name != want.Name || got.State != want.State || len(got.Runs) != 1 || got.Runs[0] != want.Runs[0] {
 		t.Errorf("the page shows %+v, and ibx status reports %+v", got, want)
 	}
-	loadShape := regexp.MustCompile(`^load \d+\.\d on (\d+) cores, \d+\.\d GiB of \d+\.\d GiB memory free$`)
-	if g, w := loadShape.FindStringSubmatch(got.Load), loadShape.FindStringSubmatch(want.Load); g == nil || w == nil || g[1] != w[1] {
+	cores := regexp.MustCompile(`\d+ cores`)
+	if g, w := cores.FindString(got.Load), cores.FindString(want.Load); g == "" || g != w {
 		t.Errorf("the page shows the load %q, and ibx status reports %q", got.Load, want.Load)
 	}
 
@@ -234,20 +331,40 @@ func TestTheDashboardShowsWhatTheTerminalReportsAndStopsWhenClosed(t *testing.T)
 	checkAccessibility(t, ctx, 1280, 900)
 	checkAccessibility(t, ctx, 360, 740)
 
+	if err := chromedp.Do(ctx, chromedp.EmulateViewport(1280, 900), chromedp.Click(chromedp.ID("about-waiting"))); err != nil {
+		t.Fatal(err)
+	}
+	if shown := shownTooltips(t, ctx); len(shown) != 1 || !strings.HasPrefix(shown[0], "Runs in the Queue of a Machine that is full") {
+		t.Errorf("pressing About Waiting shows the tooltips %q", shown)
+	}
+
 	id := want.Runs[0].Run
 	if exit, _, stderr := run(t, s.sender.Command(s.ibx, "stop", id)); exit != 0 {
 		t.Fatalf("ibx stop exited %d\nstderr %q", exit, stderr)
 	}
-	reason := chromedp.CSS(`[data-logged="` + id + `"] [data-reason]`)
-	if err := chromedp.Do(ctx, chromedp.WaitNotPresent(chromedp.CSS("[data-run]")), chromedp.WaitVisible(reason)); err != nil {
+	if err := chromedp.Do(ctx, chromedp.WaitNotPresent(chromedp.CSS("[data-run]")), chromedp.WaitVisible(chromedp.CSS(`[data-logged="`+id+`"]`))); err != nil {
 		t.Fatalf("waiting for the page to show the stopped Run: %v", err)
 	}
-	logged, err := chromedp.Run(ctx, chromedp.Text(reason))
-	if err != nil {
+	if shown := shownTooltips(t, ctx); len(shown) != 1 || !strings.HasPrefix(shown[0], "Runs in the Queue of a Machine that is full") {
+		t.Errorf("after a live update the page shows the tooltips %q, want About Waiting still open", shown)
+	}
+
+	undefined, err := chromedp.Run(ctx, chromedp.Evaluate[[]string](`[...document.querySelectorAll("[data-stat]")].filter(s => !s.querySelector("[aria-label^='About ']")).map(s => s.dataset.stat)`))
+	if err != nil || len(undefined) > 0 {
+		t.Errorf("the figures %q have no definition beside them: %v", undefined, err)
+	}
+
+	choosePeriod(t, ctx)
+	if err := chromedp.Do(ctx, chromedp.Navigate(d.page(t, "/?period=fortnight"))); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(logged, "Why there: "+s.sender.Name+" ") {
-		t.Errorf("the page gives the reason %q for the stopped Run", logged)
+	waitUntil(t, "an unknown period to show the 24 hours the server counted", 10*time.Second, func() bool {
+		said, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.getElementById("activity-heading")?.textContent ?? ""`))
+		return err == nil && said == "Runs per hour"
+	})
+	marked, err := chromedp.Run(ctx, chromedp.Evaluate[[]string](`[...document.querySelectorAll('nav[aria-label="Period"] a')].map(a => a.textContent + " " + a.getAttribute("aria-current"))`))
+	if want := []string{"24 hours page", "7 days null", "30 days null"}; err != nil || !slices.Equal(marked, want) {
+		t.Errorf("with an unknown period the chips and their aria-current are %q, want %q for the 24 hours the server counted: %v", marked, want, err)
 	}
 
 	if err := chromedp.Cancel(ctx); err != nil {

@@ -26,6 +26,7 @@ const (
 	OpLeave    Op = "leave"
 	OpMove     Op = "move"
 	OpRead     Op = "read"
+	OpEnv      Op = "env"
 )
 
 type Request struct {
@@ -60,6 +61,9 @@ type Request struct {
 	Repeatable bool              `json:"repeatable,omitempty"`
 	Secrets    map[string]string `json:"secrets,omitempty"`
 	Reason     string            `json:"reason,omitempty"`
+	Machine    string            `json:"machine,omitempty"`
+	RunEnv     *string           `json:"run_env,omitempty"`
+	Programs   []string          `json:"programs,omitempty"`
 }
 
 type Ending string
@@ -94,14 +98,15 @@ type DiscardResult struct {
 }
 
 type RunInfo struct {
-	Run      string `json:"run"`
-	Part     int    `json:"part"`
-	Dir      string `json:"dir"`
-	Command  string `json:"command"`
-	Finished bool   `json:"finished"`
-	From     string `json:"from,omitempty"`
-	Reason   string `json:"reason,omitempty"`
-	SetupFor string `json:"setup_for,omitempty"`
+	Run      string    `json:"run"`
+	Part     int       `json:"part"`
+	Dir      string    `json:"dir"`
+	Command  string    `json:"command"`
+	Finished bool      `json:"finished"`
+	From     string    `json:"from,omitempty"`
+	Reason   string    `json:"reason,omitempty"`
+	SetupFor string    `json:"setup_for,omitempty"`
+	Started  time.Time `json:"started,omitzero"`
 }
 
 type frameKind byte

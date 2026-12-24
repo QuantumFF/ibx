@@ -20,6 +20,8 @@ type values struct {
 	Load     *Load      `json:"load"`
 	Power    *Power     `json:"power"`
 	Programs *[]Program `json:"programs"`
+
+	Details map[int]Detail `json:"details"`
 }
 
 type Override struct {
@@ -75,6 +77,13 @@ func (o Override) Power() (Power, error) {
 
 func (o Override) Programs() ([]Program, error) {
 	return pick(o, func(v values) *[]Program { return v.Programs }, o.real.Programs)
+}
+
+func (o Override) Detail(pid int, variables ...string) Detail {
+	if v, err := o.values(); err == nil && v.Programs != nil {
+		return v.Details[pid]
+	}
+	return o.real.Detail(pid, variables...)
 }
 
 func pick[T any](o Override, field func(values) *T, real func() (T, error)) (T, error) {

@@ -7,6 +7,9 @@
 {"command": "timeout 600 pnpm test", "expected": "send"}
 {"command": "env NODE_ENV=test pnpm test", "expected": "send"}
 {"command": "nice -n 10 go test ./...", "expected": "send"}
+{"command": "setsid pnpm test", "expected": "send"}
+{"command": "setsid -f nohup sh -c 'pnpm build && node server.js' > server.log 2>&1 &", "expected": "send"}
+{"command": "setsid -w sleep 5", "expected": "local"}
 {"command": "time go test ./internal/...", "expected": "send"}
 {"command": "go test ./... 2>&1 | tail -50", "expected": "send"}
 {"command": "pnpm test > out.txt; echo $?", "expected": "send"}
@@ -78,6 +81,7 @@
 {"command": "IBX_LOCAL='measures this laptop' git commit -m x && pnpm test", "expected": "local"}
 {"command": "IBX_LOCAL=1 pnpm test", "expected": "refuse"}
 {"command": "IBX_LOCAL= pnpm test", "expected": "refuse"}
+{"command": "export IBX_LOCAL=1; (setsid nohup sh -c 'pnpm build && exec node server.js' &)", "expected": "refuse"}
 {"command": "IBX_LOCAL=true pnpm test", "expected": "refuse"}
 {"command": "IBX_LOCAL=local pnpm test", "expected": "refuse"}
 {"command": "IBX_LOCAL='yes' go test ./...", "expected": "refuse"}
@@ -87,3 +91,38 @@
 {"command": "cd web && IBX_LOCAL='needs the phone on this computer' pnpm test", "expected": "local"}
 {"command": "cd web && IBX_LOCAL=1 pnpm test", "expected": "refuse"}
 {"command": "echo 'IBX_LOCAL=1' && pnpm test", "expected": "send"}
+{"command": "pnpm --filter @shop/web exec vitest run", "expected": "send"}
+{"command": "pnpm -F web exec vitest", "expected": "send"}
+{"command": "pnpm --filter=./apps/web exec vitest", "expected": "send"}
+{"command": "pnpm -C apps/web exec vitest run src/cart.test.ts", "expected": "send"}
+{"command": "pnpm --dir apps/web vitest", "expected": "send"}
+{"command": "pnpm vitest run", "expected": "send"}
+{"command": "pnpm exec -- vitest", "expected": "send"}
+{"command": "pnpm dlx vitest", "expected": "send"}
+{"command": "npx vitest run", "expected": "send"}
+{"command": "npx --yes vitest", "expected": "send"}
+{"command": "pnpx vitest", "expected": "send"}
+{"command": "bunx vitest", "expected": "send"}
+{"command": "npm exec -- vitest run", "expected": "send"}
+{"command": "npm --prefix apps/web exec vitest", "expected": "send"}
+{"command": "yarn vitest", "expected": "send"}
+{"command": "yarn workspace @shop/web exec vitest", "expected": "send"}
+{"command": "corepack pnpm test", "expected": "send"}
+{"command": "pnpm -s test", "expected": "send"}
+{"command": "pnpm run test", "expected": "send"}
+{"command": "pnpm --silent run test --run", "expected": "send"}
+{"command": "pnpm -r test", "expected": "send"}
+{"command": "pnpm --filter ./apps/web test", "expected": "send"}
+{"command": "pnpm -w --filter @shop/web --if-present run build", "expected": "send"}
+{"command": "cd apps/web && pnpm exec playwright test", "expected": "send"}
+{"command": "pnpm --filter web exec playwright test", "expected": "send"}
+{"command": "pnpm --filter web lint", "expected": "local"}
+{"command": "pnpm --filter web install", "expected": "local"}
+{"command": "pnpm add -D vitest", "expected": "local"}
+{"command": "pnpm --filter web add vitest", "expected": "local"}
+{"command": "npm install vitest", "expected": "local"}
+{"command": "npx -p vitest echo hi", "expected": "local"}
+{"command": "pnpm exec eslint .", "expected": "local"}
+{"command": "npx prettier --check .", "expected": "local"}
+{"command": "pnpm --filter web publish", "expected": "local"}
+{"command": "pnpm --filter web publish && pnpm test", "expected": "advice"}

@@ -1,6 +1,7 @@
 package routing
 
 import (
+	"cmp"
 	"errors"
 	"io/fs"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/project"
 	"github.com/QuantumFF/ibx/internal/runlog"
+	"github.com/QuantumFF/ibx/internal/session"
 	"github.com/QuantumFF/ibx/internal/settings"
 )
 
@@ -21,6 +23,7 @@ type Request struct {
 	Command   string `json:"command"`
 	Dir       string `json:"cwd"`
 	Agent     string `json:"agent"`
+	Session   string `json:"session"`
 	Sandboxed bool   `json:"sandboxed"`
 }
 
@@ -71,6 +74,7 @@ func logKeptLocal(req Request, c project.Checkout, decision Decision, stateDir s
 		Dir:      req.Dir,
 		Sender:   sender,
 		Agent:    req.Agent,
+		Session:  cmp.Or(session.Of(os.Getenv), req.Session),
 		Reason:   decision.Reason,
 	})
 }

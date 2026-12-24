@@ -7,11 +7,13 @@ import (
 
 	"github.com/QuantumFF/ibx/internal/report"
 	"github.com/QuantumFF/ibx/internal/routing"
+	"github.com/QuantumFF/ibx/internal/session"
 )
 
 const Agent = "codex"
 
 type message struct {
+	SessionID string `json:"session_id"`
 	Cwd       string `json:"cwd"`
 	ToolName  string `json:"tool_name"`
 	ToolInput struct {
@@ -46,7 +48,7 @@ func Hook(in io.Reader, out io.Writer, route Router) error {
 	if m.ToolName != "Bash" || m.ToolInput.Command == "" {
 		return nil
 	}
-	decision, err := route(routing.Request{Command: m.ToolInput.Command, Dir: m.Cwd, Agent: Agent, Sandboxed: true})
+	decision, err := route(routing.Request{Command: m.ToolInput.Command, Dir: m.Cwd, Agent: Agent, Session: session.ID(session.Codex, m.SessionID), Sandboxed: true})
 	if err != nil {
 		return answer(out, reply{SystemMessage: report.Prefix + "Routing failed, so the command stays in Codex's sandbox: " + err.Error()})
 	}
@@ -58,7 +60,10 @@ func Hook(in io.Reader, out io.Writer, route Router) error {
 			UpdatedInput:       &updatedInput{Command: decision.Call},
 			AdditionalContext:  decision.Message,
 		}})
-	case routing.KeepLocalWithAdvice:
+	case routing.KeepLocal, routing.KeepLocalWithAdvice:
+		if decision.Message == "" {
+			return nil
+		}
 		return answer(out, reply{HookSpecificOutput: &specificReply{HookEventName: "PreToolUse", AdditionalContext: decision.Message}})
 	case routing.Refuse:
 		return answer(out, reply{HookSpecificOutput: &specificReply{

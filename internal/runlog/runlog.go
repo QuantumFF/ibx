@@ -40,6 +40,7 @@ type Entry struct {
 	Dir      string    `json:"dir"`
 	Sender   string    `json:"sender"`
 	Agent    string    `json:"agent,omitempty"`
+	Session  string    `json:"session,omitempty"`
 	Machine  string    `json:"machine,omitempty"`
 	Reason   string    `json:"reason,omitempty"`
 	Rejoined bool      `json:"rejoined,omitempty"`
@@ -129,7 +130,7 @@ func (e Entry) Failed() bool {
 	return e.Error != "" || e.ExitCode == nil || *e.ExitCode != 0
 }
 
-func (f Filter) matches(e Entry) bool {
+func (f Filter) Matches(e Entry) bool {
 	switch {
 	case f.Run != "" && e.Run != f.Run:
 		return false
@@ -223,15 +224,19 @@ func readFile(path string, f Filter, entries *[]Entry) error {
 	if err != nil {
 		return err
 	}
+	kind := []byte(`"kind":"` + string(f.Kind) + `"`)
 	for scanner.Scan() {
 		if f.Command != "" && !bytes.Contains(scanner.Bytes(), quoted) {
+			continue
+		}
+		if f.Kind != "" && !bytes.Contains(scanner.Bytes(), kind) {
 			continue
 		}
 		var e Entry
 		if json.Unmarshal(scanner.Bytes(), &e) != nil {
 			continue
 		}
-		if f.matches(e) {
+		if f.Matches(e) {
 			*entries = append(*entries, e)
 		}
 	}
