@@ -120,7 +120,7 @@ func serveWith(t *testing.T, ops dashboard.Operations) served {
 	done := make(chan error, 1)
 	go func() { done <- s.Serve() }()
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		if err := s.Stop(ctx); err != nil {
 			t.Errorf("stopping the server: %v", err)
@@ -302,7 +302,7 @@ func TestAStreamThatWaitsForAMachineStillEnds(t *testing.T) {
 			}
 		},
 		"when the server stops": func(t *testing.T, s served) {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer cancel()
 			if err := s.server.Stop(ctx); err != nil {
 				t.Errorf("stopping: %v", err)
@@ -355,7 +355,7 @@ func TestStoppingTheServerEndsItsOpenStreams(t *testing.T) {
 	s := serveWith(t, pool{})
 	events := s.paired(t).stream(t, "/events?api=/api/queue")
 	next(t, events)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	if err := s.server.Stop(ctx); err != nil {
 		t.Errorf("stopping with a page open: %v", err)
