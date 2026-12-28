@@ -73,20 +73,46 @@ func signalTree(pgid int, signal syscall.Signal) int {
 func treeMemory(root int) uint64 {
 	var total uint64
 	for _, pid := range descendants(root) {
-		data, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "statm"))
-		if err != nil {
-			continue
-		}
-		fields := strings.Fields(string(data))
-		if len(fields) < 2 {
-			continue
-		}
-		pages, err := strconv.ParseUint(fields[1], 10, 64)
-		if err == nil {
-			total += pages * uint64(os.Getpagesize())
-		}
+		total += processMemory(filepath.Join("/proc", strconv.Itoa(pid)))
 	}
 	return total
+}
+
+func processMemory(proc string) uint64 {
+	if memory, ok := proportionalMemory(proc); ok {
+		return memory
+	}
+	return residentMemory(proc)
+}
+
+func proportionalMemory(proc string) (uint64, bool) {
+	data, err := os.ReadFile(filepath.Join(proc, "smaps_rollup"))
+	if err != nil {
+		return 0, false
+	}
+	for line := range strings.Lines(string(data)) {
+		if fields := strings.Fields(line); len(fields) == 3 && fields[0] == "Pss:" {
+			kib, err := strconv.ParseUint(fields[1], 10, 64)
+			return kib << 10, err == nil
+		}
+	}
+	return 0, false
+}
+
+func residentMemory(proc string) uint64 {
+	data, err := os.ReadFile(filepath.Join(proc, "statm"))
+	if err != nil {
+		return 0
+	}
+	fields := strings.Fields(string(data))
+	if len(fields) < 2 {
+		return 0
+	}
+	pages, err := strconv.ParseUint(fields[1], 10, 64)
+	if err != nil {
+		return 0
+	}
+	return pages * uint64(os.Getpagesize())
 }
 
 func largestReapedChild() uint64 {
