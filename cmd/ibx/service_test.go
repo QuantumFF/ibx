@@ -212,7 +212,7 @@ func TestABrowserPairsOnceAndLosesAccessWhenItIsRemoved(t *testing.T) {
 	if err := chromedp.Do(ctx, chromedp.Navigate(d.page("/approvals")), chromedp.WaitVisible(unpaired)); err != nil {
 		t.Fatalf("opening the dashboard before pairing: %v", err)
 	}
-	if said, err := chromedp.Run(ctx, chromedp.Text(unpaired)); err != nil || !strings.Contains(said, "ibx pair") {
+	if said, err := chromedp.Run(ctx, chromedp.Text(unpaired)); err != nil || !strings.Contains(said, "ibx dashboard") {
 		t.Errorf("a browser that isn't paired reads %q: %v", said, err)
 	}
 	checkAccessibility(t, ctx, 1280, 900)

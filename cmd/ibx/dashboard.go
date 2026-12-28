@@ -81,7 +81,7 @@ func showDashboard(open bool) error {
 		}
 		fmt.Printf("Open the dashboard at %s\nThe link pairs one browser on this computer, and works once in the next 5 minutes.\n", link)
 	} else {
-		fmt.Printf("Open the dashboard at %s\nA browser that isn't paired yet needs the link that `ibx pair` prints in a terminal.\n", link)
+		fmt.Printf("Open the dashboard at %s\nA browser that isn't paired yet needs the link that `ibx dashboard` prints in a terminal.\n", link)
 	}
 	if (open || person) && (os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "") {
 		if opener, err := exec.LookPath("xdg-open"); err == nil {

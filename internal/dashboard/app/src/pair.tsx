@@ -32,6 +32,8 @@ export function Asking() {
   )
 }
 
+const onThisComputer = location.hostname.endsWith(".localhost")
+
 export function Unpaired({ problem }: { problem?: string }) {
   useEffect(() => {
     const look = () => {
@@ -51,8 +53,12 @@ export function Unpaired({ problem }: { problem?: string }) {
           </p>
         )}
         <p>
-          Run <code className="font-mono text-foreground">ibx pair</code> in a terminal on the
-          computer that runs this dashboard, then open the link it prints here.
+          Run{" "}
+          <code className="font-mono text-foreground">
+            {onThisComputer ? "ibx dashboard" : "ibx pair"}
+          </code>{" "}
+          in a terminal on the computer that runs this dashboard, then open the link it prints in
+          this browser.
         </p>
       </div>
     </Alone>

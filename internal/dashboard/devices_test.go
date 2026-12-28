@@ -2,6 +2,7 @@ package dashboard_test
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -51,14 +52,14 @@ func TestABrowserThatIsNotPairedGetsTheAppAndNoData(t *testing.T) {
 		}
 	}
 	for _, path := range []string{"/api/dashboard", "/api/machines", "/api/devices", "/api/nothing", "/events?api=/api/approvals", "/elsewhere"} {
-		if status, body := v.get(t, path); status != http.StatusUnauthorized || !strings.Contains(body, "ibx pair") {
+		if status, body := v.get(t, path); status != http.StatusUnauthorized || !strings.Contains(body, "`ibx dashboard`") {
 			t.Errorf("%s answered %d %q, want %d and how to pair", path, status, body, http.StatusUnauthorized)
 		}
 	}
 	if status, _ := v.act(t, "/api/approvals/approve", api.Approve{ID: "sudo-1", Answer: "y"}); status != http.StatusUnauthorized {
 		t.Errorf("approving answered %d, want %d", status, http.StatusUnauthorized)
 	}
-	if status, body := v.act(t, "/api/pair", api.Pair{Code: "made-up"}); status != http.StatusConflict || !strings.Contains(body, "ibx pair") {
+	if status, body := v.act(t, "/api/pair", api.Pair{Code: "made-up"}); status != http.StatusConflict || !strings.Contains(body, "was used already") {
 		t.Errorf("a made-up code answered %d %q", status, body)
 	}
 	if status, _ := v.get(t, "/api/dashboard"); status != http.StatusUnauthorized {
@@ -128,6 +129,10 @@ func TestTheTailnetNameWorksOnlyWhileItIsOn(t *testing.T) {
 		t.Errorf("with the tailnet off, pairing there answered %d, want %d", resp.StatusCode, http.StatusForbidden)
 	}
 	*s.tailnet = name
+	unpaired := v.request(t, http.MethodGet, "/api/dashboard", "", http.Header{"Host": {name}})
+	if said, err := io.ReadAll(unpaired.Body); err != nil || unpaired.StatusCode != http.StatusUnauthorized || !strings.Contains(string(said), "`ibx pair`") {
+		t.Errorf("on the tailnet a browser that isn't paired gets %d %q, want %d and the command that pairs it there: %v", unpaired.StatusCode, said, http.StatusUnauthorized, err)
+	}
 	resp := pair()
 	if c := resp.Cookies(); resp.StatusCode != http.StatusOK || len(c) != 1 || !c[0].Secure {
 		t.Errorf("with the tailnet on, pairing there answered %d with the cookies %v, want a Secure one", resp.StatusCode, c)
