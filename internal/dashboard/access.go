@@ -66,7 +66,7 @@ func (a Access) Guard(shell *http.ServeMux, pair, data http.Handler) http.Handle
 			return
 		}
 		if !known {
-			http.Error(w, "This browser isn't paired. Run `ibx pair` in a terminal on the computer that runs this dashboard, and open the link it prints.", http.StatusUnauthorized)
+			http.Error(w, "This browser isn't paired. Run `"+a.pairingCommand(r)+"` in a terminal on the computer that runs this dashboard, and open the link it prints.", http.StatusUnauthorized)
 			return
 		}
 		if renewed {
@@ -74,6 +74,13 @@ func (a Access) Guard(shell *http.ServeMux, pair, data http.Handler) http.Handle
 		}
 		data.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), deviceKey{}, device)))
 	})
+}
+
+func (a Access) pairingCommand(r *http.Request) string {
+	if r.Host == a.local {
+		return "ibx dashboard"
+	}
+	return "ibx pair"
 }
 
 func (a Access) originFor(host string) (string, error) {

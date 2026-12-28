@@ -27,7 +27,7 @@ const (
 )
 
 var (
-	ErrCode    = errors.New("this pairing link was used already or is older than 5 minutes. Run `ibx pair` in a terminal for a new one")
+	ErrCode    = errors.New("this pairing link was used already or is older than 5 minutes")
 	ErrUnknown = errors.New("that device is no longer paired")
 )
 

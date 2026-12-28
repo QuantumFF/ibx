@@ -61,7 +61,7 @@ func TestTheDashboardOpensABrowserWithoutATerminalOnlyWhenAskedAndNeverPairsIt(t
 	}
 	d := startService(t, sender, ibx)
 	exit, out, stderr := dashboard(display, "--open")
-	if exit != 0 || strings.Contains(out, "#") || !strings.Contains(out, "ibx pair") {
+	if exit != 0 || strings.Contains(out, "#") || !strings.Contains(out, "ibx dashboard") {
 		t.Errorf("ibx dashboard --open exited %d and printed %q, want the plain address and how to pair\nstderr %q", exit, out, stderr)
 	}
 	waitUntil(t, "xdg-open to get the address", 10*time.Second, func() bool { return o.links(t) != "" })
