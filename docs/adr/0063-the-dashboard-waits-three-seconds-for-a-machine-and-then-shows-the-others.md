@@ -9,11 +9,11 @@ The dashboard now asks through `answers.Latest`:
 - After a failure, or an answer that took longer than 3 seconds, the next read shows that result at once and asks again in the background. Only the first read waits. A Machine that always answers slowly therefore keeps its badge, and one that then goes silent keeps it for up to a minute.
 - Such a result is forgotten after a minute, so a page opened hours later doesn't begin with an old failure.
 
-A Machine that comes back shows one refresh after the open question ends. That takes up to 10 seconds for a new connection, and up to 2 minutes when a shared connection hung and doesn't recover with the Machine.
+A Machine that comes back shows within two refreshes of the open question's end. That takes up to 10 seconds for a new connection, and up to 2 minutes when a shared connection hung and doesn't recover with the Machine.
 
 The Sender is always waited for, since no network is in between.
 
-`ibx status`, `ibx queue` and `ibx output`, and the dashboard's `/api/output`, which gives a Run's whole output, still wait for every Machine. They answer once and can't correct themselves on the next refresh. Buttons that act on a Machine wait as well, because an action must report what happened.
+`ibx status`, `ibx queue` and `ibx output`, and the dashboard's `/api/output`, which gives a Run's whole output, still wait for every Machine. They answer once and can't correct themselves on the next refresh. Buttons that act on a Machine wait as well, because an action must report what happened. `/api/machines` keeps the 3-second limit, because it gives the Machines as the pages show them.
 
 ## Considered options
 
