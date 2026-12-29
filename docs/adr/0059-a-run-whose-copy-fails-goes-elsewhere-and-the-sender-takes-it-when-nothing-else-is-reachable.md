@@ -29,7 +29,7 @@ A Machine can answer the Chooser while every copy to it stalls, and each Run wou
 
 When a copy has failed and another rule or too little memory keeps the Run off every Machine left, the Run ends with 125 and those reasons, as it did before. Waiting would hold the agent until someone plugs in a laptop, while the Machine left out may be back in seconds. A Run that has already waited ends this way only past the wait limit, so a moment of low memory before then doesn't end it.
 
-A Machine that misses the 4-second limit for an answer ([ADR 0035](0035-the-chooser-ranks-machines-by-free-cores.md)) is often only slow, so the rule is set aside only when the Pool gives the same answer twice in a row.
+A Machine that misses the 4-second limit for an answer ([ADR 0035](0035-the-chooser-ranks-machines-by-free-cores.md)) is often only slow, so the rule is set aside only when the Pool gives the same answer twice in a row. The second time ibx waits 1 second for it.
 
 `ibx run` prints one line when the Run goes to the Sender this way, because the hook has already told the agent that the command ran in a Mirror. A sandboxed call is handed back instead ([ADR 0037](0037-the-sender-runs-its-own-helper-without-ssh-in-the-real-checkout.md#sandboxed-agents)).
 

@@ -3,6 +3,7 @@ package run
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -13,11 +14,13 @@ import (
 	"github.com/QuantumFF/ibx/internal/remote"
 	"github.com/QuantumFF/ibx/internal/runlog"
 	"github.com/QuantumFF/ibx/internal/setup"
+	"github.com/QuantumFF/ibx/internal/silence"
 )
 
 const (
-	answerWithin = 4 * time.Second
-	maxChoices   = 10
+	answerWithin       = 4 * time.Second
+	silentAnswerWithin = time.Second
+	maxChoices         = 10
 )
 
 type answer struct {
@@ -68,30 +71,52 @@ func (r *remoteRun) choose(pool []remote.Machine) (remote.Machine, helper.Helper
 }
 
 func (r *remoteRun) askAll(pool []remote.Machine) ([]chooser.Machine, []helper.Helper, [][]setup.Script) {
+	state := r.req.Dirs.State
 	answers := make(chan answer, len(pool))
 	states := make([]chooser.Machine, len(pool))
-	waiting := 0
+	waitingFor := map[int]time.Duration{}
 	for i, m := range pool {
 		if left, ok := r.isLeftOut(m); ok {
 			states[i] = left
 			continue
 		}
-		states[i] = chooser.Machine{Name: m.Name, Unreachable: fmt.Sprintf("no answer within %s", answerWithin)}
-		waiting++
-		go func(run string) { answers <- r.ask(i, m, run) }(r.entry.Run)
+		waitingFor[i] = answerWithin
+		if silence.Of(state, m.Name) {
+			waitingFor[i] = silentAnswerWithin
+		}
+		states[i] = chooser.Machine{Name: m.Name, Unreachable: fmt.Sprintf("no answer within %s", waitingFor[i])}
+		go func(run string) {
+			a := r.ask(i, m, run)
+			if a.state.Unreachable == "" {
+				_ = silence.ForgetMachine(state, m.Name)
+			}
+			answers <- a
+		}(r.entry.Run)
 	}
+	asked := maps.Clone(waitingFor)
 	helpers := make([]helper.Helper, len(pool))
 	setups := make([][]setup.Script, len(pool))
-	limit := time.After(answerWithin)
-	expired, usable := false, false
-	for waiting > 0 && (!expired || !usable) {
+	began := time.Now()
+	usable := false
+	for len(waitingFor) > 0 {
+		var limit <-chan time.Time
+		if usable {
+			longest := slices.Max(slices.Collect(maps.Values(waitingFor)))
+			limit = time.After(longest - time.Since(began))
+		}
 		select {
 		case a := <-answers:
 			states[a.index], helpers[a.index], setups[a.index] = a.state, a.helper, a.setups
 			usable = usable || a.ok
-			waiting--
+			delete(waitingFor, a.index)
+			continue
 		case <-limit:
-			expired, limit = true, nil
+		}
+		break
+	}
+	for i := range asked {
+		if states[i].Unreachable != "" {
+			_ = silence.Remember(state, pool[i].Name)
 		}
 	}
 	return states, helpers, setups

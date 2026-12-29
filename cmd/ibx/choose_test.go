@@ -2,6 +2,7 @@ package main_test
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -113,6 +114,38 @@ func TestAnUnreachableMachineIsSkipped(t *testing.T) {
 	e := p.runOnce(t)
 	if e.Machine != other.Name || !strings.Contains(e.Reason, cut.Name+" is unreachable") {
 		t.Errorf("the Run went to %s with the reason %q, want %s and a reason that says %s is unreachable", e.Machine, e.Reason, other.Name, cut.Name)
+	}
+}
+
+func TestAMachineThatDidNotAnswerCostsLaterRunsLessUntilItAnswers(t *testing.T) {
+	t.Parallel()
+
+	p := newTwoMachines(t)
+	silent, other := p.machines[0], p.machines[1]
+	setLoad(t, silent, 0)
+	setLoad(t, other, 6)
+	silent.Cut(t)
+
+	first, second := p.runOnce(t), p.runOnce(t)
+
+	for _, e := range []logEntry{first, second} {
+		if e.Machine != other.Name || !strings.Contains(e.Reason, silent.Name+" is unreachable: no answer within") {
+			t.Errorf("the Run went to %s with the reason %q, want %s because %s gave no answer", e.Machine, e.Reason, other.Name, silent.Name)
+		}
+	}
+	if second.Timing.Connect > first.Timing.Connect/2 {
+		t.Errorf("the second Run waited %.0f ms for answers and the first %.0f ms, want less than half", second.Timing.Connect, first.Timing.Connect)
+	}
+
+	silent.Restore(t)
+	deadline := time.Now().Add(time.Minute)
+	for p.runOnce(t).Machine != silent.Name {
+		if time.Now().After(deadline) {
+			t.Fatalf("no Run went to %s within a minute of its network coming back", silent.Name)
+		}
+	}
+	if fileExists(filepath.Join(senderState(p.sender), "silent", silent.Name)) {
+		t.Errorf("%s answered, but the Sender still records it as silent", silent.Name)
 	}
 }
 

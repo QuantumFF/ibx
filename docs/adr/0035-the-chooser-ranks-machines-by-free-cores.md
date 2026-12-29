@@ -37,6 +37,17 @@ When no Machine is left, the Chooser says to wait and lists why it skipped each 
 
 The Sender asks every Machine at once, each over its shared SSH connection ([ADR 0028](0028-runs-share-one-ssh-connection-per-machine.md)), and waits at most 4 seconds. A Machine that hasn't answered by then counts as unreachable. If no Machine has answered with its state by then, the Sender takes the first that does. A cut network keeps a shared connection hanging until ssh's own keepalive gives up, about 2 minutes, so without the limit one lost Machine would delay every Run.
 
+**A Machine that didn't answer the Run before gets 1 second.** A laptop that is asleep or away would otherwise cost every Run the full 4 seconds. The Sender records it in `silent/` under its state folder, one empty file for each Machine, and deletes the file as soon as the Machine answers, also when the answer comes after the limit. So a Machine that is back gets Runs again at once, and no Run is kept away for a fixed time as after a stalled copy ([ADR 0059](0059-a-run-whose-copy-fails-goes-elsewhere-and-the-sender-takes-it-when-nothing-else-is-reachable.md)).
+
+In the log of one Sender for 12 days, 799 of 2,584 Runs waited for a laptop that didn't answer, 53 minutes in all. When it did answer, half of its answers came within 0.26 seconds and 98% within 1 second. A replay of that log gives:
+
+| For a Machine that didn't answer | Time spent waiting | Runs it could have taken but didn't get |
+| --- | --- | --- |
+| Wait 4 seconds every time | 53 min | 0 |
+| **Wait 1 second until it answers** | **14 min** | **1** |
+| Wait half a second until it answers | 7 min | 9 |
+| Don't ask for 5 minutes | 9 min | 26 |
+
 A request that missed the limit keeps going in the background. When it is copying a new helper to the Machine, the copy finishes during the Run, and the next Run finds that Machine ready.
 
 ## Considered options
