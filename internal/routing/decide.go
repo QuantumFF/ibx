@@ -47,19 +47,26 @@ func Decide(command string, s settings.Settings, at Place) Decision {
 	if sc.viaIBX {
 		return Decision{Action: KeepLocal}
 	}
-	if value, given := keepLocalValue(file); given {
-		reason, ok := meaningful(value)
-		switch {
-		case ok && sc.heavy != "" && blamesUnreachableMachine(reason, at.Machines):
-			return Decision{Action: Refuse, Message: unreachableRefusal}
-		case ok && sc.heavy != "":
-			return Decision{Action: KeepLocal, Reason: reason, Message: keptLocalMessage}
-		case ok:
-			return Decision{Action: KeepLocal, Reason: reason}
-		case sc.heavy != "":
-			return Decision{Action: Refuse, Message: refusal(value)}
-		}
+	unasked := sc.decision()
+	value, given := keepLocalValue(file)
+	if !given {
+		return unasked
 	}
+	reason, ok := meaningful(value)
+	switch {
+	case ok && unasked.Action == Send && blamesUnreachableMachine(reason, at.Machines):
+		return Decision{Action: Refuse, Message: unreachableRefusal}
+	case ok && sc.heavy != "":
+		return Decision{Action: KeepLocal, Reason: reason, Message: keptLocalMessage}
+	case ok:
+		return Decision{Action: KeepLocal, Reason: reason}
+	case sc.heavy != "":
+		return Decision{Action: Refuse, Message: refusal(value)}
+	}
+	return unasked
+}
+
+func (sc *scan) decision() Decision {
 	switch {
 	case sc.heavy != "" && sc.local != "":
 		return Decision{
@@ -68,7 +75,7 @@ func Decide(command string, s settings.Settings, at Place) Decision {
 			Message: fmt.Sprintf("This command ran on this computer, not through ibx, because `%s` %s. Run `%s` in a command of its own and `%s` in another: that one then goes to a Machine through ibx.",
 				sc.local, sc.why, sc.local, sc.heavy),
 		}
-	case sc.onDisk.heavy != "" && !at.Copied(sc.onDisk.file):
+	case sc.onDisk.heavy != "" && !sc.place.Copied(sc.onDisk.file):
 		return keptScript(sc.onDisk, "ibx doesn't copy that script to Machines: it is outside this Checkout, or git ignores it. If it can run on a Machine, write its text in the command that runs it, and ibx sends that command.")
 	case sc.onDisk.heavy != "" && sc.heavy == "":
 		return keptScript(sc.onDisk, fmt.Sprintf("ibx can't tell whether the script also needs something on this computer. If it can run on a Machine, give `%s` heavy = true under [commands] in ibx.toml, or write its text in the command that runs it. heavy = false keeps it here without this message.", path.Clean(sc.onDisk.name)))

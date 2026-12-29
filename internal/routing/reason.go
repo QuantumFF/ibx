@@ -64,23 +64,37 @@ func meaningful(value string) (string, bool) {
 
 const unreachableRefusal = "ibx refused this command. An unreachable Machine is no reason to keep it on this computer: ibx asks every Machine again for each command, and runs this one here by itself when no other Machine is reachable. Send it again without " + KeepLocalVariable + ". If something else keeps it on this computer, give that as the reason."
 
-var (
-	computerWords = []string{"machine", "machines", "host", "hosts", "runner", "runners", "remote", "remotes", "offload", "pool", "network", "connection", "ssh"}
-	unreachable   = regexp.MustCompile(`\b(?:unreachable|unavailable|offline|asleep|dropping|(?:is|are) down|(?:not|isn't|aren't) (?:reachable|available|online)|(?:can't|cannot|can not) (?:be )?reach(?:ed)?)\b( (?:from|on|in|inside|to|for)\b)?`)
-	noneReachable = regexp.MustCompile(`\bno (?:\w+ ){0,2}(?:machines?|hosts?|runners?) (?:is |are )?(?:available|reachable|online)\b`)
+const (
+	otherComputers = `machines?|hosts?|runners?|remotes?|laptops?|desktops?`
+	linking        = `(?:is|are|was|were|went|has been|have been|keeps?|appears?|currently|temporarily|now|still|all|both|again|seems?|be)`
+	away           = `(?:unreachable|unavailable|offline|asleep|dropping|down|(?:can't|cannot|can not) be reached|(?:not|isn't|aren't) (?:currently )?(?:reachable|available|online))`
+	which          = `(?:(?:the|other|another|any|all|ibx) )*`
 )
 
 func blamesUnreachableMachine(reason string, machines []string) bool {
-	reason = strings.ToLower(reason)
-	if noneReachable.MatchString(reason) {
-		return true
+	computer := otherComputers
+	for _, m := range machines {
+		computer += "|" + regexp.QuoteMeta(strings.ToLower(m))
 	}
-	namesComputer := slices.ContainsFunc(strings.FieldsFunc(reason, func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' && r != '.'
-	}), func(word string) bool {
-		return slices.Contains(computerWords, word) || slices.ContainsFunc(machines, func(m string) bool { return strings.EqualFold(m, word) })
-	})
-	return namesComputer && slices.ContainsFunc(unreachable.FindAllStringSubmatch(reason, -1), func(m []string) bool { return m[1] == "" })
+	computer = "(?:" + computer + ")"
+	reason = strings.ToLower(reason)
+	for _, pattern := range []string{
+		`\bno (?:\w+ ){0,2}` + computer + ` (?:is |are )?(?:available|reachable|online)\b`,
+		`\b(?:can't|cannot|can not) reach ` + which + `(?:remote )?` + computer + `\b`,
+	} {
+		if regexp.MustCompile(pattern).MatchString(reason) {
+			return true
+		}
+	}
+	otherSubject := `(this |(?:when|if) (?:(?:the|a|any|every|each) )?)?`
+	outOfReachThere := `( (?:from|by|on|to|for) ` + which + computer + `\b| elsewhere\b)?`
+	computerIsAway := regexp.MustCompile(`(?:^|[^\w.-])` + otherSubject + computer + `[:)]?(?: ` + linking + `)* ` + away + `\b` + outOfReachThere)
+	for _, match := range computerIsAway.FindAllStringSubmatch(reason, -1) {
+		if match[1] == "" && match[2] == "" {
+			return true
+		}
+	}
+	return false
 }
 
 func refusal(value string) string {

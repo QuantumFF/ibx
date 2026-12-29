@@ -59,6 +59,9 @@ func Next(args []string) []string {
 	case "bun":
 		return bun(rest)
 	}
+	if sources(args) {
+		return rest
+	}
 	if call := scriptCall(args); len(call) > 0 {
 		return call
 	}

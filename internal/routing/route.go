@@ -46,13 +46,11 @@ func Route(req Request, d dirs.Dirs) (Decision, error) {
 	if err != nil {
 		return Decision{Action: KeepLocal}, err
 	}
-	machines, err := pool.Load(d.Config)
-	if err != nil {
-		return Decision{Action: KeepLocal}, err
-	}
-	names := make([]string, len(machines.Machines))
-	for i, m := range machines.Machines {
-		names[i] = m.Name
+	var names []string
+	if p, err := pool.Load(d.Config); err == nil {
+		for _, m := range p.Machines {
+			names = append(names, m.Name)
+		}
 	}
 	decision := Decide(req.Command, loaded.Settings, Place{Dir: req.Dir, Machines: names, Read: readScript, Copied: copiedFrom(c)})
 	switch decision.Action {

@@ -54,7 +54,7 @@ func (sc *scan) file(f *syntax.File, text string, depth int) {
 		open = append(open, visit{n, sc.dir})
 		switch n := n.(type) {
 		case *syntax.Stmt:
-			sc.heredoc(n, text, depth)
+			sc.writes(n, text, depth)
 		case *syntax.CallExpr:
 			if len(n.Args) > 0 {
 				sc.call(literals(n), depth)
@@ -103,7 +103,7 @@ func (sc *scan) call(args []string, depth int) {
 			sc.inChild(func() { sc.text(script, depth+1) })
 			return
 		}
-		if !found && sc.runsScript(args, depth) {
+		if !found && sc.scanScript(args, depth) {
 			return
 		}
 		next := commandline.Next(args)
@@ -136,7 +136,7 @@ func (sc *scan) inChild(run func()) {
 	sc.dir = dir
 }
 
-func (sc *scan) runsScript(args []string, depth int) bool {
+func (sc *scan) scanScript(args []string, depth int) bool {
 	name := commandline.ScriptFile(args)
 	direct := name == "" && strings.Contains(args[0], "/")
 	if direct {
@@ -148,7 +148,7 @@ func (sc *scan) runsScript(args []string, depth int) bool {
 	file := sc.resolve(name)
 	text, written := sc.written[file]
 	if !written {
-		sc.readsScript(name, file, depth)
+		sc.scanOnDisk(name, file, depth)
 		return false
 	}
 	if direct && !commandline.RunsInShell(text) {
@@ -166,7 +166,7 @@ func (sc *scan) runsScript(args []string, depth int) bool {
 	return true
 }
 
-func (sc *scan) readsScript(name, file string, depth int) {
+func (sc *scan) scanOnDisk(name, file string, depth int) {
 	if sc.seen[file] || !path.IsAbs(file) || sc.place.Read == nil {
 		return
 	}
@@ -183,46 +183,80 @@ func (sc *scan) readsScript(name, file string, depth int) {
 	}
 }
 
-func (sc *scan) heredoc(stmt *syntax.Stmt, source string, depth int) {
-	call, ok := stmt.Cmd.(*syntax.CallExpr)
-	if !ok || len(call.Args) == 0 {
-		return
-	}
+func (sc *scan) writes(stmt *syntax.Stmt, source string, depth int) {
+	input, given := standardInput(stmt, source)
 	var text string
-	var targets []string
-	given := false
+	var replaced, extended []string
+	if call, ok := stmt.Cmd.(*syntax.CallExpr); ok {
+		for _, args := range commandline.Forms(literals(call)) {
+			switch path.Base(args[0]) {
+			case "cat":
+				text = input
+			case "echo":
+				text = strings.Join(args[1:], " ")
+			case "printf":
+				text = strings.ReplaceAll(strings.Join(args[1:], "\n"), `\n`, "\n")
+			case "tee":
+				text = input
+				if slices.Contains(args, "-a") || slices.Contains(args, "--append") {
+					extended = append(extended, args[1:]...)
+				} else {
+					replaced = append(replaced, args[1:]...)
+				}
+			default:
+				if given && readsStandardInput(args) {
+					sc.inChild(func() { sc.text(input, depth+1) })
+				}
+			}
+		}
+	}
+	for _, r := range stmt.Redirs {
+		target, plain := literal(r.Word)
+		switch {
+		case !plain:
+		case r.Op == syntax.RdrOut || r.Op == syntax.RdrClob:
+			replaced = append(replaced, target)
+		case r.Op == syntax.AppOut:
+			extended = append(extended, target)
+		}
+	}
+	for _, target := range replaced {
+		sc.record(target, text)
+	}
+	for _, target := range extended {
+		if earlier := sc.written[sc.resolve(target)]; earlier != "" || text != "" {
+			sc.record(target, earlier+"\n"+text)
+		}
+	}
+}
+
+func (sc *scan) record(target, text string) {
+	file := sc.resolve(target)
+	sc.written[file] = text
+	delete(sc.seen, file)
+}
+
+func readsStandardInput(args []string) bool {
+	_, inline := commandline.ShellScript(args)
+	return commandline.IsShell(args) && !inline && commandline.ScriptFile(args) == ""
+}
+
+var expandedHeredoc = strings.NewReplacer(`\\`, `\`, `\$`, `$`, "\\`", "`", "\\\n", "")
+
+func standardInput(stmt *syntax.Stmt, source string) (text string, given bool) {
 	for _, r := range stmt.Redirs {
 		switch r.Op {
 		case syntax.Hdoc, syntax.DashHdoc:
-			if r.Hdoc != nil {
-				text, given = source[r.Hdoc.Pos().Offset():r.Hdoc.End().Offset()], true
+			if r.Hdoc == nil {
+				continue
+			}
+			text, given = source[r.Hdoc.Pos().Offset():r.Hdoc.End().Offset()], true
+			if _, unquoted := r.Word.Parts[0].(*syntax.Lit); unquoted {
+				text = expandedHeredoc.Replace(text)
 			}
 		case syntax.WordHdoc:
 			text, given = literal(r.Word)
-		case syntax.RdrOut, syntax.RdrClob, syntax.AppOut:
-			if target, plain := literal(r.Word); plain {
-				targets = append(targets, target)
-			}
 		}
 	}
-	if !given {
-		return
-	}
-	for _, args := range commandline.Forms(literals(call)) {
-		_, inline := commandline.ShellScript(args)
-		switch {
-		case commandline.IsShell(args) && !inline && commandline.ScriptFile(args) == "":
-			sc.inChild(func() { sc.text(text, depth+1) })
-		case path.Base(args[0]) == "tee":
-			targets = append(targets, args[1:]...)
-		case path.Base(args[0]) != "cat":
-			continue
-		}
-		for _, target := range targets {
-			file := sc.resolve(target)
-			sc.written[file] = text
-			delete(sc.seen, file)
-		}
-		return
-	}
+	return text, given
 }

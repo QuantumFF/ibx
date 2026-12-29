@@ -71,10 +71,14 @@ func ScriptFile(args []string) string {
 	if len(args) == 0 {
 		return ""
 	}
-	if name := path.Base(args[0]); name == "source" || name == "." {
+	if sources(args) {
 		return first(args[1:])
 	}
 	return first(scriptCall(args))
+}
+
+func sources(args []string) bool {
+	return args[0] == "source" || args[0] == "."
 }
 
 func scriptCall(args []string) []string {
@@ -84,7 +88,23 @@ func scriptCall(args []string) []string {
 	if _, inline := ShellScript(args); inline {
 		return nil
 	}
-	return skipOptions(args[1:], "-o", "+o", "-O", "+O", "--rcfile", "--init-file")
+	rest := args[1:]
+	for len(rest) > 0 && rest[0] != "" && (rest[0][0] == '-' || rest[0][0] == '+') {
+		option := rest[0]
+		rest = rest[1:]
+		if option == "--" || option == "-" {
+			break
+		}
+		short := !strings.HasPrefix(option, "--")
+		if short && strings.ContainsAny(option, "ns") {
+			return nil
+		}
+		takesValue := short && strings.ContainsAny(option, "oO") || option == "--rcfile" || option == "--init-file"
+		if takesValue && len(rest) > 0 {
+			rest = rest[1:]
+		}
+	}
+	return rest
 }
 
 func first(args []string) string {

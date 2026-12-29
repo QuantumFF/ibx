@@ -206,6 +206,16 @@ func TestHeavyScriptOnDiskIsLoggedAndSentOnceTheProjectNamesIt(t *testing.T) {
 	}
 }
 
+func TestABrokenPoolFileDoesNotStopRouting(t *testing.T) {
+	t.Parallel()
+
+	p := routedProject(t)
+	p.write(filepath.Join(p.sender.Home, ".config", "ibx-dev", "machines.json"), "not json")
+	if got := p.route(p.checkout, "pnpm test", "claude"); got.Action != "send" {
+		t.Errorf("got %+v, want it sent", got)
+	}
+}
+
 func TestReplayReadsARecordingFromOutsideTheRepository(t *testing.T) {
 	t.Parallel()
 

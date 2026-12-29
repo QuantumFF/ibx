@@ -142,3 +142,15 @@
 {"command": "bash scripts/unknown.sh", "expected": "local"}
 {"command": "IBX_LOCAL='the Machine is unreachable' pnpm test", "expected": "refuse"}
 {"command": "cat > t.sh <<'E'\nls\nE\nbash t.sh\ncat > t.sh <<'E'\npnpm test\nE\nbash t.sh", "expected": "send"}
+{"command": "cat > run.sh <<'E'\nnpx vitest run\nE\nbash -euo pipefail run.sh", "expected": "send"}
+{"command": "bash -euo pipefail <<'E'\npnpm test\nE", "expected": "send"}
+{"command": "cat > s.sh <<EOF\nfor i in \\$(seq 1 24); do npx vitest run & done; wait\nEOF\nbash s.sh", "expected": "send"}
+{"command": "cat > r.sh <<'E'\npnpm test\nE\ncat >> r.sh <<'E'\necho done\nE\nbash r.sh", "expected": "send"}
+{"command": "tee r.sh <<'E'\npnpm test\nE\ntee -a r.sh <<'E'\necho done\nE\nbash r.sh", "expected": "send"}
+{"command": "cat > r.sh <<'E'\npnpm test\nE\necho ls > r.sh\nbash r.sh", "expected": "local"}
+{"command": "printf 'set -e\\npnpm test\\n' > /tmp/t.sh && bash /tmp/t.sh", "expected": "send"}
+{"command": "echo 'pnpm test' > t.sh; bash t.sh", "expected": "send"}
+{"command": "cat > r.sh <<'E'\npnpm test\nE\nbash -n r.sh", "expected": "local"}
+{"command": "cat > scripts/check <<'E'\npnpm test\nE\n\"$BIN/shellcheck\" scripts/check", "expected": "local"}
+{"command": "IBX_LOCAL='the Machine is unreachable' git add -A && pnpm test", "expected": "local"}
+{"command": "bash - <<'E'\npnpm test\nE", "expected": "send"}

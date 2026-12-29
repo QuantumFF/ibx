@@ -46,6 +46,8 @@ func TestScriptFileIsTheFileAShellReads(t *testing.T) {
 		"scripts/check": {"bash", "scripts/check", "--fix"},
 		"a.sh":          {"/bin/sh", "-eu", "a.sh"},
 		"b.sh":          {"bash", "-o", "pipefail", "b.sh"},
+		"c.sh":          {"bash", "-euo", "pipefail", "+O", "extglob", "--", "c.sh"},
+		"d.sh":          {"bash", "-eou", "pipefail", "d.sh"},
 		"env.sh":        {"source", "env.sh"},
 		"dot.sh":        {".", "dot.sh"},
 	} {
@@ -53,7 +55,7 @@ func TestScriptFileIsTheFileAShellReads(t *testing.T) {
 			t.Errorf("ScriptFile(%q) = %q, want %q", args, got, want)
 		}
 	}
-	for _, args := range [][]string{{"bash", "-c", "make"}, {"bash"}, {"bash", "-s"}, {"node", "a.js"}, {}} {
+	for _, args := range [][]string{{"bash", "-c", "make"}, {"bash"}, {"bash", "-s", "x"}, {"bash", "-"}, {"bash", "-n", "x.sh"}, {"", "x.sh"}, {"node", "a.js"}, {}} {
 		if got := commandline.ScriptFile(args); got != "" {
 			t.Errorf("ScriptFile(%q) = %q, want none", args, got)
 		}
