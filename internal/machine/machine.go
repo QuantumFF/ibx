@@ -17,6 +17,7 @@ import (
 	"github.com/QuantumFF/ibx/internal/readings"
 	"github.com/QuantumFF/ibx/internal/rejoin"
 	"github.com/QuantumFF/ibx/internal/remote"
+	"github.com/QuantumFF/ibx/internal/silence"
 	"github.com/QuantumFF/ibx/internal/stalls"
 )
 
@@ -256,6 +257,7 @@ func Forget(d dirs.Dirs, name string) error {
 		rejoin.ForgetMachine(d.State, name),
 		lost.ForgetMachine(d.State, name),
 		stalls.ForgetMachine(d.State, name),
+		silence.ForgetMachine(d.State, name),
 		permission.Open(d.State).WithdrawMachine(name),
 	)
 }
