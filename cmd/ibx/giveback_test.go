@@ -42,10 +42,10 @@ func TestARunThatIsntRepeatableFinishesAtLowPriorityWhenAListedProgramStarts(t *
 	m := p.machines[0]
 	setMachine(t, p.ibx, p.sender, m, "not_while_running", "steam")
 
-	done := p.startRun(t, "bash work.sh")
-	waitForProcess(t, m, "bash [w]ork.sh")
+	done := p.startRun(t, "sh work.sh")
+	waitForProcess(t, m, "sh [w]ork.sh")
 	setRuleReadings(t, m, 0, steamRuns)
-	waitForLowPriority(t, m, "bash [w]ork.sh")
+	waitForLowPriority(t, m, "sh [w]ork.sh")
 	m.Exec(t, "touch /tmp/go")
 
 	e := <-done
