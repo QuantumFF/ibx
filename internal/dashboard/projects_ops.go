@@ -44,7 +44,7 @@ type MachinePermission struct {
 	Given   time.Time `json:"given,omitzero"`
 }
 
-func (s sender) Projects() ([]ProjectState, error) {
+func (s *sender) Projects() ([]ProjectState, error) {
 	projects, err := known.Projects(s.dirs.State)
 	if err != nil {
 		return nil, err
@@ -91,7 +91,7 @@ func (s sender) Projects() ([]ProjectState, error) {
 	return states, nil
 }
 
-func (s sender) checkoutState(c project.Checkout) (CheckoutState, settings.Settings) {
+func (s *sender) checkoutState(c project.Checkout) (CheckoutState, settings.Settings) {
 	state := CheckoutState{Root: c.Root, Trust: settings.DescribeTrust(c, s.dirs.State)}
 	if trust, err := settings.CheckTrust(c, s.dirs.State); err == nil {
 		state.Standing = trust.String()
@@ -115,7 +115,7 @@ func (s sender) checkoutState(c project.Checkout) (CheckoutState, settings.Setti
 	return state, loaded.Settings
 }
 
-func (s sender) secrets(projectID string) secrets.Store {
+func (s *sender) secrets(projectID string) secrets.Store {
 	return secrets.Store{Keyring: secrets.Keyring(s.dirs.Keyring), Project: projectID}
 }
 
@@ -126,11 +126,11 @@ func keepingProblem(err error) error {
 	return err
 }
 
-func (s sender) knownProject(id string) (known.Project, error) {
+func (s *sender) knownProject(id string) (known.Project, error) {
 	return known.Find(s.dirs.State, id)
 }
 
-func (s sender) SaveSettings(root string, content []byte) (string, error) {
+func (s *sender) SaveSettings(root string, content []byte) (string, error) {
 	projects, err := known.Projects(s.dirs.State)
 	if err != nil {
 		return "", err
@@ -149,7 +149,7 @@ func (s sender) SaveSettings(root string, content []byte) (string, error) {
 	return "", fmt.Errorf("ibx doesn't know the Checkout %s on this Sender", root)
 }
 
-func (s sender) SetSecret(projectID, name, value string) (string, error) {
+func (s *sender) SetSecret(projectID, name, value string) (string, error) {
 	if _, err := s.knownProject(projectID); err != nil {
 		return "", err
 	}
@@ -159,7 +159,7 @@ func (s sender) SetSecret(projectID, name, value string) (string, error) {
 	return fmt.Sprintf("Saved the Project Secret %s in your keyring for every Checkout of the Project %s. Runs get it only on Machines the Project is allowed on, and only for commands whose settings name it under `secrets`.", name, projectID), nil
 }
 
-func (s sender) DeleteSecret(projectID, name string) (string, error) {
+func (s *sender) DeleteSecret(projectID, name string) (string, error) {
 	if _, err := s.knownProject(projectID); err != nil {
 		return "", err
 	}
@@ -167,7 +167,7 @@ func (s sender) DeleteSecret(projectID, name string) (string, error) {
 	return message, keepingProblem(err)
 }
 
-func (s sender) Allow(projectID, machine string) (string, error) {
+func (s *sender) Allow(projectID, machine string) (string, error) {
 	if _, err := s.knownProject(projectID); err != nil {
 		return "", err
 	}
@@ -184,7 +184,7 @@ func (s sender) Allow(projectID, machine string) (string, error) {
 	return fmt.Sprintf("Allowed the Project %s on the Machine %s.", projectID, machine), nil
 }
 
-func (s sender) Withdraw(projectID, machine string) (string, error) {
+func (s *sender) Withdraw(projectID, machine string) (string, error) {
 	if _, err := s.knownProject(projectID); err != nil {
 		return "", err
 	}

@@ -3,6 +3,7 @@ package dashboard
 import (
 	"fmt"
 
+	"github.com/QuantumFF/ibx/internal/answers"
 	"github.com/QuantumFF/ibx/internal/approval"
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/helper"
@@ -47,43 +48,47 @@ type Operations interface {
 }
 
 func On(d dirs.Dirs, u update.Updater) Operations {
-	return sender{dirs: d, updater: u}
+	return &sender{dirs: d, updater: u}
 }
 
 type sender struct {
 	dirs    dirs.Dirs
 	updater update.Updater
+
+	reports  answers.Latest[helper.Report]
+	settings answers.Latest[helper.Settings]
+	outputs  answers.Latest[run.Output]
 }
 
-func (s sender) Machines() ([]run.MachineStatus, error) {
-	return run.Status(s.dirs)
+func (s *sender) Machines() ([]run.MachineStatus, error) {
+	return run.Status(s.dirs, s.reports.Ask)
 }
 
-func (s sender) Queue() ([]run.Queued, error) {
-	return run.Queue(s.dirs)
+func (s *sender) Queue() ([]run.Queued, error) {
+	return run.Queue(s.dirs, s.reports.Ask)
 }
 
-func (s sender) MoveInQueue(id string, position int) error {
+func (s *sender) MoveInQueue(id string, position int) error {
 	return run.MoveInQueue(s.dirs, id, position)
 }
 
-func (s sender) Log(f runlog.Filter) ([]runlog.Entry, error) {
+func (s *sender) Log(f runlog.Filter) ([]runlog.Entry, error) {
 	return runlog.Read(s.dirs.State, f)
 }
 
-func (s sender) MachineSettings() ([]machine.Configured, error) {
-	return machine.Overview(s.dirs)
+func (s *sender) MachineSettings() ([]machine.Configured, error) {
+	return machine.Overview(s.dirs, s.settings.Ask)
 }
 
-func (s sender) ChangeMachine(name string, changes ...helper.SettingChange) (helper.Settings, error) {
+func (s *sender) ChangeMachine(name string, changes ...helper.SettingChange) (helper.Settings, error) {
 	return machine.Settings(s.dirs, name, changes...)
 }
 
-func (s sender) SuggestMachines() (machine.Suggestions, error) {
+func (s *sender) SuggestMachines() (machine.Suggestions, error) {
 	return machine.Suggest(s.dirs)
 }
 
-func (s sender) CheckMachine(name string) (machine.Report, error) {
+func (s *sender) CheckMachine(name string) (machine.Report, error) {
 	in, err := pool.Contains(s.dirs.Config, name)
 	if err != nil {
 		return machine.Report{}, err
@@ -94,38 +99,41 @@ func (s sender) CheckMachine(name string) (machine.Report, error) {
 	return machine.Check(s.dirs, name)
 }
 
-func (s sender) AddMachine(r machine.Report) (machine.TestResult, error) {
+func (s *sender) AddMachine(r machine.Report) (machine.TestResult, error) {
 	return machine.Add(r)
 }
 
-func (s sender) DeclineMachine(r machine.Report) {
+func (s *sender) DeclineMachine(r machine.Report) {
 	r.Decline()
 }
 
-func (s sender) RemoveMachine(name string, forget bool) error {
+func (s *sender) RemoveMachine(name string, forget bool) error {
 	if forget {
 		return machine.Forget(s.dirs, name)
 	}
 	return machine.Remove(s.dirs, name)
 }
 
-func (s sender) Stop(id string) error {
+func (s *sender) Stop(id string) error {
 	return run.Stop(s.dirs, id)
 }
 
-func (s sender) Output(id string, tail int64) (run.Output, error) {
-	return run.ReadOutput(s.dirs, id, tail)
+func (s *sender) Output(id string, tail int64) (run.Output, error) {
+	if tail == 0 {
+		return run.ReadOutput(s.dirs, answers.InFull, id, tail)
+	}
+	return run.ReadOutput(s.dirs, s.outputs.Ask, id, tail)
 }
 
-func (s sender) pool() ([]remote.Machine, error) {
+func (s *sender) pool() ([]remote.Machine, error) {
 	return machine.Pool(s.dirs)
 }
 
-func (s sender) Approvals() ([]approval.Request, error) {
+func (s *sender) Approvals() ([]approval.Request, error) {
 	return approval.Waiting(sudo.WaitingApprovals(s.dirs.State, sudo.Keyring(s.dirs.Keyring), s.pool), settings.EveryWaitingApproval(s.dirs.State))
 }
 
-func (s sender) Approve(id, answer string) (approval.Request, error) {
+func (s *sender) Approve(id, answer string) (approval.Request, error) {
 	requests, err := s.Approvals()
 	if err != nil {
 		return approval.Request{}, err
@@ -137,26 +145,26 @@ func (s sender) Approve(id, answer string) (approval.Request, error) {
 	return r, approval.Give(r, answer)
 }
 
-func (s sender) AfterApproval(name string) (sudo.Followup, error) {
+func (s *sender) AfterApproval(name string) (sudo.Followup, error) {
 	return sudo.AfterApproval(sudo.Keyring(s.dirs.Keyring), s.pool, name)
 }
 
-func (s sender) KeepSudoPassword(name, password string, save bool) (string, bool, error) {
+func (s *sender) KeepSudoPassword(name, password string, save bool) (string, bool, error) {
 	return sudo.KeepPassword(sudo.Keyring(s.dirs.Keyring), s.pool, name, password, save)
 }
 
-func (s sender) Updates() (update.Status, error) {
+func (s *sender) Updates() (update.Status, error) {
 	return s.updater.Status()
 }
 
-func (s sender) InstallUpdate() (string, error) {
+func (s *sender) InstallUpdate() (string, error) {
 	return s.updater.Install()
 }
 
-func (s sender) RollBackUpdate() (string, error) {
+func (s *sender) RollBackUpdate() (string, error) {
 	return s.updater.RollBack()
 }
 
-func (s sender) SetAutomaticUpdates(on bool) (string, error) {
+func (s *sender) SetAutomaticUpdates(on bool) (string, error) {
 	return s.updater.SetAutomatic(on)
 }

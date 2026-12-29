@@ -3,11 +3,12 @@ package main
 import (
 	"os"
 
+	"github.com/QuantumFF/ibx/internal/answers"
 	"github.com/QuantumFF/ibx/internal/run"
 )
 
 func showOutput(id string) error {
-	o, err := run.ReadOutput(resolveDirs(), id, 0)
+	o, err := run.ReadOutput(resolveDirs(), answers.InFull, id, 0)
 	if err != nil {
 		return err
 	}

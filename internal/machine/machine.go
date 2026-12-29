@@ -266,11 +266,15 @@ func Settings(d dirs.Dirs, name string, changes ...helper.SettingChange) (helper
 		return helper.Settings{}, err
 	}
 	settings, err := machineSettings(m, d, changes)
+	return settings, explainOffline(name, err)
+}
+
+func explainOffline(name string, err error) error {
 	var unreachable *remote.UnreachableError
 	if errors.As(err, &unreachable) {
-		return settings, fmt.Errorf("the Machine %s is offline, and its settings live on it, so ibx can't read or change them until it is back: %w", name, err)
+		return fmt.Errorf("the Machine %s is offline, and its settings live on it, so ibx can't read or change them until it is back: %w", name, err)
 	}
-	return settings, err
+	return err
 }
 
 func machineSettings(m remote.Machine, d dirs.Dirs, changes []helper.SettingChange) (helper.Settings, error) {

@@ -7,13 +7,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/QuantumFF/ibx/internal/answers"
 	"github.com/QuantumFF/ibx/internal/run"
 )
 
 func queueCommand(args []string) error {
 	switch {
 	case len(args) == 0:
-		queued, err := run.Queue(resolveDirs())
+		queued, err := run.Queue(resolveDirs(), answers.InFull)
 		for _, q := range queued {
 			waited := time.Since(q.Since).Round(time.Second)
 			fmt.Println(strings.Join([]string{q.Machine, strconv.Itoa(q.Position), q.Run, waited.String(), q.From, q.Checkout, q.Command}, "\t"))

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/QuantumFF/ibx/internal/answers"
 	"github.com/QuantumFF/ibx/internal/commandline"
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/launcher"
@@ -94,7 +95,7 @@ func showDashboard(open bool) error {
 }
 
 func showStatus() error {
-	machines, err := run.Status(resolveDirs())
+	machines, err := run.Status(resolveDirs(), answers.InFull)
 	if err != nil {
 		return err
 	}
