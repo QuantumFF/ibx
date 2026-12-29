@@ -40,3 +40,37 @@ func TestShellScriptIsWhatFollowsC(t *testing.T) {
 		}
 	}
 }
+
+func TestScriptFileIsTheFileAShellReads(t *testing.T) {
+	for want, args := range map[string][]string{
+		"scripts/check": {"bash", "scripts/check", "--fix"},
+		"a.sh":          {"/bin/sh", "-eu", "a.sh"},
+		"b.sh":          {"bash", "-o", "pipefail", "b.sh"},
+		"env.sh":        {"source", "env.sh"},
+		"dot.sh":        {".", "dot.sh"},
+	} {
+		if got := commandline.ScriptFile(args); got != want {
+			t.Errorf("ScriptFile(%q) = %q, want %q", args, got, want)
+		}
+	}
+	for _, args := range [][]string{{"bash", "-c", "make"}, {"bash"}, {"bash", "-s"}, {"node", "a.js"}, {}} {
+		if got := commandline.ScriptFile(args); got != "" {
+			t.Errorf("ScriptFile(%q) = %q, want none", args, got)
+		}
+	}
+}
+
+func TestRunsInShellReadsTheShebang(t *testing.T) {
+	for script, want := range map[string]bool{
+		"#!/usr/bin/env bash\nls\n":   true,
+		"#!/usr/bin/env -S sh -e\nls": true,
+		"#!/bin/sh":                   true,
+		"ls\n":                        true,
+		"#!/usr/bin/env node\nls\n":   false,
+		"\x7fELF\x00":                 false,
+	} {
+		if got := commandline.RunsInShell(script); got != want {
+			t.Errorf("RunsInShell(%q) = %t, want %t", script, got, want)
+		}
+	}
+}

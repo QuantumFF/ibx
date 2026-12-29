@@ -3,6 +3,7 @@ package routing_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -48,14 +49,14 @@ func TestWrittenExamplesGetTheirExpectedDecision(t *testing.T) {
 }
 
 func TestKeepLocalReasonIsTheAgentsWords(t *testing.T) {
-	d := routing.Decide("IBX_LOCAL='needs the USB phone on this computer' pnpm test", exampleSettings(t))
+	d := routing.Decide("IBX_LOCAL='needs the USB phone on this computer' pnpm test", exampleSettings(t), routing.Place{})
 	if d.Action != routing.KeepLocal || d.Reason != "needs the USB phone on this computer" {
 		t.Errorf("got %+v", d)
 	}
 }
 
 func TestKeepingAHeavyCommandLocalSaysItHoldsForThatCommandOnly(t *testing.T) {
-	d := routing.Decide("IBX_LOCAL='cachyos is unreachable' pnpm test", exampleSettings(t))
+	d := routing.Decide("IBX_LOCAL='the desktop is overloaded' pnpm test", exampleSettings(t), routing.Place{})
 	for _, want := range []string{"only this command", "leave it out of the next one", "an unreachable Machine is no reason"} {
 		if !strings.Contains(d.Message, want) {
 			t.Errorf("message %q lacks %q", d.Message, want)
@@ -67,21 +68,21 @@ func TestKeepingAHeavyCommandLocalSaysItHoldsForThatCommandOnly(t *testing.T) {
 }
 
 func TestKeepingALightCommandLocalSaysNothing(t *testing.T) {
-	d := routing.Decide("IBX_LOCAL='needs the USB phone on this computer' ls", exampleSettings(t))
+	d := routing.Decide("IBX_LOCAL='needs the USB phone on this computer' ls", exampleSettings(t), routing.Place{})
 	if d.Action != routing.KeepLocal || d.Message != "" {
 		t.Errorf("got %+v, want it kept local without a message", d)
 	}
 }
 
 func TestMeaninglessKeepLocalValueIsExplained(t *testing.T) {
-	d := routing.Decide("IBX_LOCAL=1 pnpm test", exampleSettings(t))
+	d := routing.Decide("IBX_LOCAL=1 pnpm test", exampleSettings(t), routing.Place{})
 	if d.Action != routing.Refuse || !strings.Contains(d.Message, "IBX_LOCAL") || !strings.Contains(d.Message, "reason") {
 		t.Errorf("got %+v", d)
 	}
 }
 
 func TestAdviceNamesBothParts(t *testing.T) {
-	d := routing.Decide("git add -A && git commit -m wip && pnpm test", exampleSettings(t))
+	d := routing.Decide("git add -A && git commit -m wip && pnpm test", exampleSettings(t), routing.Place{})
 	for _, want := range []string{"`git add`", "`pnpm test`"} {
 		if !strings.Contains(d.Message, want) {
 			t.Errorf("advice %q lacks %s", d.Message, want)
@@ -93,9 +94,119 @@ func TestAdviceNamesBothParts(t *testing.T) {
 }
 
 func TestOrdinaryLocalCommandHasNoReason(t *testing.T) {
-	d := routing.Decide("ls -la", exampleSettings(t))
+	d := routing.Decide("ls -la", exampleSettings(t), routing.Place{})
 	if d.Action != routing.KeepLocal || d.Reason != "" || d.Message != "" {
 		t.Errorf("got %+v", d)
+	}
+}
+
+func onDisk(files map[string]string, copied ...string) routing.Place {
+	return routing.Place{
+		Dir:      "/src/shop",
+		Machines: []string{"cachyos"},
+		Read:     func(path string) (string, bool) { text, found := files[path]; return text, found },
+		Copied:   func(path string) bool { return slices.Contains(copied, path) },
+	}
+}
+
+func TestScriptOnDiskWithHeavyWorkStaysHereWithAdvice(t *testing.T) {
+	place := onDisk(map[string]string{
+		"/src/shop/scripts/check":  "#!/usr/bin/env bash\nset -e\npnpm test\n",
+		"/src/shop/web/check.sh":   "pnpm test\n",
+		"/src/shop/outer.sh":       "#!/bin/sh\n./scripts/check\n",
+		"/src/shop/loop.sh":        "bash loop.sh\nbash loop.sh\n",
+		"/src/shop/tool.py":        "#!/usr/bin/env python3\npnpm test\n",
+		"/src/shop/through-ibx.sh": "ibx run pnpm test\n",
+		"/src/shop/release.sh":     "git push\n",
+		"/src/shop/known.sh":       "pnpm test\n",
+		"/src/shop/emulator.sh":    "pnpm build\n",
+		"/tmp/check.sh":            "pnpm test\n",
+		"/tmp/tidy.sh":             "ls\n",
+	}, "/src/shop/scripts/check", "/src/shop/web/check.sh", "/src/shop/outer.sh")
+	s := exampleSettings(t)
+	s.Commands["known.sh"] = settings.Command{Heavy: true}
+	s.Commands["emulator.sh"] = settings.Command{Heavy: false}
+	for command, want := range map[string]routing.Action{
+		"scripts/check": routing.KeepLocalWithAdvice,
+		"timeout 60 bash -x scripts/check | tail":       routing.KeepLocalWithAdvice,
+		"/src/shop/scripts/check":                       routing.KeepLocalWithAdvice,
+		"source scripts/check":                          routing.KeepLocalWithAdvice,
+		"cd web && bash check.sh":                       routing.KeepLocalWithAdvice,
+		"bash outer.sh":                                 routing.KeepLocalWithAdvice,
+		"bash /tmp/check.sh":                            routing.KeepLocalWithAdvice,
+		"pnpm build && bash /tmp/check.sh":              routing.KeepLocalWithAdvice,
+		"pnpm build && scripts/check":                   routing.Send,
+		"pnpm build && bash release.sh":                 routing.Send,
+		"bash known.sh":                                 routing.Send,
+		"./known.sh --fast":                             routing.Send,
+		"bash ./emulator.sh":                            routing.KeepLocal,
+		"(cd web); bash check.sh":                       routing.KeepLocal,
+		"cd \"$DIR\" && bash check.sh":                  routing.KeepLocal,
+		"bash loop.sh":                                  routing.KeepLocal,
+		"bash through-ibx.sh":                           routing.KeepLocal,
+		"./tool.py":                                     routing.KeepLocal,
+		"cat scripts/check":                             routing.KeepLocal,
+		"bash missing.sh":                               routing.KeepLocal,
+		"bash /tmp/tidy.sh":                             routing.KeepLocal,
+		"IBX_LOCAL='needs the USB phone' bash outer.sh": routing.KeepLocal,
+		"IBX_LOCAL='needs the USB phone' ./known.sh":    routing.KeepLocal,
+		"IBX_LOCAL='cachyos is unreachable' ./known.sh": routing.Refuse,
+	} {
+		d := routing.Decide(command, s, place)
+		if d.Action != want {
+			t.Errorf("%q: got %+v, want %s", command, d, want)
+		}
+	}
+}
+
+func TestAdviceAboutAScriptSaysHowToSendIt(t *testing.T) {
+	place := onDisk(map[string]string{
+		"/tmp/check.sh":           "pnpm test\n",
+		"/src/shop/scripts/check": "pnpm test\n",
+	}, "/src/shop/scripts/check")
+	for command, wants := range map[string][]string{
+		"bash /tmp/check.sh":   {"`/tmp/check.sh` runs `pnpm test`", "doesn't copy", "write its text in the command"},
+		"bash ./scripts/check": {"`./scripts/check` runs `pnpm test`", "give `scripts/check` heavy = true", "ibx.toml"},
+	} {
+		d := routing.Decide(command, exampleSettings(t), place)
+		for _, want := range wants {
+			if !strings.Contains(d.Message, want) {
+				t.Errorf("%q: message %q lacks %q", command, d.Message, want)
+			}
+		}
+		if !strings.Contains(d.Reason, "pnpm test") {
+			t.Errorf("%q: reason %q doesn't say what the script runs", command, d.Reason)
+		}
+	}
+}
+
+func TestUnreachableMachineIsNoReasonToKeepACommandLocal(t *testing.T) {
+	for reason, want := range map[string]routing.Action{
+		"cachyos is unreachable":                                  routing.Refuse,
+		"cachyos is unreachable over SSH":                         routing.Refuse,
+		"ibx machines unreachable":                                routing.Refuse,
+		"offload machines unavailable":                            routing.Refuse,
+		"the network link to the desktop is dropping":             routing.Refuse,
+		"no ibx Machine is available: laptop on battery":          routing.Refuse,
+		"can't reach the remote host":                             routing.Refuse,
+		"the Machine is offline":                                  routing.Refuse,
+		"needs the local Docker daemon":                           routing.KeepLocal,
+		"uses the test database, unreachable from other machines": routing.KeepLocal,
+		"needs a browser that is unavailable on the Machines":     routing.KeepLocal,
+		"checks what the page says when the API is unreachable":   routing.KeepLocal,
+		"compares two checkouts that exist only here":             routing.KeepLocal,
+	} {
+		d := routing.Decide("IBX_LOCAL=\""+reason+"\" pnpm test", exampleSettings(t), onDisk(nil))
+		if d.Action != want {
+			t.Errorf("%q: got %s, want %s", reason, d.Action, want)
+		}
+		if want == routing.Refuse && !strings.Contains(d.Message, "by itself when no other Machine is reachable") {
+			t.Errorf("%q: message %q doesn't say what ibx does instead", reason, d.Message)
+		}
+	}
+	d := routing.Decide("IBX_LOCAL='cachyos is unreachable' ls", exampleSettings(t), onDisk(nil))
+	if d.Action != routing.KeepLocal {
+		t.Errorf("light command: got %+v, want it kept local", d)
 	}
 }
 

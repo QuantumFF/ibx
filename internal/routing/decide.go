@@ -3,13 +3,10 @@ package routing
 import (
 	"fmt"
 	"path"
-	"slices"
 	"strings"
-	"unicode"
 
 	"mvdan.cc/sh/v3/syntax"
 
-	"github.com/QuantumFF/ibx/internal/commandline"
 	"github.com/QuantumFF/ibx/internal/settings"
 )
 
@@ -33,21 +30,28 @@ type Decision struct {
 	Message string `json:"message,omitempty"`
 }
 
-const nestedShellDepth = 3
+type Place struct {
+	Dir      string
+	Machines []string
+	Read     func(path string) (string, bool)
+	Copied   func(path string) bool
+}
 
-func Decide(command string, s settings.Settings) Decision {
+func Decide(command string, s settings.Settings, at Place) Decision {
 	file, err := parse(command)
 	if err != nil {
 		return Decision{Action: KeepLocal}
 	}
-	sc := scan{settings: s}
-	sc.file(file, 0)
+	sc := scan{settings: s, place: at, dir: at.Dir, written: map[string]string{}, seen: map[string]bool{}}
+	sc.file(file, command, 0)
 	if sc.viaIBX {
 		return Decision{Action: KeepLocal}
 	}
 	if value, given := keepLocalValue(file); given {
 		reason, ok := meaningful(value)
 		switch {
+		case ok && sc.heavy != "" && blamesUnreachableMachine(reason, at.Machines):
+			return Decision{Action: Refuse, Message: unreachableRefusal}
 		case ok && sc.heavy != "":
 			return Decision{Action: KeepLocal, Reason: reason, Message: keptLocalMessage}
 		case ok:
@@ -64,62 +68,26 @@ func Decide(command string, s settings.Settings) Decision {
 			Message: fmt.Sprintf("This command ran on this computer, not through ibx, because `%s` %s. Run `%s` in a command of its own and `%s` in another: that one then goes to a Machine through ibx.",
 				sc.local, sc.why, sc.local, sc.heavy),
 		}
+	case sc.onDisk.heavy != "" && !at.Copied(sc.onDisk.file):
+		return keptScript(sc.onDisk, "ibx doesn't copy that script to Machines: it is outside this Checkout, or git ignores it. If it can run on a Machine, write its text in the command that runs it, and ibx sends that command.")
+	case sc.onDisk.heavy != "" && sc.heavy == "":
+		return keptScript(sc.onDisk, fmt.Sprintf("ibx can't tell whether the script also needs something on this computer. If it can run on a Machine, give `%s` heavy = true under [commands] in ibx.toml, or write its text in the command that runs it. heavy = false keeps it here without this message.", path.Clean(sc.onDisk.name)))
 	case sc.heavy != "":
 		return Decision{Action: Send}
 	}
 	return Decision{Action: KeepLocal}
 }
 
+func keptScript(script heavyScript, why string) Decision {
+	return Decision{
+		Action:  KeepLocalWithAdvice,
+		Reason:  fmt.Sprintf("the script `%s` runs `%s`", script.name, script.heavy),
+		Message: fmt.Sprintf("This command ran on this computer, not through ibx. `%s` runs `%s`, and %s", script.name, script.heavy, why),
+	}
+}
+
 func parse(command string) (*syntax.File, error) {
 	return syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(command), "")
-}
-
-type scan struct {
-	settings settings.Settings
-	heavy    string
-	local    string
-	why      string
-	viaIBX   bool
-}
-
-func (sc *scan) file(f *syntax.File, depth int) {
-	syntax.Walk(f, func(n syntax.Node) bool {
-		if call, ok := n.(*syntax.CallExpr); ok && len(call.Args) > 0 {
-			args := make([]string, len(call.Args))
-			for i, w := range call.Args {
-				args[i], _ = literal(w)
-			}
-			sc.call(args, depth)
-		}
-		return true
-	})
-}
-
-func (sc *scan) call(args []string, depth int) {
-	if key, c, found := sc.settings.Match(args); found && c.Heavy && sc.heavy == "" {
-		sc.heavy = key
-	}
-	for len(args) > 0 {
-		name := path.Base(args[0])
-		if name == "ibx" {
-			sc.viaIBX = true
-			return
-		}
-		if sc.local == "" {
-			sc.local, sc.why = localOnly(args)
-		}
-		if script, ok := commandline.ShellScript(args); ok && depth < nestedShellDepth {
-			if f, err := parse(script); err == nil {
-				sc.file(f, depth+1)
-			}
-			return
-		}
-		next := commandline.Next(args)
-		if slices.Equal(next, args) {
-			return
-		}
-		args = next
-	}
 }
 
 func literal(w *syntax.Word) (string, bool) {
@@ -163,76 +131,4 @@ func unescape(s string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
-}
-
-func keepLocalValue(f *syntax.File) (value string, given bool) {
-	syntax.Walk(f, func(n syntax.Node) bool {
-		if given {
-			return false
-		}
-		var assigns []*syntax.Assign
-		switch c := n.(type) {
-		case *syntax.CallExpr:
-			assigns = c.Assigns
-		case *syntax.DeclClause:
-			assigns = c.Assigns
-			if c.Variant.Value == "export" {
-				assigns = append(slices.Clone(assigns), c.Args...)
-			}
-		}
-		for _, a := range assigns {
-			if a.Name == nil || a.Name.Value != KeepLocalVariable {
-				continue
-			}
-			given = true
-			if a.Value == nil {
-				return false
-			}
-			lit, ok := literal(a.Value)
-			if !ok {
-				lit = "\x00"
-			}
-			value = lit
-			return false
-		}
-		return true
-	})
-	return value, given
-}
-
-var meaninglessWords = []string{
-	"1", "0", "true", "false", "yes", "no", "y", "n", "on", "off", "local", "locally", "keep", "skip",
-	"x", "ok", "please", "ibx", "here", "force", "run", "it", "this", "just", "reason",
-}
-
-func meaningful(value string) (string, bool) {
-	reason := strings.Join(strings.Fields(value), " ")
-	var words int
-	for _, w := range strings.Fields(strings.ToLower(reason)) {
-		w = strings.TrimFunc(w, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
-		if strings.ContainsFunc(w, unicode.IsLetter) && !slices.Contains(meaninglessWords, w) {
-			words++
-		}
-	}
-	return reason, words >= 2
-}
-
-func refusal(value string) string {
-	given := "An empty " + KeepLocalVariable
-	switch {
-	case value == "\x00":
-		given = "A " + KeepLocalVariable + " taken from a variable"
-	case strings.TrimSpace(value) != "":
-		given = fmt.Sprintf("%s=%s", KeepLocalVariable, syntaxQuote(value))
-	}
-	return fmt.Sprintf("ibx refused this command. %s gives no reason. To keep a command on this computer, start it with %s set to the reason it has to run here, in a few words written out, such as %s='needs the phone plugged into this computer'. ibx records the reason so that your person can fix what keeps commands here. Without %s, ibx sends the command to a Machine.",
-		given, KeepLocalVariable, KeepLocalVariable, KeepLocalVariable)
-}
-
-func syntaxQuote(s string) string {
-	q, err := syntax.Quote(s, syntax.LangBash)
-	if err != nil {
-		return fmt.Sprintf("%q", s)
-	}
-	return q
 }

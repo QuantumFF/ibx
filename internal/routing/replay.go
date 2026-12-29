@@ -32,7 +32,7 @@ func Replay(r io.Reader, s settings.Settings, disagreed func(Record, Decision)) 
 	}
 	t := Tally{Pairs: map[Pair]int{}}
 	for _, rec := range records {
-		d := Decide(rec.Command, s)
+		d := Decide(rec.Command, s, Place{})
 		t.Records++
 		t.Pairs[Pair{Expected: rec.Expected, Got: d.Action}]++
 		if d.Action == rec.Expected {

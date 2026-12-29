@@ -1,10 +1,20 @@
 # Routing reads the command as shell, and the Project says which commands are heavy
 
-Routing takes an agent's command line and a Project, and answers "send", "keep local", "keep local with advice", or "refuse" for a meaningless keep-local reason. `internal/routing` holds the decision with no input or output, so the written examples in its `testdata` and a replay of recordings can check it directly. `ibx route` is the hook in a neutral form: one JSON object in, one decision out. The adapter for each agent translates its own message into that request.
+Routing takes an agent's command line and a Project, and answers "send", "keep local", "keep local with advice", or "refuse" for a meaningless keep-local reason. `routing.Decide` holds the decision and gets the reading of files from its caller, so the written examples in its `testdata` and a replay of recordings can check it directly. `ibx route` is the hook in a neutral form: one JSON object in, one decision out. The adapter for each agent translates its own message into that request.
 
 ## Parsing, not matching text
 
 The Bash version matched regular expressions against the raw command, so `git commit -m "fix pnpm"` looked like a `pnpm` call, and quoting, heredocs and `bash -c` fooled it. Routing parses the command with `mvdan.cc/sh/v3/syntax`, the parser behind `shfmt`, and looks at every simple command: inside pipelines, lists, subshells, `$(…)`, loops, and the script given to `bash -c` or `sh -c`. Words that aren't plain text, such as `$VAR`, never match anything. A command that doesn't parse stays local, since the agent's shell would reject it too. Wrappers that only start another command, such as `env`, `timeout`, `nice`, `nohup` and `setsid`, are looked through, and so are package runners, as the next section describes.
+
+## Scripts
+
+On one Sender, a session wrote a script that started 24 `vitest` processes, ran it with `bash`, and took the computer to a load of 32 while the other Machine was free. Routing saw only `bash .stress.sh`. It now reads a script in two cases, and treats them differently.
+
+**The command writes the script and runs it.** The text comes from a heredoc given to `cat` or `tee`, or straight to a shell, and Routing scans it as part of the command. The Machine writes the script too, so the command can be sent, even when the script's path is outside the Checkout.
+
+**The script is already on disk.** Routing reads a shell script of up to 256 KiB. One with a heavy command in it stays local, with advice and a log entry. It isn't sent, because a script that a Project keeps often needs the computer it is on. In 51,800 recorded commands, the scripts on disk with a heavy command in them included one that sets up a worktree and one that builds an app and starts it on an emulator here, and both would have failed on a Machine. The advice says how to settle it: a key for the script in `ibx.toml`, with `heavy` true or false. When the script is outside the Checkout or ignored by git, no Machine has it ([ADR 0019](0019-files-come-back-by-comparing-with-the-last-sync.md)), and the advice is to write its text in the command.
+
+A key that matches the script decides before its text is read. Relative paths follow `cd` within the command. After a `cd` that isn't plain text, a script on disk isn't looked for.
 
 ## Heavy commands come from the Project
 
@@ -15,6 +25,7 @@ A simple command is heavy when the longest key under `[commands]` in the Project
 Agents start one tool in many forms: `pnpm exec vitest`, `npx vitest`, `pnpm --filter @scope/web exec vitest`, `pnpm -C apps/web exec tsc`, `pnpm -s typecheck`. With keys matched only against the literal words, a monorepo needed one key per package, selector and runner; one Project's `ibx.toml` grew to 308 keys. `commandline.Forms` lists the forms a command takes as each wrapper or runner is looked through, one step at a time, and the first form that any key matches decides:
 
 - a wrapper such as `env`, `timeout` or `corepack` gives the command it starts;
+- `bash scripts/check` and `./scripts/check` become `scripts/check`;
 - the options of `pnpm`, `npm`, `yarn` and `bun` that select packages or change output, such as `--filter`, `-C`, `-r`, `-w`, `--prefix` and `-s`, are dropped, so `pnpm --filter web typecheck` becomes `pnpm typecheck`;
 - `pnpm run test` becomes `pnpm test`, and `npm run-script` becomes `npm run`;
 - `npx`, `pnpx`, `bunx`, `pnpm exec`, `pnpm dlx`, `npm exec`, `yarn exec` and `bun x` give the program they start;
@@ -38,7 +49,9 @@ An agent keeps a command local by setting `IBX_LOCAL=<reason>` at its start, as 
 
 The Bash version took `IBX_LOCAL=1` anywhere in the text. Agents learnt to add it whenever something went wrong, and about one heavy command in five stayed local with no way to tell why. Asking for a reason and logging it turns that into something a person can read and fix.
 
-When the variable keeps a command local that would have been sent, the hook tells the agent in one sentence that it held for that command only. Without that, agents kept writing it on every later command in a session. An unreachable Machine is no reason to write it at all, since ibx then runs the command on the Sender itself ([ADR 0059](0059-a-run-whose-copy-fails-goes-elsewhere-and-the-sender-takes-it-when-nothing-else-is-reachable.md)). A command that is local anyway gets no message, since nothing went differently for it.
+When the variable keeps a command local that would have been sent, the hook tells the agent in one sentence that it held for that command only. Without that, agents kept writing it on every later command in a session. An unreachable Machine is no reason to write it, since ibx then runs the command on the Sender itself ([ADR 0059](0059-a-run-whose-copy-fails-goes-elsewhere-and-the-sender-takes-it-when-nothing-else-is-reachable.md)). A command that is local anyway gets no message, since nothing went differently for it.
+
+An unreachable Machine is refused as a reason, for a heavy command only. In the log of one Sender, 222 of the 411 heavy commands kept local with a reason blamed a Machine that was away, and in 59 of those the Machine had taken a Run without an error within 10 minutes of it. The check wants both a word for another computer, or the name of a Machine in the Pool, and a word such as "unreachable" or "offline". A reason that says what can't be reached from elsewhere, such as "the test database, unreachable from other machines", passes. A wrong refusal costs the agent one more call with the reason in other words. Replaying the recorded commands refused 192, and one of those also gave a reason that holds, a worktree outside the Checkout.
 
 ## What is logged
 
@@ -64,7 +77,10 @@ A sent command becomes one call, `ibx run --agent <name> '<command>'`. Codex mat
 - **Patterns in keys, such as `pnpm * exec vitest`.** Rejected because each Project would still have to spell out every runner and selector, and a pattern can't tell an option's value from the command it precedes.
 - **Any heavy form wins.** Rejected because a key with `heavy = false` could then never exempt a use that a runner leads to a heavy tool.
 
+- **Sending every script with a heavy command in it.** Rejected for the scripts on disk that need this computer, described above.
+- **Refusing "the Machines are full" too.** Rejected because a person may want a small command to run here rather than wait in the Queue.
+
 ## Consequences
 
-- A heavy command hidden behind a variable, an alias or a function defined elsewhere isn't seen, and runs locally.
+- A heavy command hidden behind a variable, an alias or a function isn't seen, and runs locally. Neither is one in a script that isn't for a shell, such as Python.
 - A Project whose settings name few commands routes few commands; the replay shows how far its settings are from what the Bash version did.

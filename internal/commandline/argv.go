@@ -66,3 +66,39 @@ func ShellScript(args []string) (string, bool) {
 	}
 	return "", false
 }
+
+func ScriptFile(args []string) string {
+	if len(args) == 0 {
+		return ""
+	}
+	if name := path.Base(args[0]); name == "source" || name == "." {
+		return first(args[1:])
+	}
+	return first(scriptCall(args))
+}
+
+func scriptCall(args []string) []string {
+	if !IsShell(args) {
+		return nil
+	}
+	if _, inline := ShellScript(args); inline {
+		return nil
+	}
+	return skipOptions(args[1:], "-o", "+o", "-O", "+O", "--rcfile", "--init-file")
+}
+
+func first(args []string) string {
+	if len(args) == 0 {
+		return ""
+	}
+	return args[0]
+}
+
+func RunsInShell(script string) bool {
+	shebang, found := strings.CutPrefix(script, "#!")
+	if !found {
+		return !strings.Contains(script, "\x00")
+	}
+	line, _, _ := strings.Cut(shebang, "\n")
+	return slices.ContainsFunc(strings.Fields(line), func(word string) bool { return IsShell([]string{word}) })
+}

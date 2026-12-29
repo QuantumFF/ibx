@@ -178,6 +178,34 @@ func TestMeaninglessKeepLocalValueIsRefusedWithAnExplanation(t *testing.T) {
 	}
 }
 
+func TestHeavyScriptOnDiskIsLoggedAndSentOnceTheProjectNamesIt(t *testing.T) {
+	t.Parallel()
+
+	p := routedProject(t)
+	script := "#!/usr/bin/env bash\npnpm test\n"
+	p.write(filepath.Join(p.checkout, ".gitignore"), "/scratch/\n")
+	for _, folder := range []string{"scripts", "scratch"} {
+		p.write(filepath.Join(p.checkout, folder, "check"), script)
+	}
+	p.write(filepath.Join(p.sender.Home, "check"), script)
+	for command, want := range map[string]string{
+		"bash scripts/check":                            "heavy = true",
+		"bash scratch/check":                            "doesn't copy",
+		"bash " + filepath.Join(p.sender.Home, "check"): "doesn't copy",
+	} {
+		if got := p.route(p.checkout, command, "claude"); got.Action != "advice" || !strings.Contains(got.Message, want) {
+			t.Errorf("%q: got %+v, want advice with %q", command, got, want)
+		}
+	}
+	if entries := p.logEntries(); len(entries) != 3 {
+		t.Errorf("got %d log entries, want 3: %+v", len(entries), entries)
+	}
+	p.write(filepath.Join(p.checkout, "ibx.toml"), heavyPnpmTest+"[commands.\"scripts/check\"]\nheavy = true\n")
+	if got := p.route(p.checkout, "bash ./scripts/check", "claude"); got.Action != "send" {
+		t.Errorf("named in ibx.toml: got %+v, want it sent", got)
+	}
+}
+
 func TestReplayReadsARecordingFromOutsideTheRepository(t *testing.T) {
 	t.Parallel()
 
