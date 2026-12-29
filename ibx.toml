@@ -1,0 +1,11 @@
+[commands]
+"scripts/check" = { heavy = true, repeatable = true }
+"mise exec -- scripts/check" = { heavy = true, repeatable = true }
+"go test" = { heavy = true, repeatable = true }
+"mise exec -- go test" = { heavy = true, repeatable = true }
+"golangci-lint run" = { heavy = true, repeatable = true }
+"mise exec -- golangci-lint run" = { heavy = true, repeatable = true }
+
+[setup]
+script = "scripts/setup-worktree"
+replay_on = ["mise.toml", "go.sum", "internal/dashboard/app/bun.lock", "scripts/setup-worktree"]
