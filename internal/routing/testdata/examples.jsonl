@@ -126,3 +126,31 @@
 {"command": "npx prettier --check .", "expected": "local"}
 {"command": "pnpm --filter web publish", "expected": "local"}
 {"command": "pnpm --filter web publish && pnpm test", "expected": "advice"}
+{"command": "cat > .stress.sh <<'E'\nfor i in 1 2; do (timeout 150 npx vitest run a.test.ts > .out.$i 2>&1) & done; wait\nE\nbash .stress.sh; git status --short", "expected": "send"}
+{"command": "cat <<'E' > /tmp/cmp.sh\nnode_modules/.bin/vitest run\nE\nchmod +x /tmp/cmp.sh && /tmp/cmp.sh", "expected": "send"}
+{"command": "tee run.sh > /dev/null <<E\npnpm test\nE\nsh run.sh", "expected": "send"}
+{"command": "cd \"$DIR\"\ncat > run.sh <<'E'\npnpm test\nE\nbash run.sh", "expected": "send"}
+{"command": "cat >> run.sh <<'E'\npnpm test\nE\nsource run.sh", "expected": "send"}
+{"command": "bash <<'E'\npnpm test\nE", "expected": "send"}
+{"command": "bash -s <<< 'pnpm test'", "expected": "send"}
+{"command": "cat > run.sh <<'E'\npnpm test\nE", "expected": "local"}
+{"command": "cat > run.sh <<'E'\npnpm test\nE\ncat run.sh", "expected": "local"}
+{"command": "cat > run.sh <<'E'\nls\nE\nbash run.sh", "expected": "local"}
+{"command": "cat > run.mjs <<'E'\n#!/usr/bin/env node\npnpm test\nE\n./run.mjs", "expected": "local"}
+{"command": "cat > run.sh <<'E'\npnpm test && git push\nE\nbash run.sh", "expected": "advice"}
+{"command": "python3 - <<'E'\npnpm test\nE", "expected": "local"}
+{"command": "bash scripts/unknown.sh", "expected": "local"}
+{"command": "IBX_LOCAL='the Machine is unreachable' pnpm test", "expected": "refuse"}
+{"command": "cat > t.sh <<'E'\nls\nE\nbash t.sh\ncat > t.sh <<'E'\npnpm test\nE\nbash t.sh", "expected": "send"}
+{"command": "cat > run.sh <<'E'\nnpx vitest run\nE\nbash -euo pipefail run.sh", "expected": "send"}
+{"command": "bash -euo pipefail <<'E'\npnpm test\nE", "expected": "send"}
+{"command": "cat > s.sh <<EOF\nfor i in \\$(seq 1 24); do npx vitest run & done; wait\nEOF\nbash s.sh", "expected": "send"}
+{"command": "cat > r.sh <<'E'\npnpm test\nE\ncat >> r.sh <<'E'\necho done\nE\nbash r.sh", "expected": "send"}
+{"command": "tee r.sh <<'E'\npnpm test\nE\ntee -a r.sh <<'E'\necho done\nE\nbash r.sh", "expected": "send"}
+{"command": "cat > r.sh <<'E'\npnpm test\nE\necho ls > r.sh\nbash r.sh", "expected": "local"}
+{"command": "printf 'set -e\\npnpm test\\n' > /tmp/t.sh && bash /tmp/t.sh", "expected": "send"}
+{"command": "echo 'pnpm test' > t.sh; bash t.sh", "expected": "send"}
+{"command": "cat > r.sh <<'E'\npnpm test\nE\nbash -n r.sh", "expected": "local"}
+{"command": "cat > scripts/check <<'E'\npnpm test\nE\n\"$BIN/shellcheck\" scripts/check", "expected": "local"}
+{"command": "IBX_LOCAL='the Machine is unreachable' git add -A && pnpm test", "expected": "local"}
+{"command": "bash - <<'E'\npnpm test\nE", "expected": "send"}

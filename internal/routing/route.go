@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/QuantumFF/ibx/internal/dirs"
+	"github.com/QuantumFF/ibx/internal/pool"
 	"github.com/QuantumFF/ibx/internal/project"
 	"github.com/QuantumFF/ibx/internal/runlog"
 	"github.com/QuantumFF/ibx/internal/session"
@@ -45,7 +46,13 @@ func Route(req Request, d dirs.Dirs) (Decision, error) {
 	if err != nil {
 		return Decision{Action: KeepLocal}, err
 	}
-	decision := Decide(req.Command, loaded.Settings)
+	var names []string
+	if p, err := pool.Load(d.Config); err == nil {
+		for _, m := range p.Machines {
+			names = append(names, m.Name)
+		}
+	}
+	decision := Decide(req.Command, loaded.Settings, Place{Dir: req.Dir, Machines: names, Read: readScript, Copied: copiedFrom(c)})
 	switch decision.Action {
 	case Send:
 		decision.Call = Invocation{Command: req.Command, Agent: req.Agent, Sandboxed: req.Sandboxed}.Line()

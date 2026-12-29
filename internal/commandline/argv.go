@@ -66,3 +66,59 @@ func ShellScript(args []string) (string, bool) {
 	}
 	return "", false
 }
+
+func ScriptFile(args []string) string {
+	if len(args) == 0 {
+		return ""
+	}
+	if sources(args) {
+		return first(args[1:])
+	}
+	return first(scriptCall(args))
+}
+
+func sources(args []string) bool {
+	return args[0] == "source" || args[0] == "."
+}
+
+func scriptCall(args []string) []string {
+	if !IsShell(args) {
+		return nil
+	}
+	if _, inline := ShellScript(args); inline {
+		return nil
+	}
+	rest := args[1:]
+	for len(rest) > 0 && rest[0] != "" && (rest[0][0] == '-' || rest[0][0] == '+') {
+		option := rest[0]
+		rest = rest[1:]
+		if option == "--" || option == "-" {
+			break
+		}
+		short := !strings.HasPrefix(option, "--")
+		if short && strings.ContainsAny(option, "ns") {
+			return nil
+		}
+		takesValue := short && strings.ContainsAny(option, "oO") || option == "--rcfile" || option == "--init-file"
+		if takesValue && len(rest) > 0 {
+			rest = rest[1:]
+		}
+	}
+	return rest
+}
+
+func first(args []string) string {
+	if len(args) == 0 {
+		return ""
+	}
+	return args[0]
+}
+
+func RunsInShell(script string) bool {
+	shebang, found := strings.CutPrefix(script, "#!")
+	if !found {
+		return !strings.Contains(script, "\x00")
+	}
+	line, _, _ := strings.Cut(shebang, "\n")
+	return slices.ContainsFunc(strings.Fields(line), func(word string) bool { return IsShell([]string{word}) })
+}
