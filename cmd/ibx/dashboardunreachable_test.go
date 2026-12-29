@@ -11,9 +11,9 @@ import (
 
 const pageWithoutAMachineWithin = 6 * time.Second
 
-func waitForPage(t *testing.T, ctx context.Context, what, shown string) {
+func waitForPage(t *testing.T, ctx context.Context, what string, within time.Duration, shown string) {
 	t.Helper()
-	waitUntil(t, what, pageWithoutAMachineWithin, func() bool {
+	waitUntil(t, what, within, func() bool {
 		there, err := chromedp.Run(ctx, chromedp.Evaluate[bool](shown))
 		return err == nil && there
 	})
@@ -43,12 +43,9 @@ func TestTheDashboardWorksWhileAMachineIsUnreachable(t *testing.T) {
 				if err := chromedp.Do(ctx, chromedp.Navigate(d.page("/"))); err != nil {
 					t.Fatal(err)
 				}
-				waitForPage(t, ctx, "the Pool page to show the Machine", shownAs(m.Name, "Taking Runs"))
+				waitForPage(t, ctx, "the Pool page to show the Machine", pageWithoutAMachineWithin, shownAs(m.Name, "Taking Runs"))
 				m.Cut(t)
-				waitUntil(t, "the open page to say the Machine is unavailable", 15*time.Second, func() bool {
-					there, err := chromedp.Run(ctx, chromedp.Evaluate[bool](shownAs(m.Name, "Unavailable")))
-					return err == nil && there
-				})
+				waitForPage(t, ctx, "the open page to say the Machine is unavailable", 15*time.Second, shownAs(m.Name, "Unavailable"))
 			}
 			for path, shown := range map[string]string{
 				"/":         shownAs(s.sender.Name, "Paused") + " && " + shownAs(m.Name, "Unavailable"),
@@ -59,17 +56,14 @@ func TestTheDashboardWorksWhileAMachineIsUnreachable(t *testing.T) {
 					t.Fatal(err)
 				}
 				started := time.Now()
-				waitForPage(t, ctx, "the page "+path+" to show what the other Machine reports", shown)
+				waitForPage(t, ctx, "the page "+path+" to show what the other Machine reports", pageWithoutAMachineWithin, shown)
 				t.Logf("%s took %s", path, time.Since(started))
 			}
 			m.Restore(t)
 			if err := chromedp.Do(ctx, chromedp.Navigate(d.page("/"))); err != nil {
 				t.Fatal(err)
 			}
-			waitUntil(t, "the Machine to come back", 60*time.Second, func() bool {
-				there, err := chromedp.Run(ctx, chromedp.Evaluate[bool](shownAs(m.Name, "Taking Runs")))
-				return err == nil && there
-			})
+			waitForPage(t, ctx, "the Machine to come back", 60*time.Second, shownAs(m.Name, "Taking Runs"))
 		})
 	}
 }

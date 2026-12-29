@@ -15,7 +15,7 @@ type Configured struct {
 	Unchangeable string
 }
 
-func Overview(d dirs.Dirs, way answers.Way[helper.Settings]) ([]Configured, error) {
+func Overview(d dirs.Dirs, patience answers.Patience[helper.Settings]) ([]Configured, error) {
 	machines, err := Pool(d)
 	if err != nil {
 		return nil, err
@@ -25,7 +25,7 @@ func Overview(d dirs.Dirs, way answers.Way[helper.Settings]) ([]Configured, erro
 	for i, m := range machines {
 		out[i] = Configured{Name: m.Name, Sender: m.Here}
 		wg.Go(func() {
-			settings, err := way(m, "", func() (helper.Settings, error) { return machineSettings(m, d, nil) })
+			settings, err := patience(m, "", func() (helper.Settings, error) { return machineSettings(m, d, nil) })
 			if err := explainOffline(m.Name, err); err != nil {
 				out[i].Unchangeable = err.Error()
 				return

@@ -6,12 +6,14 @@ The dashboard now asks through `answers.Latest`:
 
 - A read waits up to 3 seconds for a Machine, and then says it gave no answer. The question goes on in the background, because its answer may still come: a Machine that gets a new helper over a slow link needs longer.
 - A question that is still open isn't asked again. The Pool page and the Queue page share it, so a Machine that hangs has one `ssh` waiting for each thing asked, however often the pages refresh.
-- After a failure, or an answer that took longer than 3 seconds, the next read shows that result at once and asks again in the background. Only the first read waits. A Machine that comes back shows one refresh later.
+- After a failure, or an answer that took longer than 3 seconds, the next read shows that result at once and asks again in the background. Only the first read waits. A Machine that always answers slowly therefore keeps its badge, and one that then goes silent keeps it for up to a minute.
 - Such a result is forgotten after a minute, so a page opened hours later doesn't begin with an old failure.
+
+A Machine that comes back shows one refresh after the open question ends. That takes up to 10 seconds for a new connection, and up to 2 minutes when a shared connection hung and doesn't recover with the Machine.
 
 The Sender is always waited for, since no network is in between.
 
-`ibx status`, `ibx queue` and `ibx output` still wait for every Machine. They print once and can't correct themselves on the next refresh. Buttons that act on a Machine wait as well, because an action must report what happened.
+`ibx status`, `ibx queue` and `ibx output`, and the dashboard's `/api/output`, which gives a Run's whole output, still wait for every Machine. They answer once and can't correct themselves on the next refresh. Buttons that act on a Machine wait as well, because an action must report what happened.
 
 ## Considered options
 

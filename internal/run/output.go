@@ -34,8 +34,8 @@ func (c chunks) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func ReadOutput(d dirs.Dirs, way answers.Way[Output], id string, tail int64) (Output, error) {
-	all, err := eachMachine(d, way, id, func(h helper.Helper) (Output, error) {
+func ReadOutput(d dirs.Dirs, patience answers.Patience[Output], id string, tail int64) (Output, error) {
+	all, err := eachMachine(d, patience, id, func(h helper.Helper) (Output, error) {
 		var list []Chunk
 		o, err := h.Read(id, 0, tail, chunks{list: &list}, chunks{list: &list, stderr: true})
 		return Output{Machine: h.Machine.Name, Output: o, Chunks: list}, err

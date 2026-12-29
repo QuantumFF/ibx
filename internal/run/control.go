@@ -44,7 +44,7 @@ type machineAnswer[T any] struct {
 	err     error
 }
 
-func eachMachine[T any](d dirs.Dirs, way answers.Way[T], about string, ask func(helper.Helper) (T, error)) ([]machineAnswer[T], error) {
+func eachMachine[T any](d dirs.Dirs, patience answers.Patience[T], about string, ask func(helper.Helper) (T, error)) ([]machineAnswer[T], error) {
 	machines, err := machine.Pool(d)
 	if err != nil {
 		return nil, err
@@ -53,7 +53,7 @@ func eachMachine[T any](d dirs.Dirs, way answers.Way[T], about string, ask func(
 	var wg sync.WaitGroup
 	for i, m := range machines {
 		wg.Go(func() {
-			value, err := way(m, about, func() (T, error) {
+			value, err := patience(m, about, func() (T, error) {
 				h, err := install(m, d)
 				if err != nil {
 					var none T
@@ -68,8 +68,8 @@ func eachMachine[T any](d dirs.Dirs, way answers.Way[T], about string, ask func(
 	return all, nil
 }
 
-func eachReport(d dirs.Dirs, way answers.Way[helper.Report]) ([]machineAnswer[helper.Report], error) {
-	return eachMachine(d, way, "", func(h helper.Helper) (helper.Report, error) { return h.Report() })
+func eachReport(d dirs.Dirs, patience answers.Patience[helper.Report]) ([]machineAnswer[helper.Report], error) {
+	return eachMachine(d, patience, "", func(h helper.Helper) (helper.Report, error) { return h.Report() })
 }
 
 func failures[T any](all []machineAnswer[T]) error {
@@ -122,8 +122,8 @@ type Queued struct {
 	helper.Waiting
 }
 
-func Queue(d dirs.Dirs, way answers.Way[helper.Report]) ([]Queued, error) {
-	all, err := eachReport(d, way)
+func Queue(d dirs.Dirs, patience answers.Patience[helper.Report]) ([]Queued, error) {
+	all, err := eachReport(d, patience)
 	if err != nil {
 		return nil, err
 	}
@@ -164,8 +164,8 @@ type MachineStatus struct {
 	Report  *helper.Report `json:"report,omitempty"`
 }
 
-func Status(d dirs.Dirs, way answers.Way[helper.Report]) ([]MachineStatus, error) {
-	all, err := eachReport(d, way)
+func Status(d dirs.Dirs, patience answers.Patience[helper.Report]) ([]MachineStatus, error) {
+	all, err := eachReport(d, patience)
 	if err != nil {
 		return nil, err
 	}

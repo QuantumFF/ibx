@@ -119,6 +119,9 @@ func (s *sender) Stop(id string) error {
 }
 
 func (s *sender) Output(id string, tail int64) (run.Output, error) {
+	if tail == 0 {
+		return run.ReadOutput(s.dirs, answers.InFull, id, tail)
+	}
 	return run.ReadOutput(s.dirs, s.outputs.Ask, id, tail)
 }
 

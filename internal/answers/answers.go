@@ -13,7 +13,7 @@ const (
 	rememberedFor = time.Minute
 )
 
-type Way[T any] func(m remote.Machine, about string, ask func() (T, error)) (T, error)
+type Patience[T any] func(m remote.Machine, about string, ask func() (T, error)) (T, error)
 
 func InFull[T any](_ remote.Machine, _ string, ask func() (T, error)) (T, error) {
 	return ask()
