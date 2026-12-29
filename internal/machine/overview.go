@@ -3,6 +3,7 @@ package machine
 import (
 	"sync"
 
+	"github.com/QuantumFF/ibx/internal/answers"
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/helper"
 )
@@ -14,7 +15,7 @@ type Configured struct {
 	Unchangeable string
 }
 
-func Overview(d dirs.Dirs) ([]Configured, error) {
+func Overview(d dirs.Dirs, way answers.Way[helper.Settings]) ([]Configured, error) {
 	machines, err := Pool(d)
 	if err != nil {
 		return nil, err
@@ -24,8 +25,8 @@ func Overview(d dirs.Dirs) ([]Configured, error) {
 	for i, m := range machines {
 		out[i] = Configured{Name: m.Name, Sender: m.Here}
 		wg.Go(func() {
-			settings, err := Settings(d, m.Name)
-			if err != nil {
+			settings, err := way(m, "", func() (helper.Settings, error) { return machineSettings(m, d, nil) })
+			if err := explainOffline(m.Name, err); err != nil {
 				out[i].Unchangeable = err.Error()
 				return
 			}

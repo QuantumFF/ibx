@@ -2,8 +2,8 @@ package run
 
 import (
 	"fmt"
-	"sync"
 
+	"github.com/QuantumFF/ibx/internal/answers"
 	"github.com/QuantumFF/ibx/internal/dirs"
 	"github.com/QuantumFF/ibx/internal/helper"
 )
@@ -34,25 +34,18 @@ func (c chunks) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func ReadOutput(d dirs.Dirs, id string, tail int64) (Output, error) {
-	found := map[string]Output{}
-	var mu sync.Mutex
-	answers, err := eachMachine(d, func(h helper.Helper) error {
+func ReadOutput(d dirs.Dirs, way answers.Way[Output], id string, tail int64) (Output, error) {
+	all, err := eachMachine(d, way, id, func(h helper.Helper) (Output, error) {
 		var list []Chunk
 		o, err := h.Read(id, 0, tail, chunks{list: &list}, chunks{list: &list, stderr: true})
-		if err == nil && o.Kept {
-			mu.Lock()
-			defer mu.Unlock()
-			found[h.Machine.Name] = Output{Machine: h.Machine.Name, Output: o, Chunks: list}
-		}
-		return err
+		return Output{Machine: h.Machine.Name, Output: o, Chunks: list}, err
 	})
 	if err != nil {
 		return Output{}, err
 	}
 	var best *Output
-	for _, a := range answers {
-		if o, ok := found[a.machine.Name]; ok && (best == nil || best.Run.Finished && !o.Run.Finished) {
+	for _, a := range all {
+		if o := a.value; a.err == nil && o.Kept && (best == nil || best.Run.Finished && !o.Run.Finished) {
 			best = &o
 		}
 	}
@@ -60,7 +53,7 @@ func ReadOutput(d dirs.Dirs, id string, tail int64) (Output, error) {
 		return *best, nil
 	}
 	const kept = "a finished Run's output stays on its Machine only for the unattended limit, 5 minutes unless the Machine's settings change it"
-	if err := failures(answers); err != nil {
+	if err := failures(all); err != nil {
 		return Output{}, fmt.Errorf("no Machine that answered keeps the output of the Run %s, and some didn't answer; %s: %w", id, kept, err)
 	}
 	return Output{}, fmt.Errorf("no Machine in the Pool keeps the output of the Run %s; %s", id, kept)

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/QuantumFF/ibx/internal/answers"
 	"github.com/QuantumFF/ibx/internal/availability"
 	"github.com/QuantumFF/ibx/internal/chooser"
 	"github.com/QuantumFF/ibx/internal/dirs"
@@ -37,35 +38,43 @@ func stopOnInterrupt(h helper.Helper, id string) (release func()) {
 	}
 }
 
-type machineAnswer struct {
+type machineAnswer[T any] struct {
 	machine remote.Machine
+	value   T
 	err     error
 }
 
-func eachMachine(d dirs.Dirs, ask func(helper.Helper) error) ([]machineAnswer, error) {
+func eachMachine[T any](d dirs.Dirs, way answers.Way[T], about string, ask func(helper.Helper) (T, error)) ([]machineAnswer[T], error) {
 	machines, err := machine.Pool(d)
 	if err != nil {
 		return nil, err
 	}
-	answers := make([]machineAnswer, len(machines))
+	all := make([]machineAnswer[T], len(machines))
 	var wg sync.WaitGroup
 	for i, m := range machines {
 		wg.Go(func() {
-			answers[i].machine = m
-			h, err := install(m, d)
-			if err == nil {
-				err = ask(h)
-			}
-			answers[i].err = err
+			value, err := way(m, about, func() (T, error) {
+				h, err := install(m, d)
+				if err != nil {
+					var none T
+					return none, err
+				}
+				return ask(h)
+			})
+			all[i] = machineAnswer[T]{m, value, err}
 		})
 	}
 	wg.Wait()
-	return answers, nil
+	return all, nil
 }
 
-func failures(answers []machineAnswer) error {
+func eachReport(d dirs.Dirs, way answers.Way[helper.Report]) ([]machineAnswer[helper.Report], error) {
+	return eachMachine(d, way, "", func(h helper.Helper) (helper.Report, error) { return h.Report() })
+}
+
+func failures[T any](all []machineAnswer[T]) error {
 	var errs []error
-	for _, a := range answers {
+	for _, a := range all {
 		if a.err != nil {
 			errs = append(errs, a.err)
 		}
@@ -74,56 +83,36 @@ func failures(answers []machineAnswer) error {
 }
 
 func Stop(d dirs.Dirs, id string) error {
-	var mu sync.Mutex
-	var stoppedOn []string
-	answers, err := eachMachine(d, func(h helper.Helper) error {
-		found, err := h.Stop(id, false)
-		if found {
-			mu.Lock()
-			stoppedOn = append(stoppedOn, h.Machine.Name)
-			mu.Unlock()
-		}
-		return err
-	})
+	all, err := eachMachine(d, answers.InFull, "", func(h helper.Helper) (bool, error) { return h.Stop(id, false) })
 	if err != nil {
 		return err
 	}
-	if len(stoppedOn) > 0 {
+	if slices.ContainsFunc(all, func(a machineAnswer[bool]) bool { return a.value }) {
 		return nil
 	}
-	if err := failures(answers); err != nil {
+	if err := failures(all); err != nil {
 		return fmt.Errorf("no Machine that answered has the Run %s, and some didn't answer: %w", id, err)
 	}
 	return fmt.Errorf("no Machine in the Pool has the Run %s", id)
 }
 
 func List(d dirs.Dirs, w io.Writer) error {
-	var mu sync.Mutex
-	lines := map[string][]string{}
-	answers, err := eachMachine(d, func(h helper.Helper) error {
-		runs, err := h.Runs()
-		mu.Lock()
-		defer mu.Unlock()
-		for _, r := range runs {
+	all, err := eachMachine(d, answers.InFull, "", helper.Helper.Runs)
+	if err != nil {
+		return err
+	}
+	for _, a := range all {
+		for _, r := range a.value {
 			state := "running"
 			if r.Finished {
 				state = "finished"
 			}
-			lines[h.Machine.Name] = append(lines[h.Machine.Name], strings.Join([]string{h.Machine.Name, r.Run, state, r.Command}, "\t"))
-		}
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	for _, a := range answers {
-		for _, line := range lines[a.machine.Name] {
-			if _, err := fmt.Fprintln(w, line); err != nil {
+			if _, err := fmt.Fprintln(w, strings.Join([]string{a.machine.Name, r.Run, state, r.Command}, "\t")); err != nil {
 				return err
 			}
 		}
 	}
-	return failures(answers)
+	return failures(all)
 }
 
 type Queued struct {
@@ -133,50 +122,34 @@ type Queued struct {
 	helper.Waiting
 }
 
-func Queue(d dirs.Dirs) ([]Queued, error) {
-	var mu sync.Mutex
-	byMachine := map[string][]Queued{}
-	answers, err := eachMachine(d, func(h helper.Helper) error {
-		r, err := h.Report()
-		mu.Lock()
-		defer mu.Unlock()
-		for i, w := range r.Queue {
-			byMachine[h.Machine.Name] = append(byMachine[h.Machine.Name], Queued{Machine: h.Machine.Name, Position: i + 1, Reason: chooser.Availability(chooserMachine(h.Machine.Name, r, i, chooser.MirrorMissing)), Waiting: w})
-		}
-		return err
-	})
+func Queue(d dirs.Dirs, way answers.Way[helper.Report]) ([]Queued, error) {
+	all, err := eachReport(d, way)
 	if err != nil {
 		return nil, err
 	}
 	var queued []Queued
-	for _, a := range answers {
-		queued = append(queued, byMachine[a.machine.Name]...)
+	for _, a := range all {
+		for i, w := range a.value.Queue {
+			queued = append(queued, Queued{Machine: a.machine.Name, Position: i + 1, Reason: chooser.Availability(chooserMachine(a.machine.Name, a.value, i, chooser.MirrorMissing)), Waiting: w})
+		}
 	}
-	return queued, failures(answers)
+	return queued, failures(all)
 }
 
 func MoveInQueue(d dirs.Dirs, id string, position int) error {
 	if position < 1 {
 		return fmt.Errorf("the position %d is not a place in the Queue; the first is 1", position)
 	}
-	var mu sync.Mutex
-	moved := false
-	answers, err := eachMachine(d, func(h helper.Helper) error {
-		r, err := h.Move(id, position)
-		if slices.ContainsFunc(r.Queue, func(w helper.Waiting) bool { return w.Run == id }) {
-			mu.Lock()
-			moved = true
-			mu.Unlock()
-		}
-		return err
-	})
+	all, err := eachMachine(d, answers.InFull, "", func(h helper.Helper) (helper.Report, error) { return h.Move(id, position) })
 	if err != nil {
 		return err
 	}
-	if moved {
+	if slices.ContainsFunc(all, func(a machineAnswer[helper.Report]) bool {
+		return slices.ContainsFunc(a.value.Queue, func(w helper.Waiting) bool { return w.Run == id })
+	}) {
 		return nil
 	}
-	if err := failures(answers); err != nil {
+	if err := failures(all); err != nil {
 		return fmt.Errorf("the Run %s isn't waiting in the Queue of any Machine that answered, and some didn't answer: %w", id, err)
 	}
 	return fmt.Errorf("the Run %s isn't waiting in the Queue of any Machine in the Pool", id)
@@ -191,29 +164,20 @@ type MachineStatus struct {
 	Report  *helper.Report `json:"report,omitempty"`
 }
 
-func Status(d dirs.Dirs) ([]MachineStatus, error) {
-	reports := make(map[string]helper.Report)
-	var mu sync.Mutex
-	answers, err := eachMachine(d, func(h helper.Helper) error {
-		r, err := h.Report()
-		if err == nil {
-			mu.Lock()
-			reports[h.Machine.Name] = r
-			mu.Unlock()
-		}
-		return err
-	})
+func Status(d dirs.Dirs, way answers.Way[helper.Report]) ([]MachineStatus, error) {
+	all, err := eachReport(d, way)
 	if err != nil {
 		return nil, err
 	}
-	statuses := make([]MachineStatus, len(answers))
-	for i, a := range answers {
+	statuses := make([]MachineStatus, len(all))
+	for i, a := range all {
 		s := MachineStatus{Name: a.machine.Name, Sender: a.machine.Here}
 		var m chooser.Machine
 		if a.err != nil {
 			m = refused(a.machine.Name, a.err)
 		} else {
-			r := reports[a.machine.Name]
+			r := a.value
+			r.Mirrors, r.Local = slices.Clone(r.Mirrors), slices.Clone(r.Local)
 			for i, held := range r.Mirrors {
 				if _, checkout, inside := strings.Cut(held.Mirror, d.Mirrors); inside {
 					r.Mirrors[i].Mirror = checkout
