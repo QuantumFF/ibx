@@ -154,3 +154,34 @@
 {"command": "cat > scripts/check <<'E'\npnpm test\nE\n\"$BIN/shellcheck\" scripts/check", "expected": "local"}
 {"command": "IBX_LOCAL='the Machine is unreachable' git add -A && pnpm test", "expected": "local"}
 {"command": "bash - <<'E'\npnpm test\nE", "expected": "send"}
+{"command": "V=\"pnpm test\"; $V src/a.test.ts", "expected": "send"}
+{"command": "V=\"node_modules/.bin/vitest run\"\n${V} a > out.txt 2>&1", "expected": "send"}
+{"command": "export V='pnpm test'; timeout 60 $V", "expected": "send"}
+{"command": "P=pnpm; \"$P\" test", "expected": "send"}
+{"command": "V='pnpm test'; \"$V\"", "expected": "local"}
+{"command": "V='pnpm test'; echo \"$V\"", "expected": "local"}
+{"command": "echo '$V'; V='pnpm test'", "expected": "local"}
+{"command": "V='pnpm test'; V=ls; $V", "expected": "local"}
+{"command": "V='pnpm test'; V=$(pick); $V", "expected": "local"}
+{"command": "V='pnpm test'; V=$($V)", "expected": "send"}
+{"command": "V=pnpm; V+=' test'; $V", "expected": "send"}
+{"command": "V=(pnpm test); $V", "expected": "local"}
+{"command": "V='pnpm test' $V", "expected": "local"}
+{"command": "V='pnpm test'; read V; $V", "expected": "local"}
+{"command": "(V='pnpm test'); $V", "expected": "local"}
+{"command": "V='pnpm test'; (V=ls); $V", "expected": "send"}
+{"command": "V='pnpm test'; ${V#pnpm }", "expected": "local"}
+{"command": "V=; $V pnpm test", "expected": "send"}
+{"command": "V='pnpm test'; bash -c '$V'", "expected": "local"}
+{"command": "V='pnpm test'; bash -c \"$V\"", "expected": "send"}
+{"command": "G='git push'; pnpm test && $G", "expected": "advice"}
+{"command": "for c in lint typecheck test; do pnpm $c; done", "expected": "send"}
+{"command": "for c in lint typecheck; do pnpm $c; done", "expected": "local"}
+{"command": "for c in \"pnpm lint\" \"pnpm test\"; do out=$($c 2>&1); echo $?; done", "expected": "send"}
+{"command": "for c in $CHECKS test; do pnpm $c; done", "expected": "send"}
+{"command": "for f in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do pnpm test $f; done", "expected": "send"}
+{"command": "for a in 1 2 3 4 5; do for b in 1 2 3 4 5; do pnpm test $a $b; done; done", "expected": "send"}
+{"command": "S=/tmp/x.sh; cat > $S <<'E'\npnpm test\nE\nbash $S", "expected": "send"}
+{"command": "V='ibx run pnpm test'; $V", "expected": "local"}
+{"command": "V='pnpm test'; IBX_LOCAL=1 $V", "expected": "refuse"}
+{"command": "V='pnpm test'; IBX_LOCAL='needs the USB phone' $V", "expected": "local"}

@@ -4,7 +4,17 @@ Routing takes an agent's command line and a Project, and answers "send", "keep l
 
 ## Parsing, not matching text
 
-The Bash version matched regular expressions against the raw command, so `git commit -m "fix pnpm"` looked like a `pnpm` call, and quoting, heredocs and `bash -c` fooled it. Routing parses the command with `mvdan.cc/sh/v3/syntax`, the parser behind `shfmt`, and looks at every simple command: inside pipelines, lists, subshells, `$(…)`, loops, and the script given to `bash -c` or `sh -c`. Words that aren't plain text, such as `$VAR`, never match anything. A command that doesn't parse stays local, since the agent's shell would reject it too. Wrappers that only start another command, such as `env`, `timeout`, `nice`, `nohup` and `setsid`, are looked through, and so are package runners, as the next section describes.
+The Bash version matched regular expressions against the raw command, so `git commit -m "fix pnpm"` looked like a `pnpm` call, and quoting, heredocs and `bash -c` fooled it. Routing parses the command with `mvdan.cc/sh/v3/syntax`, the parser behind `shfmt`, and looks at every simple command: inside pipelines, lists, subshells, `$(…)`, loops, and the script given to `bash -c` or `sh -c`. A word whose text Routing can't work out, such as `$(pick)` or a variable from the agent's environment, never matches anything. A command that doesn't parse stays local, since the agent's shell would reject it too. Wrappers that only start another command, such as `env`, `timeout`, `nice`, `nohup` and `setsid`, are looked through, and so are package runners, as the next section describes.
+
+### Variables
+
+Agents write `V="node node_modules/vitest/vitest.mjs run"; $V src/a.test.ts` to shorten a line that runs a tool several times, and `for c in lint typecheck test; do pnpm $c; done` to run several checks. Routing keeps the text that each variable was given in the command, in the order the command is written, and puts it in place of `$V`, `${V}` and `$PWD`. It splits an unquoted variable into words, as the shell does. A loop's variable holds each word of its list, and the command counts as heavy when any of them makes it heavy.
+
+A value ends with the subshell that set it, and `bash -c '…'` starts with none. Routing follows assignments in every branch, so after an `if` the last one written counts. Arrays, forms such as `${V#x}`, values from `read` or `$(…)`, and a word with more than 16 possible texts count as unknown.
+
+The reason in `IBX_LOCAL` still has to be written out.
+
+Replaying 22,631 recorded commands that hold a `$` changed 22 decisions. 11 heavy commands are now sent, and 11 that also change git state now get advice.
 
 ## Scripts
 
@@ -14,7 +24,7 @@ On one Sender, a session wrote a script that started 24 `vitest` processes, ran 
 
 **The script is already on disk.** Routing reads a shell script of up to 256 KiB. One with a heavy command in it stays local, with advice and a log entry. It isn't sent, because a script that a Project keeps often needs the computer it is on. In three Projects, the scripts on disk with a heavy command in them included one that sets up a worktree and one that builds an app and starts it on an emulator here, and neither does its job on a Machine. The advice says how to settle it: a key for the script in `ibx.toml`, with `heavy` true or false. When the script is outside the Checkout or ignored by git, no Machine has it ([ADR 0019](0019-files-come-back-by-comparing-with-the-last-sync.md)), and the advice is to write its text in the command.
 
-A key that matches the script decides before its text is read. Relative paths follow `cd` within the command. After a `cd` that isn't plain text, a script on disk isn't looked for.
+A key that matches the script decides before its text is read. Relative paths follow `cd` within the command. After a `cd` to a folder that Routing can't work out, a script on disk isn't looked for.
 
 ## Heavy commands come from the Project
 
@@ -82,5 +92,5 @@ A sent command becomes one call, `ibx run --agent <name> '<command>'`. Codex mat
 
 ## Consequences
 
-- A heavy command hidden behind a variable, an alias or a function isn't seen, and runs locally. Neither is one in a script that isn't for a shell, such as Python, or one piped into a shell.
+- A heavy command hidden behind an alias, an array, a function that runs its arguments, or a variable whose value isn't written in the command isn't seen, and runs locally. Neither is one in a script that isn't for a shell, such as Python, or one piped into a shell.
 - A Project whose settings name few commands routes few commands; the replay shows how far its settings are from what the Bash version did.

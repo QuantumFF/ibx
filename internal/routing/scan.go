@@ -3,6 +3,7 @@ package routing
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -16,17 +17,18 @@ import (
 const nestedShellDepth = 3
 
 type scan struct {
-	settings settings.Settings
-	place    Place
-	dir      string
-	moves    int
-	written  map[string]string
-	seen     map[string]bool
-	heavy    string
-	local    string
-	why      string
-	onDisk   heavyScript
-	viaIBX   bool
+	settings  settings.Settings
+	place     Place
+	dir       string
+	moves     int
+	written   map[string]string
+	seen      map[string]bool
+	variables map[string][]string
+	heavy     string
+	local     string
+	why       string
+	onDisk    heavyScript
+	viaIBX    bool
 }
 
 type heavyScript struct {
@@ -37,39 +39,56 @@ type heavyScript struct {
 
 func (sc *scan) file(f *syntax.File, text string, depth int) {
 	type visit struct {
-		node syntax.Node
-		dir  string
+		node      syntax.Node
+		dir       string
+		variables map[string][]string
 	}
 	var open []visit
 	syntax.Walk(f, func(n syntax.Node) bool {
 		if n == nil {
 			left := open[len(open)-1]
 			open = open[:len(open)-1]
-			switch left.node.(type) {
+			switch n := left.node.(type) {
 			case *syntax.Subshell, *syntax.CmdSubst, *syntax.ProcSubst:
-				sc.dir = left.dir
+				sc.dir, sc.variables = left.dir, left.variables
+			case *syntax.CallExpr:
+				if len(n.Args) == 0 {
+					sc.assign(n.Assigns)
+				}
+			case *syntax.DeclClause:
+				sc.assign(n.Args)
 			}
 			return true
 		}
-		open = append(open, visit{n, sc.dir})
+		open = append(open, visit{n, sc.dir, sc.variables})
 		switch n := n.(type) {
 		case *syntax.Stmt:
 			sc.writes(n, text, depth)
+		case *syntax.Subshell, *syntax.CmdSubst, *syntax.ProcSubst:
+			sc.variables = maps.Clone(sc.variables)
+		case *syntax.ForClause:
+			sc.loopOver(n.Loop)
 		case *syntax.CallExpr:
-			if len(n.Args) > 0 {
-				sc.call(literals(n), depth)
-			}
+			sc.calls(sc.readings(n), depth)
 		}
 		return true
 	})
 }
 
-func literals(call *syntax.CallExpr) []string {
-	args := make([]string, len(call.Args))
-	for i, w := range call.Args {
-		args[i], _ = literal(w)
+func (sc *scan) calls(readings [][]string, depth int) {
+	before, after := sc.dir, sc.dir
+	for _, args := range readings {
+		sc.dir = before
+		sc.call(args, depth)
+		sc.forget(args)
+		if sc.dir != before {
+			after = sc.dir
+		}
 	}
-	return args
+	sc.dir = after
+	if len(readings) > 1 && after != before {
+		sc.lose()
+	}
 }
 
 func (sc *scan) text(script string, depth int) {
@@ -119,6 +138,10 @@ func (sc *scan) move(args []string) {
 		sc.dir = sc.resolve(args[1])
 		return
 	}
+	sc.lose()
+}
+
+func (sc *scan) lose() {
 	sc.moves++
 	sc.dir = fmt.Sprintf("unknown-%d", sc.moves)
 }
@@ -131,9 +154,10 @@ func (sc *scan) resolve(name string) string {
 }
 
 func (sc *scan) inChild(run func()) {
-	dir := sc.dir
+	dir, variables := sc.dir, sc.variables
+	sc.variables = map[string][]string{}
 	run()
-	sc.dir = dir
+	sc.dir, sc.variables = dir, variables
 }
 
 func (sc *scan) scanScript(args []string, depth int) bool {
@@ -175,7 +199,7 @@ func (sc *scan) scanOnDisk(name, file string, depth int) {
 	if !found || !commandline.RunsInShell(text) {
 		return
 	}
-	inside := scan{settings: sc.settings, place: sc.place, dir: sc.dir, written: map[string]string{}, seen: sc.seen}
+	inside := scan{settings: sc.settings, place: sc.place, dir: sc.dir, written: map[string]string{}, seen: sc.seen, variables: map[string][]string{}}
 	inside.text(text, depth+1)
 	heavy := cmp.Or(inside.heavy, inside.onDisk.heavy)
 	if heavy != "" && !inside.viaIBX && sc.onDisk.heavy == "" {
@@ -184,11 +208,15 @@ func (sc *scan) scanOnDisk(name, file string, depth int) {
 }
 
 func (sc *scan) writes(stmt *syntax.Stmt, source string, depth int) {
-	input, given := standardInput(stmt, source)
+	input, given := sc.standardInput(stmt, source)
 	var text string
 	var replaced, extended []string
 	if call, ok := stmt.Cmd.(*syntax.CallExpr); ok {
-		for _, args := range commandline.Forms(literals(call)) {
+		var forms [][]string
+		for _, args := range sc.readings(call) {
+			forms = append(forms, commandline.Forms(args)...)
+		}
+		for _, args := range forms {
 			switch path.Base(args[0]) {
 			case "cat":
 				text = input
@@ -211,13 +239,11 @@ func (sc *scan) writes(stmt *syntax.Stmt, source string, depth int) {
 		}
 	}
 	for _, r := range stmt.Redirs {
-		target, plain := literal(r.Word)
-		switch {
-		case !plain:
-		case r.Op == syntax.RdrOut || r.Op == syntax.RdrClob:
-			replaced = append(replaced, target)
-		case r.Op == syntax.AppOut:
-			extended = append(extended, target)
+		switch r.Op {
+		case syntax.RdrOut, syntax.RdrClob:
+			replaced = append(replaced, sc.texts(r.Word)...)
+		case syntax.AppOut:
+			extended = append(extended, sc.texts(r.Word)...)
 		}
 	}
 	for _, target := range replaced {
@@ -243,7 +269,7 @@ func readsStandardInput(args []string) bool {
 
 var expandedHeredoc = strings.NewReplacer(`\\`, `\`, `\$`, `$`, "\\`", "`", "\\\n", "")
 
-func standardInput(stmt *syntax.Stmt, source string) (text string, given bool) {
+func (sc *scan) standardInput(stmt *syntax.Stmt, source string) (text string, given bool) {
 	for _, r := range stmt.Redirs {
 		switch r.Op {
 		case syntax.Hdoc, syntax.DashHdoc:
@@ -255,7 +281,9 @@ func standardInput(stmt *syntax.Stmt, source string) (text string, given bool) {
 				text = expandedHeredoc.Replace(text)
 			}
 		case syntax.WordHdoc:
-			text, given = literal(r.Word)
+			if texts := sc.texts(r.Word); len(texts) > 0 {
+				text, given = texts[0], true
+			}
 		}
 	}
 	return text, given
