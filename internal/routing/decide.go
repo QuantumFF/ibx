@@ -42,7 +42,7 @@ func Decide(command string, s settings.Settings, at Place) Decision {
 	if err != nil {
 		return Decision{Action: KeepLocal}
 	}
-	sc := scan{settings: s, place: at, dir: at.Dir, written: map[string]string{}, seen: map[string]bool{}}
+	sc := scan{settings: s, place: at, dir: at.Dir, written: map[string]string{}, seen: map[string]bool{}, variables: map[string][]string{}}
 	sc.file(file, command, 0)
 	if sc.viaIBX {
 		return Decision{Action: KeepLocal}
@@ -98,29 +98,11 @@ func parse(command string) (*syntax.File, error) {
 }
 
 func literal(w *syntax.Word) (string, bool) {
-	var b strings.Builder
-	for _, part := range w.Parts {
-		switch p := part.(type) {
-		case *syntax.Lit:
-			b.WriteString(unescape(p.Value))
-		case *syntax.SglQuoted:
-			if p.Dollar {
-				return "", false
-			}
-			b.WriteString(p.Value)
-		case *syntax.DblQuoted:
-			for _, inner := range p.Parts {
-				lit, ok := inner.(*syntax.Lit)
-				if !ok {
-					return "", false
-				}
-				b.WriteString(lit.Value)
-			}
-		default:
-			return "", false
-		}
+	texts := new(scan).texts(w)
+	if len(texts) == 0 {
+		return "", false
 	}
-	return b.String(), true
+	return texts[0], true
 }
 
 func unescape(s string) string {
