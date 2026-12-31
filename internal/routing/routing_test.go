@@ -338,6 +338,7 @@ func TestAnInstructionAloneIsNoReasonToKeepACommandLocal(t *testing.T) {
 		"the brief asks for this machine":                                         routing.Refuse,
 		"the task says to run commands locally, not on another machine":           routing.Refuse,
 		"the task says this must run locally":                                     routing.Refuse,
+		"the task says to run locally, not through ibx":                           routing.Refuse,
 		"the instructions say local only":                                         routing.Refuse,
 		"told to run here":                                                        routing.Refuse,
 		"my person asked to run this here":                                        routing.KeepLocal,

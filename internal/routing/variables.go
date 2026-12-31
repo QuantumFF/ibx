@@ -153,9 +153,6 @@ func (sc *scan) loopOver(loop syntax.Loop) {
 	}
 	var values []string
 	for _, item := range each.Items {
-		if len(sc.expand(item.Parts, sc.unquoted)) == 0 {
-			continue
-		}
 		for _, fields := range sc.fields(item) {
 			values = append(values, fields...)
 		}

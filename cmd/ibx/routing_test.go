@@ -332,6 +332,7 @@ func TestCommandThatWorksInAnotherCheckoutIsSentWithThatOne(t *testing.T) {
 		"cd " + p.checkout + " && pnpm test",
 		"for d in api web; do cd $d; pnpm test; cd ..; done",
 		"mkdir -p web && cd web && ls; cd - && pnpm test",
+		"for p in packages/*; do (cd $p && pnpm test); done",
 		"echo $(cd \"$SOMEWHERE\"; echo x) && pnpm test",
 	} {
 		if got := p.route(p.checkout, command, "claude"); got.Action != "send" || strings.Contains(got.Call, "--checkout") {
@@ -355,6 +356,7 @@ func TestCommandThatWorksInTwoCheckoutsStaysHereWithAdvice(t *testing.T) {
 		"cd " + other + " && pnpm test; cd - && pnpm test",
 		"cd " + other + " && pnpm test & pnpm test; wait",
 		"{ cd " + other + " && pnpm test; } | cat; pnpm test",
+		"fix() { cd " + other + " && pnpm lint; }; pnpm test; fix",
 	}
 	for _, command := range commands {
 		got := p.route(p.checkout, command, "claude")
@@ -381,6 +383,8 @@ func TestHeavyCommandInAFolderRoutingCannotWorkOutStaysHereWithAdvice(t *testing
 		"cd $HOME/src/shop-fix && pnpm test",
 		"cd " + filepath.Dir(other) + "/shop-f*; pnpm test",
 		"pushd " + other + "; pnpm test; popd; pnpm test",
+		"for d in ~/src/shop " + other + "; do cd $d; pnpm test; done",
+		"for d in \"$SOMEWHERE\" " + other + "; do cd $d; pnpm test; done",
 	} {
 		if got := p.route(p.checkout, command, "claude"); got.Action != "advice" || got.Call != "" {
 			t.Errorf("%q: got %+v, want advice", command, got)

@@ -79,7 +79,7 @@ func (sc *scan) file(f *syntax.File, text string, depth int) {
 		switch n := n.(type) {
 		case *syntax.Stmt:
 			ownShell[n] = ownShell[n] || n.Background
-		case *syntax.Subshell, *syntax.CmdSubst, *syntax.ProcSubst:
+		case *syntax.Subshell, *syntax.CmdSubst, *syntax.ProcSubst, *syntax.FuncDecl:
 			ownShell[n] = true
 		case *syntax.BinaryCmd:
 			if n.Op == syntax.Pipe || n.Op == syntax.PipeAll {
@@ -103,15 +103,17 @@ func (sc *scan) file(f *syntax.File, text string, depth int) {
 
 func (sc *scan) calls(readings [][]string, depth int) {
 	before, after := sc.shell, sc.shell
+	lost := false
 	for _, args := range readings {
 		sc.dir, sc.previous, sc.lost = before.dir, before.previous, before.lost
 		sc.call(args, depth)
 		sc.forget(args)
+		lost = lost || sc.lost
 		if sc.dir != before.dir {
 			after = sc.shell
 		}
 	}
-	sc.dir, sc.previous, sc.lost = after.dir, after.previous, after.lost
+	sc.dir, sc.previous, sc.lost = after.dir, after.previous, lost
 	if len(readings) > 1 && after.dir != before.dir {
 		sc.leave()
 	}

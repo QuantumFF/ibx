@@ -65,7 +65,8 @@ func checkoutAround(folder string) (project.Checkout, bool) {
 func outsideCheckouts(folder string) bool {
 	_, err := project.Find(folder)
 	if errors.Is(err, fs.ErrNotExist) {
-		return strings.ContainsAny(folder, "*?[{")
+		_, inCheckout := checkoutAround(folder)
+		return !inCheckout && strings.ContainsAny(folder, "*?[{")
 	}
 	return err != nil
 }

@@ -104,8 +104,8 @@ var (
 	instructing  = []string{"says", "said", "say", "asks", "asked", "ask", "requires", "required", "require", "wants", "wanted", "tells", "told", "instructs", "instructed", "per"}
 	instructed   = []string{"told", "instructed"}
 	ofRunning    = []string{"run", "runs", "running", "stay", "keep", "work", "worked", "be", "command", "commands", "test", "tests", "check", "checks", "suite", "merge", "everything", "it", "them", "use", "must", "should", "do", "don't"}
-	onlyHere     = []string{"here", "local", "locally", "machine", "computer"}
-	linkingWords = []string{"the", "this", "that", "my", "its", "all", "whole", "every", "a", "i", "was", "of", "for", "to", "on", "and", "by", "in", "as", "main", "so", "only", "not", "never", "any", "another", "other", "remote", "laptop"}
+	onlyHere     = []string{"here", "local", "locally", "machine", "computer", "laptop"}
+	linkingWords = []string{"the", "this", "that", "my", "its", "all", "whole", "every", "a", "i", "was", "of", "for", "to", "on", "and", "by", "in", "as", "main", "so", "only", "not", "never", "any", "another", "other", "remote", "through", "with", "ibx"}
 )
 
 func onlyRepeatsAnInstruction(reason string) bool {
