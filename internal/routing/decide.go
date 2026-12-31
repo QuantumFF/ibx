@@ -99,7 +99,7 @@ func (sc *scan) decision() Decision {
 		return Decision{
 			Action:  KeepLocalWithAdvice,
 			Reason:  fmt.Sprintf("`%s` runs in `%s`, outside any Checkout", sc.heavy, folder),
-			Message: fmt.Sprintf("This command ran on this computer, not through ibx. `%s` runs in `%s`, and ibx found no Checkout there to copy.", sc.heavy, folder),
+			Message: fmt.Sprintf("This command ran on this computer, not through ibx. `%s` runs in `%s`, and ibx found no single Checkout there to copy.", sc.heavy, folder),
 		}
 	case sc.heavy != "" && sc.worksSomewhere:
 		return Decision{

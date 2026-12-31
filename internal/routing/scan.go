@@ -62,10 +62,13 @@ func (sc *scan) file(f *syntax.File, text string, depth int) {
 		if n == nil {
 			left := open[len(open)-1]
 			open = open[:len(open)-1]
+			lostInside := sc.lost
 			if ownShell[left.node] {
 				sc.shell = left.shell
 			}
 			switch n := left.node.(type) {
+			case *syntax.FuncDecl:
+				sc.lost = sc.lost || lostInside
 			case *syntax.CallExpr:
 				if len(n.Args) == 0 {
 					sc.assign(n.Assigns)
@@ -102,6 +105,9 @@ func (sc *scan) file(f *syntax.File, text string, depth int) {
 }
 
 func (sc *scan) calls(readings [][]string, depth int) {
+	if len(readings) == 0 {
+		return
+	}
 	before, after := sc.shell, sc.shell
 	lost := false
 	for _, args := range readings {

@@ -377,12 +377,17 @@ func TestHeavyCommandInAFolderRoutingCannotWorkOutStaysHereWithAdvice(t *testing
 
 	p := routedProject(t)
 	other := p.worktree("shop-fix")
+	p.git(p.checkout, "worktree", "add", "-q", filepath.Join(p.checkout, "trees", "fix-1"))
 	for _, command := range []string{
 		"cd \"$SOMEWHERE\"; pnpm test",
 		"cd ~/src/shop-fix; pnpm test",
 		"cd $HOME/src/shop-fix && pnpm test",
 		"cd " + filepath.Dir(other) + "/shop-f*; pnpm test",
 		"pushd " + other + "; pnpm test; popd; pnpm test",
+		"cd ~/src/shop-fix; out=$(pnpm test 2>&1); echo $out",
+		"cd \"$SOMEWHERE\"; LOG=/tmp/x; pnpm test > $LOG",
+		"enter() { cd \"$1\"; }; enter " + other + "; pnpm test",
+		"cd trees/fix-*; pnpm test",
 		"for d in ~/src/shop " + other + "; do cd $d; pnpm test; done",
 		"for d in \"$SOMEWHERE\" " + other + "; do cd $d; pnpm test; done",
 	} {
