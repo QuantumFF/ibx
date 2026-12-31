@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -70,11 +71,13 @@ func outsideCheckouts(folder string) bool {
 	return err != nil
 }
 
+var alternatives = regexp.MustCompile(`\{[^{}]*\}`)
+
 func matchesInOneCheckout(pattern string) bool {
 	around, found := checkoutAround(pattern)
-	matches, err := filepath.Glob(pattern)
+	matches, err := filepath.Glob(alternatives.ReplaceAllString(pattern, "*"))
 	return found && err == nil && !slices.ContainsFunc(matches, func(match string) bool {
 		c, found := checkoutAround(match)
-		return !found || c.Root != around.Root
+		return found && c.Root != around.Root
 	})
 }

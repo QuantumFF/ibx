@@ -309,6 +309,8 @@ func TestCommandThatWorksInAnotherCheckoutIsSentWithThatOne(t *testing.T) {
 	p := routedProject(t)
 	other := p.worktree("shop-fix")
 	p.write(filepath.Join(other, "web", "package.json"), "{}\n")
+	p.write(filepath.Join(p.checkout, "packages", "api", "package.json"), "{}\n")
+	p.write(filepath.Join(p.checkout, "packages", "README.md"), "packages\n")
 	named := "ibx run --agent claude --checkout '" + other + "' "
 	for _, command := range []string{
 		"cd " + other + " && pnpm test",
@@ -333,6 +335,8 @@ func TestCommandThatWorksInAnotherCheckoutIsSentWithThatOne(t *testing.T) {
 		"for d in api web; do cd $d; pnpm test; cd ..; done",
 		"mkdir -p web && cd web && ls; cd - && pnpm test",
 		"for p in packages/*; do (cd $p && pnpm test); done",
+		"for p in packages/{api,web}; do (cd $p && pnpm test); done",
+		"for d in */; do (cd $d && pnpm test); done",
 		"echo $(cd \"$SOMEWHERE\"; echo x) && pnpm test",
 	} {
 		if got := p.route(p.checkout, command, "claude"); got.Action != "send" || strings.Contains(got.Call, "--checkout") {
@@ -388,6 +392,7 @@ func TestHeavyCommandInAFolderRoutingCannotWorkOutStaysHereWithAdvice(t *testing
 		"cd \"$SOMEWHERE\"; LOG=/tmp/x; pnpm test > $LOG",
 		"enter() { cd \"$1\"; }; enter " + other + "; pnpm test",
 		"cd trees/fix-*; pnpm test",
+		"for d in trees/{fix-1,fix-2}; do (cd $d; pnpm test); done",
 		"for d in ~/src/shop " + other + "; do cd $d; pnpm test; done",
 		"for d in \"$SOMEWHERE\" " + other + "; do cd $d; pnpm test; done",
 	} {
