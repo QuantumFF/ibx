@@ -129,7 +129,7 @@
 {"command": "cat > .stress.sh <<'E'\nfor i in 1 2; do (timeout 150 npx vitest run a.test.ts > .out.$i 2>&1) & done; wait\nE\nbash .stress.sh; git status --short", "expected": "send"}
 {"command": "cat <<'E' > /tmp/cmp.sh\nnode_modules/.bin/vitest run\nE\nchmod +x /tmp/cmp.sh && /tmp/cmp.sh", "expected": "send"}
 {"command": "tee run.sh > /dev/null <<E\npnpm test\nE\nsh run.sh", "expected": "send"}
-{"command": "cd \"$DIR\"\ncat > run.sh <<'E'\npnpm test\nE\nbash run.sh", "expected": "send"}
+{"command": "cd \"$DIR\"\ncat > run.sh <<'E'\npnpm test\nE\nbash run.sh", "expected": "advice"}
 {"command": "cat >> run.sh <<'E'\npnpm test\nE\nsource run.sh", "expected": "send"}
 {"command": "bash <<'E'\npnpm test\nE", "expected": "send"}
 {"command": "bash -s <<< 'pnpm test'", "expected": "send"}

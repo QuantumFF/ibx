@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/QuantumFF/ibx/internal/project"
 )
@@ -29,11 +30,7 @@ func findWork(req Request) (work, error) {
 			w.add(folder, start, inCheckout)
 			continue
 		}
-		c, found, err := checkoutAround(folder)
-		if err != nil {
-			return w, err
-		}
-		if found {
+		if c, found := checkoutAround(folder); found {
 			w.add(c.Root, c, true)
 		}
 	}
@@ -56,22 +53,19 @@ func (w *work) add(folder string, c project.Checkout, isCheckout bool) {
 	}
 }
 
-func checkoutAround(folder string) (project.Checkout, bool, error) {
-	for {
-		c, err := project.Find(folder)
-		switch {
-		case err == nil:
-			return c, true, nil
-		case errors.Is(err, project.ErrNotACheckout):
-			return c, false, nil
-		case !errors.Is(err, fs.ErrNotExist) || folder == filepath.Dir(folder):
-			return c, false, err
-		}
+func checkoutAround(folder string) (project.Checkout, bool) {
+	c, err := project.Find(folder)
+	for errors.Is(err, fs.ErrNotExist) && folder != filepath.Dir(folder) {
 		folder = filepath.Dir(folder)
+		c, err = project.Find(folder)
 	}
+	return c, err == nil
 }
 
 func outsideCheckouts(folder string) bool {
 	_, err := project.Find(folder)
-	return errors.Is(err, project.ErrNotACheckout)
+	if errors.Is(err, fs.ErrNotExist) {
+		return strings.ContainsAny(folder, "*?[{")
+	}
+	return err != nil
 }

@@ -30,15 +30,17 @@ A key that matches the script decides before its text is read. Relative paths fo
 
 An agent that coordinates others works in several git worktrees. It starts in one and writes `cd /src/shop-fix && pnpm test` for the next. Routing used to send the Checkout that the Session was in. On the Machine the `cd` then failed, or, after a `;`, the tests ran in the wrong Checkout and passed. In a log of 1,377 Runs, at least one Run had ended with exit code 0 that way. One Session noticed it, and from then on kept its checks in other worktrees on this computer.
 
-Routing now follows `cd` and `pushd`, and collects the folders that the command's parts work in. A folder that the command is still to create counts as its nearest existing parent. Parts that do the same in every folder, such as `set`, `echo` or `sleep`, don't count.
+Routing now follows `cd` and `pushd`, in the shell that runs them, so a `cd` in a pipe or a background part ends with it. It collects the folders that the command's parts work in. A folder that the command is still to create counts as its nearest existing parent. Parts that do the same in every folder, such as `set`, `echo` or `sleep`, don't count.
 
 - **All in one Checkout:** that Checkout is copied, and its Project decides, with its own settings and whether it is turned on. When it isn't the Session's, the call names it in `--checkout`, and the Run starts at its root. This also sends commands from a Session that is outside any Checkout.
 - **In two Checkouts, or partly in a Session's folder outside any:** the command stays local with advice to give each folder a command of its own. A Machine may have an old Mirror of the second one, so sending would read old files without an error. A relative `cd` out of the Session's Checkout counts as this case, because it means another folder when the Run starts elsewhere.
 - **A heavy part in an existing folder outside any Checkout:** the command stays local with advice, because no Machine has the folder.
 
-A folder that Routing can't work out, such as `cd "$DIR"` or `cd ~/src/shop`, doesn't count, so such a command is still sent with the Session's Checkout. None of the 1,377 Runs used `~`, and 5 used a variable. Options that change the folder, such as `pnpm -C`, aren't followed either; there the command fails on the Machine with an error that names the folder.
+- **A part in a folder that Routing can't work out:** the command stays local with advice to write the full path. This covers `cd "$DIR"`, `popd` and `cd ~/src/shop`, which names another folder on the Machine. Sending such a command would risk the same silent pass, and it is rare: none of the 1,377 Runs used `~`, and 5 used a variable.
 
-Replaying 1,521 logged commands from folders that still exist changed three decisions about Checkouts: two Runs that had failed in the wrong Checkout are now sent with the right one, and one command that works in two gets advice.
+Options that change the folder, such as `pnpm -C`, aren't followed either; there the command fails on the Machine with an error that names the folder.
+
+Replaying 1,447 logged commands from folders that still exist changed three decisions about Checkouts: two Runs that had failed in the wrong Checkout are now sent with the right one, and one command that works in two gets advice.
 
 ## Heavy commands come from the Project
 

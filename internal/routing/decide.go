@@ -41,7 +41,7 @@ type Place struct {
 }
 
 func newScan(s settings.Settings, at Place) scan {
-	return scan{settings: s, place: at, dir: at.Dir, written: map[string]string{}, seen: map[string]bool{}, variables: map[string][]string{}}
+	return scan{settings: s, place: at, shell: shell{dir: at.Dir, variables: map[string][]string{}}, written: map[string]string{}, seen: map[string]bool{}}
 }
 
 func foldersOf(command, dir string) []string {
@@ -99,7 +99,13 @@ func (sc *scan) decision() Decision {
 		return Decision{
 			Action:  KeepLocalWithAdvice,
 			Reason:  fmt.Sprintf("`%s` runs in `%s`, outside any Checkout", sc.heavy, folder),
-			Message: fmt.Sprintf("This command ran on this computer, not through ibx. `%s` runs in `%s`, and ibx copies only Checkouts, so no Machine has that folder.", sc.heavy, folder),
+			Message: fmt.Sprintf("This command ran on this computer, not through ibx. `%s` runs in `%s`, and ibx found no Checkout there to copy.", sc.heavy, folder),
+		}
+	case sc.heavy != "" && sc.worksSomewhere:
+		return Decision{
+			Action:  KeepLocalWithAdvice,
+			Reason:  "ibx can't tell which folder the command works in",
+			Message: fmt.Sprintf("This command ran on this computer, not through ibx. It changes to a folder that ibx can't work out from the text, so ibx doesn't know which Checkout to copy. Write the folder's full path after `cd`, and the command with `%s` goes to a Machine through ibx.", sc.heavy),
 		}
 	case sc.heavy != "" && len(sc.place.Folders) > 1:
 		folders := "`" + strings.Join(sc.place.Folders, "` and `") + "`"

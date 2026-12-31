@@ -328,7 +328,12 @@ func TestCommandThatWorksInAnotherCheckoutIsSentWithThatOne(t *testing.T) {
 			}
 		}
 	}
-	for _, command := range []string{"cd " + p.checkout + " && pnpm test", "cd \"$SOMEWHERE\" && pnpm test"} {
+	for _, command := range []string{
+		"cd " + p.checkout + " && pnpm test",
+		"for d in api web; do cd $d; pnpm test; cd ..; done",
+		"mkdir -p web && cd web && ls; cd - && pnpm test",
+		"echo $(cd \"$SOMEWHERE\"; echo x) && pnpm test",
+	} {
 		if got := p.route(p.checkout, command, "claude"); got.Action != "send" || strings.Contains(got.Call, "--checkout") {
 			t.Errorf("%q: got %+v, want it sent for the current Checkout", command, got)
 		}
@@ -347,6 +352,9 @@ func TestCommandThatWorksInTwoCheckoutsStaysHereWithAdvice(t *testing.T) {
 		"cd ../shop-fix && pnpm test",
 		"for d in " + p.checkout + " " + other + "; do cd $d; pnpm test; done",
 		"(cd " + other + " && pnpm test); ls",
+		"cd " + other + " && pnpm test; cd - && pnpm test",
+		"cd " + other + " && pnpm test & pnpm test; wait",
+		"{ cd " + other + " && pnpm test; } | cat; pnpm test",
 	}
 	for _, command := range commands {
 		got := p.route(p.checkout, command, "claude")
@@ -359,6 +367,29 @@ func TestCommandThatWorksInTwoCheckoutsStaysHereWithAdvice(t *testing.T) {
 	}
 	if got := p.route(p.sender.Home, "ls; cd "+other+" && pnpm test", "claude"); got.Action != "advice" {
 		t.Errorf("part of it works outside any Checkout: got %+v", got)
+	}
+}
+
+func TestHeavyCommandInAFolderRoutingCannotWorkOutStaysHereWithAdvice(t *testing.T) {
+	t.Parallel()
+
+	p := routedProject(t)
+	other := p.worktree("shop-fix")
+	for _, command := range []string{
+		"cd \"$SOMEWHERE\"; pnpm test",
+		"cd ~/src/shop-fix; pnpm test",
+		"cd $HOME/src/shop-fix && pnpm test",
+		"cd " + filepath.Dir(other) + "/shop-f*; pnpm test",
+		"pushd " + other + "; pnpm test; popd; pnpm test",
+	} {
+		if got := p.route(p.checkout, command, "claude"); got.Action != "advice" || got.Call != "" {
+			t.Errorf("%q: got %+v, want advice", command, got)
+		}
+	}
+	for _, command := range []string{"cd /root && ls", "cd ibx.toml && ls"} {
+		if got := p.route(p.checkout, command, "claude"); got.Action != "local" || got.Message != "" {
+			t.Errorf("%q: got %+v, want it kept local without a message", command, got)
+		}
 	}
 }
 
