@@ -17,18 +17,32 @@ import (
 const nestedShellDepth = 3
 
 type scan struct {
-	settings  settings.Settings
-	place     Place
+	shell
+	settings       settings.Settings
+	place          Place
+	moves          int
+	written        map[string]string
+	seen           map[string]bool
+	heavy          string
+	heavyIn        []string
+	worksIn        []string
+	worksSomewhere bool
+	local          string
+	why            string
+	onDisk         heavyScript
+	viaIBX         bool
+}
+
+type shell struct {
 	dir       string
-	moves     int
-	written   map[string]string
-	seen      map[string]bool
+	previous  string
+	lost      bool
 	variables map[string][]string
-	heavy     string
-	local     string
-	why       string
-	onDisk    heavyScript
-	viaIBX    bool
+}
+
+func (s shell) copied() shell {
+	s.variables = maps.Clone(s.variables)
+	return s
 }
 
 type heavyScript struct {
@@ -39,18 +53,22 @@ type heavyScript struct {
 
 func (sc *scan) file(f *syntax.File, text string, depth int) {
 	type visit struct {
-		node      syntax.Node
-		dir       string
-		variables map[string][]string
+		node  syntax.Node
+		shell shell
 	}
 	var open []visit
+	ownShell := map[syntax.Node]bool{}
 	syntax.Walk(f, func(n syntax.Node) bool {
 		if n == nil {
 			left := open[len(open)-1]
 			open = open[:len(open)-1]
+			lostInside := sc.lost
+			if ownShell[left.node] {
+				sc.shell = left.shell
+			}
 			switch n := left.node.(type) {
-			case *syntax.Subshell, *syntax.CmdSubst, *syntax.ProcSubst:
-				sc.dir, sc.variables = left.dir, left.variables
+			case *syntax.FuncDecl:
+				sc.lost = sc.lost || lostInside
 			case *syntax.CallExpr:
 				if len(n.Args) == 0 {
 					sc.assign(n.Assigns)
@@ -60,12 +78,23 @@ func (sc *scan) file(f *syntax.File, text string, depth int) {
 			}
 			return true
 		}
-		open = append(open, visit{n, sc.dir, sc.variables})
+		open = append(open, visit{n, sc.shell})
+		switch n := n.(type) {
+		case *syntax.Stmt:
+			ownShell[n] = ownShell[n] || n.Background
+		case *syntax.Subshell, *syntax.CmdSubst, *syntax.ProcSubst, *syntax.FuncDecl:
+			ownShell[n] = true
+		case *syntax.BinaryCmd:
+			if n.Op == syntax.Pipe || n.Op == syntax.PipeAll {
+				ownShell[n.X], ownShell[n.Y] = true, true
+			}
+		}
+		if ownShell[n] {
+			sc.shell = sc.copied()
+		}
 		switch n := n.(type) {
 		case *syntax.Stmt:
 			sc.writes(n, text, depth)
-		case *syntax.Subshell, *syntax.CmdSubst, *syntax.ProcSubst:
-			sc.variables = maps.Clone(sc.variables)
 		case *syntax.ForClause:
 			sc.loopOver(n.Loop)
 		case *syntax.CallExpr:
@@ -76,18 +105,23 @@ func (sc *scan) file(f *syntax.File, text string, depth int) {
 }
 
 func (sc *scan) calls(readings [][]string, depth int) {
-	before, after := sc.dir, sc.dir
+	if len(readings) == 0 {
+		return
+	}
+	before, after := sc.shell, sc.shell
+	lost := false
 	for _, args := range readings {
-		sc.dir = before
+		sc.dir, sc.previous, sc.lost = before.dir, before.previous, before.lost
 		sc.call(args, depth)
 		sc.forget(args)
-		if sc.dir != before {
-			after = sc.dir
+		lost = lost || sc.lost
+		if sc.dir != before.dir {
+			after = sc.shell
 		}
 	}
-	sc.dir = after
-	if len(readings) > 1 && after != before {
-		sc.lose()
+	sc.dir, sc.previous, sc.lost = after.dir, after.previous, lost
+	if len(readings) > 1 && after.dir != before.dir {
+		sc.leave()
 	}
 }
 
@@ -102,8 +136,9 @@ func (sc *scan) text(script string, depth int) {
 
 func (sc *scan) call(args []string, depth int) {
 	key, c, found := sc.settings.Match(args)
-	if found && c.Heavy && sc.heavy == "" {
-		sc.heavy = key
+	if found && c.Heavy {
+		sc.heavy = cmp.Or(sc.heavy, key)
+		sc.heavyIn = append(sc.heavyIn, sc.dir)
 	}
 	for len(args) > 0 {
 		name := path.Base(args[0])
@@ -127,21 +162,49 @@ func (sc *scan) call(args []string, depth int) {
 		}
 		next := commandline.Next(args)
 		if slices.Equal(next, args) {
+			if !slices.Contains(sameInEveryFolder, name) && !readsStandardInput(args) {
+				sc.works()
+			}
 			return
 		}
 		args = next
 	}
 }
 
-func (sc *scan) move(args []string) {
-	if len(args) == 2 && args[0] == "cd" && args[1] != "" && args[1] != "-" && !strings.HasPrefix(args[1], "~") {
-		sc.dir = sc.resolve(args[1])
-		return
-	}
-	sc.lose()
+var sameInEveryFolder = []string{
+	"set", "shopt", "unset", "trap", "wait", "exit", "ulimit", "umask", "true", "false", ":",
+	"echo", "printf", "sleep", "date",
 }
 
-func (sc *scan) lose() {
+func (sc *scan) works() {
+	sc.worksSomewhere = sc.worksSomewhere || sc.lost
+	if path.IsAbs(sc.dir) && !slices.Contains(sc.worksIn, sc.dir) {
+		sc.worksIn = append(sc.worksIn, sc.dir)
+	}
+}
+
+func (sc *scan) move(args []string) {
+	from := sc.dir
+	switch {
+	case len(args) == 2 && args[0] == "cd" && args[1] == "-" && path.IsAbs(sc.previous):
+		sc.dir, sc.lost = sc.previous, false
+		sc.works()
+	case len(args) == 2 && args[0] != "popd" && args[1] != "" && !strings.ContainsAny(args[1][:1], "-+~"):
+		if path.IsAbs(args[1]) {
+			sc.lost = false
+		} else {
+			sc.works()
+		}
+		sc.dir = sc.resolve(args[1])
+		sc.works()
+	default:
+		sc.leave()
+		sc.lost = true
+	}
+	sc.previous = from
+}
+
+func (sc *scan) leave() {
 	sc.moves++
 	sc.dir = fmt.Sprintf("unknown-%d", sc.moves)
 }
@@ -154,10 +217,10 @@ func (sc *scan) resolve(name string) string {
 }
 
 func (sc *scan) inChild(run func()) {
-	dir, variables := sc.dir, sc.variables
+	outer := sc.shell
 	sc.variables = map[string][]string{}
 	run()
-	sc.dir, sc.variables = dir, variables
+	sc.shell = outer
 }
 
 func (sc *scan) scanScript(args []string, depth int) bool {
@@ -171,6 +234,9 @@ func (sc *scan) scanScript(args []string, depth int) bool {
 	}
 	file := sc.resolve(name)
 	text, written := sc.written[file]
+	if written && !path.IsAbs(name) {
+		sc.works()
+	}
 	if !written {
 		sc.scanOnDisk(name, file, depth)
 		return false
@@ -199,7 +265,8 @@ func (sc *scan) scanOnDisk(name, file string, depth int) {
 	if !found || !commandline.RunsInShell(text) {
 		return
 	}
-	inside := scan{settings: sc.settings, place: sc.place, dir: sc.dir, written: map[string]string{}, seen: sc.seen, variables: map[string][]string{}}
+	inside := newScan(sc.settings, sc.place)
+	inside.dir, inside.seen = sc.dir, sc.seen
 	inside.text(text, depth+1)
 	heavy := cmp.Or(inside.heavy, inside.onDisk.heavy)
 	if heavy != "" && !inside.viaIBX && sc.onDisk.heavy == "" {
@@ -257,6 +324,9 @@ func (sc *scan) writes(stmt *syntax.Stmt, source string, depth int) {
 }
 
 func (sc *scan) record(target, text string) {
+	if !path.IsAbs(target) {
+		sc.works()
+	}
 	file := sc.resolve(target)
 	sc.written[file] = text
 	delete(sc.seen, file)

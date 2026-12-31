@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/QuantumFF/ibx/internal/checkoutsync"
 	"github.com/QuantumFF/ibx/internal/dirs"
@@ -162,7 +163,7 @@ func runCommand(args []string, port int) {
 	if call.Agent == "" {
 		call.Agent = os.Getenv("IBX_AGENT")
 	}
-	dir, err := os.Getwd()
+	dir, err := filepath.Abs(call.Checkout)
 	if err != nil {
 		report.Fail(err.Error())
 	}

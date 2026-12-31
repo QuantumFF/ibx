@@ -3,6 +3,7 @@ package routing
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -18,7 +19,7 @@ import (
 
 const offFile = "routing-off"
 
-const sentMessage = "ibx ran this command on a Machine, in a Mirror of this Checkout at the same paths, and brought the files it changed back here. The Mirror held this Checkout's files as they are now, uncommitted changes included, so the output is this Checkout's result; don't run the command again to check it. Paths outside the Checkout, such as /tmp, and any port it opened were on the Machine: write files you want to read inside the Checkout, and start a server with `ibx serve PORT COMMAND`. To keep one command on this computer, start it with " + KeepLocalVariable + "='<why it has to run here>'."
+const sentMessage = "ibx ran this command on a Machine, in a Mirror of %[1]s at the same paths, and brought the files it changed back here. The Mirror held %[1]s's files as they are now, uncommitted changes included, so the output is %[1]s's result; don't run the command again to check it. Paths outside the Checkout, such as /tmp, and any port it opened were on the Machine: write files you want to read inside the Checkout, and start a server with `ibx serve PORT COMMAND`. To keep one command on this computer, start it with " + KeepLocalVariable + "='<why it has to run here>'."
 
 type Request struct {
 	Command   string `json:"command"`
@@ -32,13 +33,20 @@ func Route(req Request, d dirs.Dirs) (Decision, error) {
 	if on, err := On(d.Config); err != nil || !on {
 		return Decision{Action: KeepLocal}, err
 	}
-	c, err := project.Find(req.Dir)
-	if errors.Is(err, project.ErrNotACheckout) || errors.Is(err, fs.ErrNotExist) {
-		return Decision{Action: KeepLocal}, nil
-	}
+	work, err := findWork(req)
 	if err != nil {
 		return Decision{Action: KeepLocal}, err
 	}
+	for _, c := range work.checkouts {
+		decision, err := work.decide(req, c, d)
+		if err != nil || decision != (Decision{Action: KeepLocal}) {
+			return decision, err
+		}
+	}
+	return Decision{Action: KeepLocal}, nil
+}
+
+func (w work) decide(req Request, c project.Checkout, d dirs.Dirs) (Decision, error) {
 	if on, err := settings.IsOn(c, d.State); err != nil || !on {
 		return Decision{Action: KeepLocal}, err
 	}
@@ -52,11 +60,16 @@ func Route(req Request, d dirs.Dirs) (Decision, error) {
 			names = append(names, m.Name)
 		}
 	}
-	decision := Decide(req.Command, loaded.Settings, Place{Dir: req.Dir, Machines: names, Read: readScript, Copied: copiedFrom(c)})
+	decision := Decide(req.Command, loaded.Settings, Place{Dir: req.Dir, Folders: w.folders, Machines: names, Read: readScript, Copied: copiedFrom(c), Outside: outsideCheckouts})
 	switch decision.Action {
 	case Send:
-		decision.Call = Invocation{Command: req.Command, Agent: req.Agent, Sandboxed: req.Sandboxed}.Line()
-		decision.Message = sentMessage
+		call := Invocation{Command: req.Command, Agent: req.Agent, Sandboxed: req.Sandboxed}
+		decision.Message = fmt.Sprintf(sentMessage, "this Checkout")
+		if c.Root != w.start {
+			call.Checkout = c.Root
+			decision.Message = fmt.Sprintf(sentMessage, "the Checkout "+c.Root)
+		}
+		decision.Call = call.Line()
 	case KeepLocal, KeepLocalWithAdvice:
 		if decision.Reason != "" {
 			err = logKeptLocal(req, c, decision, d.State)
