@@ -26,6 +26,20 @@ On one Sender, a session wrote a script that started 24 `vitest` processes, ran 
 
 A key that matches the script decides before its text is read. Relative paths follow `cd` within the command. After a `cd` to a folder that Routing can't work out, a script on disk isn't looked for.
 
+## The Checkout a command works in
+
+An agent that coordinates others works in several git worktrees. It starts in one and writes `cd /src/shop-fix && pnpm test` for the next. Routing used to send the Checkout that the Session was in. On the Machine the `cd` then failed, or, after a `;`, the tests ran in the wrong Checkout and passed. In a log of 1,377 Runs, at least one Run had ended with exit code 0 that way. One Session noticed it, and from then on kept its checks in other worktrees on this computer.
+
+Routing now follows `cd` and `pushd`, and collects the folders that the command's parts work in. A folder that the command is still to create counts as its nearest existing parent. Parts that do the same in every folder, such as `set`, `echo` or `sleep`, don't count.
+
+- **All in one Checkout:** that Checkout is copied, and its Project decides, with its own settings and whether it is turned on. When it isn't the Session's, the call names it in `--checkout`, and the Run starts at its root. This also sends commands from a Session that is outside any Checkout.
+- **In two Checkouts, or partly in a Session's folder outside any:** the command stays local with advice to give each folder a command of its own. A Machine may have an old Mirror of the second one, so sending would read old files without an error. A relative `cd` out of the Session's Checkout counts as this case, because it means another folder when the Run starts elsewhere.
+- **A heavy part in an existing folder outside any Checkout:** the command stays local with advice, because no Machine has the folder.
+
+A folder that Routing can't work out, such as `cd "$DIR"` or `cd ~/src/shop`, doesn't count, so such a command is still sent with the Session's Checkout. None of the 1,377 Runs used `~`, and 5 used a variable. Options that change the folder, such as `pnpm -C`, aren't followed either; there the command fails on the Machine with an error that names the folder.
+
+Replaying 1,521 logged commands from folders that still exist changed three decisions about Checkouts: two Runs that had failed in the wrong Checkout are now sent with the right one, and one command that works in two gets advice.
+
 ## Heavy commands come from the Project
 
 A simple command is heavy when the longest key under `[commands]` in the Project's settings ([ADR 0012](0012-project-settings-in-ibx-toml.md)) whose words begin it has `heavy = true`. `pnpm test` matches `pnpm test --run x`; a key of one word, such as `pnpm`, matches every use of it, and a longer key with `heavy = false` can exempt one use again. Before the first word is compared, a path is reduced to its name unless the key holds a `/`, so `./node_modules/.bin/vitest` matches `vitest`. ibx has no built-in list of heavy tools ([ADR 0001](0001-general-tool-for-one-persons-machines.md)); the settings that `ibx project on` suggests are where common ones start.
@@ -63,13 +77,15 @@ When the variable keeps a command local that would have been sent, the hook tell
 
 An unreachable Machine is refused as a reason, for a heavy command only. In the log of one Sender, 222 of the 411 heavy commands kept local with a reason blamed a Machine that was away, and in 59 of those the Machine had taken a Run without an error within 10 minutes of it. The check wants a Machine as the subject: a word for another computer, or the name of a Machine in the Pool, followed by a word such as "unreachable" or "offline". A reason that says what the Machines can't reach, such as "the test database, unreachable from other machines", passes. A command that would stay local anyway isn't refused. A wrong refusal costs the agent one more call with the reason in other words. Replaying 79,641 recorded commands refused 199 for this reason, and none of them gave another reason that needs this computer.
 
+An instruction alone is refused too, for a heavy command only. One Session told its subagents to "run commands locally, not on another machine", and gave no cause. They wrote "the task says to run commands locally", which said something but not what this computer has that a Machine lacks. In one night about 170 commands stayed that could have gone to a Machine that was mostly idle. The check refuses a reason only when every word of it belongs to such a sentence, so "the task says to run it here because it needs the USB phone" passes. "My person asked for this machine" passes as well, since a person may decide that without giving a cause. The same replay refused 122 commands for this reason.
+
 ## What is logged
 
 A command kept local with the agent's reason, or kept local with advice, gets an entry of kind `local` with the reason in `reason` ([ADR 0017](0017-the-sender-logs-each-run-as-a-json-line.md)). Ordinary local commands such as `ls` are not logged, because they would bury the entries that show what drives agents away from ibx. A sent command is logged by the Run it becomes.
 
 ## The rewritten command
 
-A sent command becomes one call, `ibx run --agent <name> '<command>'`. Codex matches its rules only against plain words and single-quoted strings, and `FOO=1 ibx …` doesn't match ([agent hooks](../agent-hooks.md#codex-rules-and-quoting)), so the agent travels as an option, not as `IBX_AGENT=…` in front. A command that holds a single quote travels as `--b64 <base64>`, because `'\''` doesn't parse for Codex. Building that line lives beside the decision, in `routing.Call`, and `ibx run` reads it back with `routing.ParseCall`, so the two can't drift apart. The call of an agent whose sandbox ibx leaves also carries `--sandboxed` after the agent, for the reason in [ADR 0032](0032-codex-runs-ibx-outside-its-sandbox-and-gets-sender-commands-back.md#commands-for-the-sender-are-handed-back).
+A sent command becomes one call, `ibx run --agent <name> '<command>'`. Codex matches its rules only against plain words and single-quoted strings, and `FOO=1 ibx …` doesn't match ([agent hooks](../agent-hooks.md#codex-rules-and-quoting)), so the agent travels as an option, not as `IBX_AGENT=…` in front. A command that holds a single quote travels as `--b64 <base64>`, because `'\''` doesn't parse for Codex. Building that line lives beside the decision, in `routing.Call`, and `ibx run` reads it back with `routing.ParseCall`, so the two can't drift apart. A Checkout other than the Session's travels the same way, in `--checkout` after the agent's options, so the sandbox rules that match the start of the call still hold. The call of an agent whose sandbox ibx leaves also carries `--sandboxed` after the agent, for the reason in [ADR 0032](0032-codex-runs-ibx-outside-its-sandbox-and-gets-sender-commands-back.md#commands-for-the-sender-are-handed-back).
 
 ## Turning Routing off
 
@@ -88,6 +104,8 @@ A sent command becomes one call, `ibx run --agent <name> '<command>'`. Codex mat
 - **Any heavy form wins.** Rejected because a key with `heavy = false` could then never exempt a use that a runner leads to a heavy tool.
 
 - **Sending every script with a heavy command in it.** Rejected for the scripts on disk that need this computer, described above.
+- **Starting `ibx run` after a `cd` in the call, as `cd /src/shop-fix && ibx run …`.** Rejected because the sandbox rules of Codex and Antigravity CLI match only a call that starts with `ibx run`.
+- **Copying every Checkout a command works in.** Rejected because a Run belongs to one Checkout in the log, the Queue, Rejoin and the copy back, and two commands do the same work.
 - **Refusing "the Machines are full" too.** Rejected because a person may want a small command to run here rather than wait in the Queue.
 
 ## Consequences

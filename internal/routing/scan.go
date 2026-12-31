@@ -25,6 +25,8 @@ type scan struct {
 	seen      map[string]bool
 	variables map[string][]string
 	heavy     string
+	heavyIn   []string
+	worksIn   []string
 	local     string
 	why       string
 	onDisk    heavyScript
@@ -102,8 +104,10 @@ func (sc *scan) text(script string, depth int) {
 
 func (sc *scan) call(args []string, depth int) {
 	key, c, found := sc.settings.Match(args)
-	if found && c.Heavy && sc.heavy == "" {
-		sc.heavy = key
+	if found && c.Heavy {
+		sc.heavy = cmp.Or(sc.heavy, key)
+		sc.heavyIn = append(sc.heavyIn, sc.dir)
+		sc.works()
 	}
 	for len(args) > 0 {
 		name := path.Base(args[0])
@@ -127,15 +131,33 @@ func (sc *scan) call(args []string, depth int) {
 		}
 		next := commandline.Next(args)
 		if slices.Equal(next, args) {
+			if !slices.Contains(sameInEveryFolder, name) && !readsStandardInput(args) {
+				sc.works()
+			}
 			return
 		}
 		args = next
 	}
 }
 
+var sameInEveryFolder = []string{
+	"set", "shopt", "unset", "trap", "wait", "exit", "ulimit", "umask", "true", "false", ":",
+	"echo", "printf", "sleep", "date",
+}
+
+func (sc *scan) works() {
+	if path.IsAbs(sc.dir) && !slices.Contains(sc.worksIn, sc.dir) {
+		sc.worksIn = append(sc.worksIn, sc.dir)
+	}
+}
+
 func (sc *scan) move(args []string) {
-	if len(args) == 2 && args[0] == "cd" && args[1] != "" && args[1] != "-" && !strings.HasPrefix(args[1], "~") {
+	if len(args) == 2 && args[0] != "popd" && args[1] != "" && !strings.HasPrefix(args[1], "-") && !strings.HasPrefix(args[1], "+") && !strings.HasPrefix(args[1], "~") {
+		if !path.IsAbs(args[1]) {
+			sc.works()
+		}
 		sc.dir = sc.resolve(args[1])
+		sc.works()
 		return
 	}
 	sc.lose()
@@ -171,6 +193,9 @@ func (sc *scan) scanScript(args []string, depth int) bool {
 	}
 	file := sc.resolve(name)
 	text, written := sc.written[file]
+	if written && !path.IsAbs(name) {
+		sc.works()
+	}
 	if !written {
 		sc.scanOnDisk(name, file, depth)
 		return false
@@ -257,6 +282,9 @@ func (sc *scan) writes(stmt *syntax.Stmt, source string, depth int) {
 }
 
 func (sc *scan) record(target, text string) {
+	if !path.IsAbs(target) {
+		sc.works()
+	}
 	file := sc.resolve(target)
 	sc.written[file] = text
 	delete(sc.seen, file)

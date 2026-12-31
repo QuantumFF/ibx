@@ -3,6 +3,7 @@ package routing
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -32,9 +33,21 @@ type Decision struct {
 
 type Place struct {
 	Dir      string
+	Folders  []string
 	Machines []string
 	Read     func(path string) (string, bool)
 	Copied   func(path string) bool
+	Outside  func(folder string) bool
+}
+
+func newScan(s settings.Settings, at Place) scan {
+	return scan{settings: s, place: at, dir: at.Dir, written: map[string]string{}, seen: map[string]bool{}, variables: map[string][]string{}}
+}
+
+func foldersOf(command, dir string) []string {
+	sc := newScan(settings.Settings{}, Place{Dir: dir})
+	sc.text(command, 0)
+	return sc.worksIn
 }
 
 func Decide(command string, s settings.Settings, at Place) Decision {
@@ -42,7 +55,7 @@ func Decide(command string, s settings.Settings, at Place) Decision {
 	if err != nil {
 		return Decision{Action: KeepLocal}
 	}
-	sc := scan{settings: s, place: at, dir: at.Dir, written: map[string]string{}, seen: map[string]bool{}, variables: map[string][]string{}}
+	sc := newScan(s, at)
 	sc.file(file, command, 0)
 	if sc.viaIBX {
 		return Decision{Action: KeepLocal}
@@ -56,6 +69,8 @@ func Decide(command string, s settings.Settings, at Place) Decision {
 	switch {
 	case ok && unasked.Action == Send && blamesUnreachableMachine(reason, at.Machines):
 		return Decision{Action: Refuse, Message: unreachableRefusal}
+	case ok && unasked.Action == Send && onlyRepeatsAnInstruction(reason):
+		return Decision{Action: Refuse, Message: instructionRefusal}
 	case ok && sc.heavy != "":
 		return Decision{Action: KeepLocal, Reason: reason, Message: keptLocalMessage}
 	case ok:
@@ -79,6 +94,20 @@ func (sc *scan) decision() Decision {
 		return keptScript(sc.onDisk, "ibx doesn't copy that script to Machines: it is outside this Checkout, or git ignores it. If it can run on a Machine, write its text in the command that runs it, and ibx sends that command.")
 	case sc.onDisk.heavy != "" && sc.heavy == "":
 		return keptScript(sc.onDisk, fmt.Sprintf("ibx can't tell whether the script also needs something on this computer. If it can run on a Machine, give `%s` heavy = true under [commands] in ibx.toml, or write its text in the command that runs it. heavy = false keeps it here without this message.", path.Clean(sc.onDisk.name)))
+	case sc.heavy != "" && sc.place.Outside != nil && slices.ContainsFunc(sc.heavyIn, sc.place.Outside):
+		folder := sc.heavyIn[slices.IndexFunc(sc.heavyIn, sc.place.Outside)]
+		return Decision{
+			Action:  KeepLocalWithAdvice,
+			Reason:  fmt.Sprintf("`%s` runs in `%s`, outside any Checkout", sc.heavy, folder),
+			Message: fmt.Sprintf("This command ran on this computer, not through ibx. `%s` runs in `%s`, and ibx copies only Checkouts, so no Machine has that folder.", sc.heavy, folder),
+		}
+	case sc.heavy != "" && len(sc.place.Folders) > 1:
+		folders := "`" + strings.Join(sc.place.Folders, "` and `") + "`"
+		return Decision{
+			Action:  KeepLocalWithAdvice,
+			Reason:  "the command works in " + folders,
+			Message: fmt.Sprintf("This command ran on this computer, not through ibx. It works in %s, and ibx copies one Checkout for each command. Give each folder a command of its own that starts with `cd` and the folder's full path: the one with `%s` then goes to a Machine through ibx.", folders, sc.heavy),
+		}
 	case sc.heavy != "":
 		return Decision{Action: Send}
 	}

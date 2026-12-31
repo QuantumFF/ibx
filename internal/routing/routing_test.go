@@ -324,3 +324,52 @@ func TestSandboxedCallSaysSoAndGivesItBack(t *testing.T) {
 		}
 	}
 }
+
+func TestAnInstructionAloneIsNoReasonToKeepACommandLocal(t *testing.T) {
+	for reason, want := range map[string]routing.Action{
+		"the task says to run commands locally":                                   routing.Refuse,
+		"the task says to run locally":                                            routing.Refuse,
+		"task says to run on this machine":                                        routing.Refuse,
+		"the task requires the whole suite on this machine":                       routing.Refuse,
+		"coordinator asked for this merge to be worked on this machine":           routing.Refuse,
+		"the lead agent asked for commands to run on this machine":                routing.Refuse,
+		"the brief of this task says to run its tests on this computer":           routing.Refuse,
+		"brief: run on this machine":                                              routing.Refuse,
+		"the brief asks for this machine":                                         routing.Refuse,
+		"told to run here":                                                        routing.Refuse,
+		"my person asked to run this here":                                        routing.KeepLocal,
+		"the user asked for this machine":                                         routing.KeepLocal,
+		"the task says to run it on this computer because it needs the USB phone": routing.KeepLocal,
+		"the task measures this computer":                                         routing.KeepLocal,
+		"the brief asks for timings of this machine":                              routing.KeepLocal,
+		"the main test requires this machine":                                     routing.KeepLocal,
+	} {
+		d := routing.Decide("IBX_LOCAL=\""+reason+"\" pnpm test", exampleSettings(t), onDisk(nil))
+		if d.Action != want {
+			t.Errorf("%q: got %s, want %s", reason, d.Action, want)
+		}
+		if want == routing.Refuse && !strings.Contains(d.Message, "If your person asked for it to run here, say that") {
+			t.Errorf("%q: message %q doesn't say what counts", reason, d.Message)
+		}
+	}
+	for _, command := range []string{"ls", "git add -A && pnpm test"} {
+		d := routing.Decide("IBX_LOCAL='the task says to run locally'; "+command, exampleSettings(t), onDisk(nil))
+		if d.Action != routing.KeepLocal {
+			t.Errorf("%q stays local anyway: got %+v", command, d)
+		}
+	}
+}
+
+func TestCallNamesAnotherCheckoutAndGivesItBack(t *testing.T) {
+	for _, checkout := range []string{"/src/shop-fix", "/src/it's here"} {
+		inv := routing.Invocation{Command: "cd /x && printf 'a'", Checkout: checkout, Agent: "codex", Sandboxed: true}
+		w := words(t, inv.Line())
+		if strings.Join(w[:6], " ") != "ibx run --agent codex --sandboxed --checkout" {
+			t.Errorf("%q doesn't start as the sandbox rules expect", inv.Line())
+			continue
+		}
+		if got, err := routing.ParseCall(w[2:]); err != nil || got != inv {
+			t.Errorf("%q gave back %+v, %v", inv.Line(), got, err)
+		}
+	}
+}

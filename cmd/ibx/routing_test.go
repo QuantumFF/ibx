@@ -293,3 +293,139 @@ func TestSentCallGivesTheSameResultAsTheCommand(t *testing.T) {
 		t.Errorf("%s gave exit %d, stdout %q, stderr %q", call, exit, stdout, stderr)
 	}
 }
+
+func (p *project) worktree(name string) string {
+	p.t.Helper()
+	p.git(p.checkout, "add", "-A")
+	p.git(p.checkout, "commit", "-q", "--allow-empty", "-m", "start")
+	path := filepath.Join(filepath.Dir(p.checkout), name)
+	p.git(p.checkout, "worktree", "add", "-q", path)
+	return path
+}
+
+func TestCommandThatWorksInAnotherCheckoutIsSentWithThatOne(t *testing.T) {
+	t.Parallel()
+
+	p := routedProject(t)
+	other := p.worktree("shop-fix")
+	p.write(filepath.Join(other, "web", "package.json"), "{}\n")
+	named := "ibx run --agent claude --checkout '" + other + "' "
+	for _, command := range []string{
+		"cd " + other + " && pnpm test",
+		"set -e; cd " + other + "; sleep 1; pnpm test",
+		"cd " + other + " && cd web && pnpm test",
+		"cd " + other + "/web && pnpm test > out.txt",
+		"(cd " + other + " && pnpm test); echo done",
+		"D=" + other + "; cd $D && pnpm test",
+		"bash -c \"cd " + other + " && pnpm test\"",
+		"pushd " + other + " && pnpm test",
+		"cd " + other + " && mkdir -p new/folder && cd new/folder && pnpm test",
+	} {
+		for _, from := range []string{p.checkout, p.sender.Home} {
+			got := p.route(from, command, "claude")
+			if got.Action != "send" || got.Call != named+"'"+command+"'" || !strings.Contains(got.Message, "a Mirror of the Checkout "+other) {
+				t.Errorf("%q from %s: got %+v, want it sent for %s", command, from, got, other)
+			}
+		}
+	}
+	for _, command := range []string{"cd " + p.checkout + " && pnpm test", "cd \"$SOMEWHERE\" && pnpm test"} {
+		if got := p.route(p.checkout, command, "claude"); got.Action != "send" || strings.Contains(got.Call, "--checkout") {
+			t.Errorf("%q: got %+v, want it sent for the current Checkout", command, got)
+		}
+	}
+}
+
+func TestCommandThatWorksInTwoCheckoutsStaysHereWithAdvice(t *testing.T) {
+	t.Parallel()
+
+	p := routedProject(t)
+	other := p.worktree("shop-fix")
+	commands := []string{
+		"pnpm test && cd " + other + " && pnpm test",
+		"git status --short; cd " + other + " && pnpm test",
+		"echo start > log.txt; cd " + other + " && pnpm test",
+		"cd ../shop-fix && pnpm test",
+		"for d in " + p.checkout + " " + other + "; do cd $d; pnpm test; done",
+		"(cd " + other + " && pnpm test); ls",
+	}
+	for _, command := range commands {
+		got := p.route(p.checkout, command, "claude")
+		if got.Action != "advice" || !strings.Contains(got.Message, "`"+p.checkout+"`") || !strings.Contains(got.Message, "`"+other+"`") {
+			t.Errorf("%q: got %+v, want advice that names both", command, got)
+		}
+	}
+	if entries := p.logEntries(); len(entries) != len(commands) {
+		t.Errorf("got %d log entries, want %d", len(entries), len(commands))
+	}
+	if got := p.route(p.sender.Home, "ls; cd "+other+" && pnpm test", "claude"); got.Action != "advice" {
+		t.Errorf("part of it works outside any Checkout: got %+v", got)
+	}
+}
+
+func TestHeavyCommandInAFolderNoMachineHasStaysHereWithAdvice(t *testing.T) {
+	t.Parallel()
+
+	p := routedProject(t)
+	outside := filepath.Join(p.sender.Home, "scratch")
+	if err := os.MkdirAll(outside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	got := p.route(p.checkout, "cd "+outside+"; pnpm test", "claude")
+	if got.Action != "advice" || !strings.Contains(got.Message, outside) {
+		t.Errorf("got %+v", got)
+	}
+	for _, command := range []string{
+		"cd " + outside + " && ls; cd " + p.checkout + " && pnpm test",
+		"mkdir " + outside + "/new && cd " + outside + "/new && pnpm test",
+	} {
+		if got := p.route(p.checkout, command, "claude"); got.Action != "send" {
+			t.Errorf("%q: got %+v, want it sent", command, got)
+		}
+	}
+}
+
+func TestTheCheckoutACommandWorksInDecidesWithItsOwnSettings(t *testing.T) {
+	t.Parallel()
+
+	p := routedProject(t)
+	other := filepath.Join(p.sender.Home, "src", "api")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p.git(other, "init", "-q")
+	p.write(filepath.Join(other, "ibx.toml"), "[commands.\"go test\"]\nheavy = true\n")
+	if got := p.route(p.checkout, "cd "+other+" && go test ./...", "claude"); got.Action != "local" {
+		t.Errorf("a Project that isn't on: got %+v", got)
+	}
+	p.mustIBX(other, "project", "on")
+	if got := p.route(p.checkout, "cd "+other+" && go test ./...", "claude"); got.Action != "send" {
+		t.Errorf("heavy there: got %+v", got)
+	}
+	if got := p.route(p.checkout, "cd "+other+" && pnpm test", "claude"); got.Action != "local" {
+		t.Errorf("heavy only in the current Project: got %+v", got)
+	}
+}
+
+func TestASentCommandReadsAndChangesTheCheckoutItMovesTo(t *testing.T) {
+	t.Parallel()
+
+	s := newPathsSetup(t)
+	checkout := s.sender.NewCheckout(t, map[string]string{"which.txt": "current\n", "ibx.toml": "[commands.\"cat which.txt\"]\nheavy = true\n"})
+	p := &project{t: t, sender: s.sender, ibx: s.ibx, checkout: checkout}
+	p.mustIBX(checkout, "project", "on")
+	other := p.worktree("other")
+	p.write(filepath.Join(other, "which.txt"), "other\n")
+	call := p.route(checkout, "cd "+other+"; cat which.txt; pwd; echo made > made.txt", "claude").Call
+	cmd := s.sender.Command("bash", "-c", strings.Replace(call, "ibx", s.ibx, 1))
+	cmd.Dir = checkout
+	exit, stdout, stderr := run(t, cmd)
+	if exit != 0 || stdout != "other\n"+other+"\n" {
+		t.Errorf("%s gave exit %d, stdout %q, stderr %q", call, exit, stdout, stderr)
+	}
+	if _, err := os.Stat(filepath.Join(other, "made.txt")); err != nil {
+		t.Errorf("the new file didn't come back to the other Checkout: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(checkout, "made.txt")); err == nil {
+		t.Error("the new file came back to the current Checkout")
+	}
+}

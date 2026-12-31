@@ -97,6 +97,31 @@ func blamesUnreachableMachine(reason string, machines []string) bool {
 	return false
 }
 
+const instructionRefusal = "ibx refused this command. An instruction to run it on this computer is no reason by itself: ibx copies the Checkout with its uncommitted changes to a Machine, runs the command there and brings the changed files back. Send it again without " + KeepLocalVariable + ". If the command needs something that only this computer has, give that as the reason. If your person asked for it to run here, say that."
+
+var (
+	instructors  = []string{"task", "brief", "ticket", "issue", "spec", "plan", "prompt", "instruction", "instructions", "coordinator", "orchestrator", "lead", "parent", "agent", "skill"}
+	instructing  = []string{"says", "said", "say", "asks", "asked", "ask", "requires", "required", "require", "wants", "wanted", "tells", "told", "instructs", "instructed", "per"}
+	instructed   = []string{"told", "instructed"}
+	ofRunning    = []string{"run", "runs", "running", "stay", "keep", "work", "worked", "be", "command", "commands", "test", "tests", "check", "checks", "suite", "merge", "everything", "it", "them"}
+	onlyHere     = []string{"here", "local", "locally", "machine", "computer"}
+	linkingWords = []string{"the", "this", "that", "my", "its", "all", "whole", "every", "a", "i", "was", "of", "for", "to", "on", "and", "by", "in", "as", "main"}
+)
+
+func onlyRepeatsAnInstruction(reason string) bool {
+	words := strings.FieldsFunc(strings.ToLower(reason), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '\'' })
+	if slices.ContainsFunc(words, func(w string) bool {
+		return !slices.Contains(slices.Concat(instructors, instructing, ofRunning, onlyHere, linkingWords), w)
+	}) {
+		return false
+	}
+	says := func(options []string) bool {
+		return slices.ContainsFunc(words, func(w string) bool { return slices.Contains(options, w) })
+	}
+	quotesOne := says(instructors) && (says(instructing) || strings.Contains(reason, ":"))
+	return says(onlyHere) && (quotesOne || says(instructed))
+}
+
 func refusal(value string) string {
 	given := "An empty " + KeepLocalVariable
 	switch {
