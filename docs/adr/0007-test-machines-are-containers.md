@@ -30,6 +30,8 @@ The container tests in `cmd/ibx` and `internal/harness` call `t.Parallel()`, and
 
 `harness.Main`, which the package's `TestMain` calls, makes one folder for the test binary and deletes it at the end. Each `ibx` build variant is built into it once and shared, since no test writes to the binary or its folder.
 
+A test that writes a program and then starts it can fail with `text file busy`. Linux refuses to start a file that any process has open for writing, and a process that another test forks at that moment holds a copy of the open file until it starts its own program. `harness.WriteProgram` holds Go's `syscall.ForkLock` while it writes, so no process is forked in between. Parallel tests write every program they start through it.
+
 ## Containers that outlive a test
 
 Each test removes its containers when it ends. A test process that is killed can't, so containers also start with `--rm` and stop `sshd` after 30 minutes, which removes them.

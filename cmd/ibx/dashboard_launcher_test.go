@@ -21,9 +21,7 @@ func newOpener(t *testing.T) opener {
 	dir := t.TempDir()
 	o := opener{dir: dir, opened: filepath.Join(dir, "opened")}
 	script := "#!/bin/sh\nprintf '%s\\n' \"$1\" >> '" + o.opened + "'\n"
-	if err := os.WriteFile(filepath.Join(dir, "xdg-open"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	harness.WriteProgram(t, filepath.Join(dir, "xdg-open"), []byte(script))
 	return o
 }
 

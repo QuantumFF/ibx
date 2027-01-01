@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/QuantumFF/ibx/internal/harness"
 	"github.com/QuantumFF/ibx/internal/mirrors"
 	"github.com/QuantumFF/ibx/internal/project"
 	"github.com/QuantumFF/ibx/internal/settings"
@@ -33,13 +34,7 @@ func runScript(t *testing.T, script string) (log, output string, err error) {
 	t.Helper()
 	dir := t.TempDir()
 	for name, content := range map[string]string{"askpass": askpass, "bin/sudo": fakeSudo} {
-		path := filepath.Join(dir, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		harness.WriteProgram(t, filepath.Join(dir, name), []byte(content))
 	}
 	command, err := setup.Script{Text: script}.Command(true)
 	if err != nil {
