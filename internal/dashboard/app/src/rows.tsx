@@ -12,6 +12,7 @@ export const groupBox = "px-4 pt-4 pb-1 lg:px-5"
 export function SettingRow({
   label,
   help,
+  about,
   changed = false,
   problem,
   small = false,
@@ -19,6 +20,7 @@ export function SettingRow({
 }: {
   label: ReactNode
   help?: ReactNode
+  about?: ReactNode
   changed?: boolean
   problem?: ReactNode
   small?: boolean
@@ -29,6 +31,7 @@ export function SettingRow({
       <div className="grid min-w-0 gap-0.5">
         <span className="flex items-center gap-2">
           <FieldLabel className="font-medium">{label}</FieldLabel>
+          {about}
           {changed && (
             <span className="size-1.5 rounded-full bg-brand" title="Not saved yet">
               <span className="sr-only">Not saved yet</span>
