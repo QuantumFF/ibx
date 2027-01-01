@@ -40,6 +40,7 @@ The first palette gave each Machine, phase and outcome a saturated hue on pure b
 - How long Runs take is a point for the median and a bar up to the slowest 5%, one per hour or day. A line joined hours that had no Runs in between.
 - The time of each step is a bar from a shared baseline instead of a slice of one bar.
 - A date under an axis marks that day's midnight, and the days between two marks are always the same number.
+- The chart above the list of Runs covers every Run that matches and the whole time asked for, not the 100 Runs the list begins with. Drawn from the list, it stayed the same from "24 hours" to "30 days" on a Sender with more than 100 Runs a day. The server leaves out a Run whose point would lie on a newer one with the same outcome, because a log holds thousands and a page gets them again whenever one is added. A failure is never hidden by a success.
 - A failed or lost Run has its shape above its bar as well as its colour, because the two muted colours are close in a narrow bar.
 - A figure has no small chart beside it when a full chart of the same numbers follows.
 

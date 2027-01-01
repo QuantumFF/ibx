@@ -266,6 +266,9 @@ func (longHistory) Log(f runlog.Filter) ([]runlog.Entry, error) {
 	}
 	add(runlog.Entry{Kind: runlog.KindRun, Run: "other", Command: "go test ./...", Project: "web", Machine: "desk", Start: started, End: started.Add(time.Second), ExitCode: exitCode(0)})
 	add(runlog.Entry{Kind: runlog.KindLocal, Command: "adb devices", Start: started, End: started})
+	if f.Limit > 0 && len(found) > f.Limit {
+		found = found[len(found)-f.Limit:]
+	}
 	return found, nil
 }
 
@@ -297,5 +300,63 @@ func TestTheRunAPIGivesTheLastRunsOfTheSameCommandInTheProject(t *testing.T) {
 	}
 	if len(r.History) != 30 || r.History[0].Run != "test10" || r.History[29].Run != "test39" || r.History[29].Outcome != "failed" || r.History[29].TookMs != 40000 {
 		t.Errorf("the history has %d Runs, %+v, want test10 to test39", len(r.History), r.History)
+	}
+}
+
+func runsOf(t *testing.T, s session, query string) api.Runs {
+	t.Helper()
+	status, body := s.get(t, "/api/runs?"+query)
+	var found api.Runs
+	if err := json.Unmarshal([]byte(body), &found); err != nil || status != http.StatusOK {
+		t.Fatalf("/api/runs?%s answered %d %q: %v", query, status, body, err)
+	}
+	return found
+}
+
+func TestTheRunsAPIPlotsEveryMatchHoweverFewItLists(t *testing.T) {
+	s := open(t, longHistory{})
+	found := runsOf(t, s, "kind=run&command=cd&n=5&since=2026-12-18T09:00:00Z&until=2026-12-18T10:00:00Z")
+	if len(found.Found) != 5 {
+		t.Fatalf("listed %d Runs, want the 5 asked for", len(found.Found))
+	}
+	if len(found.Plot.Dots) != 40 {
+		t.Errorf("plotted %d Runs, want all 40 that match", len(found.Plot.Dots))
+	}
+}
+
+func TestTheRunsAPIPlotsTheWholeTimeAskedFor(t *testing.T) {
+	s := open(t, longHistory{})
+	since, until := started.Add(-24*time.Hour), started.Add(24*time.Hour)
+	p := runsOf(t, s, "kind=run&since="+since.Format(time.RFC3339)+"&until="+until.Format(time.RFC3339)).Plot
+	const slack = 20 * time.Minute
+	if p.From.After(since) || since.Sub(p.From) > slack || p.To.Before(until) || p.To.Sub(until) > slack {
+		t.Errorf("the plot runs from %v to %v, want %v to %v", p.From, p.To, since, until)
+	}
+}
+
+type busyHistory struct{ pool }
+
+func (busyHistory) Log(f runlog.Filter) ([]runlog.Entry, error) {
+	var found []runlog.Entry
+	for i := range 5000 {
+		at := started.Add(time.Duration(i) * time.Second / 100)
+		code := 0
+		if i == 2500 {
+			code = 1
+		}
+		e := runlog.Entry{Kind: runlog.KindRun, Run: "r" + strconv.Itoa(i), Command: "go test ./...", Machine: "desk", Start: at, End: at.Add(time.Minute), ExitCode: exitCode(code)}
+		if f.Matches(e) {
+			found = append(found, e)
+		}
+	}
+	return found, nil
+}
+
+func TestRunsThatWouldCoverEachOtherArePlottedOnceAndAFailureStays(t *testing.T) {
+	s := open(t, busyHistory{})
+	p := runsOf(t, s, "kind=run&n=1&since=2026-12-18T00:00:00Z&until=2026-12-19T00:00:00Z").Plot
+	failed := slices.IndexFunc(p.Dots, func(d api.Dot) bool { return d.Outcome == "failed" })
+	if len(p.Dots) > 4 || failed < 0 || p.Dots[failed].Run != "r2500" {
+		t.Errorf("plotted %+v, want a few dots with the failed Run r2500 among them", p.Dots)
 	}
 }

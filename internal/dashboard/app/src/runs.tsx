@@ -6,7 +6,7 @@ import { Input } from "@ui-sdk/react/input"
 import { ChartScatter, ChevronDown, ListFilter, Search, SearchX, X } from "lucide-react"
 import { type FormEvent, type ReactNode, useState } from "react"
 import { Trouble } from "./alerts"
-import type { Runs as Found, LoggedRun } from "./api.gen"
+import type { Runs as Found, LoggedRun, Plot } from "./api.gen"
 import { Legend, markLegend, RunDots } from "./charts"
 import { cn } from "./cn"
 import { button, Choice, control, primary, Segments, Tabs, tabLink } from "./controls"
@@ -308,19 +308,16 @@ function Matched({ found, all }: { found: Found; all: boolean }) {
   )
 }
 
-function Lasted({ runs, of, children }: { runs: LoggedRun[]; of: number; children: ReactNode }) {
+function Lasted({ plot, of, children }: { plot: Plot; of: number; children: ReactNode }) {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
-  const newest = runs.length < of ? `newest ${runs.length} of ${of.toLocaleString("en-GB")}` : ""
   return (
     <section aria-label="How long Runs took" className="grid gap-3">
       <div className="flex items-end justify-between gap-4">
         {children}
         <div className="grid justify-items-end gap-1 max-sm:hidden">
-          <h2 className="text-xs text-muted-foreground">
-            How long each took{newest && `, ${newest}`}
-          </h2>
-          <Legend items={markLegend(runs)} />
+          <h2 className="text-xs text-muted-foreground">How long each took</h2>
+          <Legend items={markLegend(plot.dots)} />
         </div>
       </div>
       <Button
@@ -330,16 +327,16 @@ function Lasted({ runs, of, children }: { runs: LoggedRun[]; of: number; childre
         className="flex min-h-11 w-full items-center gap-2 border-t text-xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring sm:hidden [&>svg]:size-4"
       >
         <ChartScatter aria-hidden="true" />
-        How long each took{newest && `, ${newest}`}
+        How long each took
         <ChevronDown aria-hidden="true" className={cn("ml-auto", open && "rotate-180")} />
       </Button>
       {open && (
         <div className="sm:hidden">
-          <Legend items={markLegend(runs)} />
+          <Legend items={markLegend(plot.dots)} />
         </div>
       )}
       <div className={open ? "" : "max-sm:hidden"}>
-        <RunDots runs={runs} open={(id) => navigate({ to: "/run", search: { id } })} />
+        <RunDots plot={plot} of={of} open={(id) => navigate({ to: "/run", search: { id } })} />
       </div>
     </section>
   )
@@ -376,7 +373,6 @@ export function Runs({ search }: { search: RunsSearch }) {
   const found = live.data
   const runs = newestFirst(found?.found ?? [])
   const longest = longestOf(runs)
-  const ran = runs.filter((r) => r.kind === "run")
   const kept = search.kind === "local"
   return (
     <>
@@ -404,9 +400,9 @@ export function Runs({ search }: { search: RunsSearch }) {
               </Empty>
             ) : (
               <>
-                {ran.length > 1 && !kept && (
+                {found.matched.runs > 1 && found.plot.dots.length > 0 && !kept && (
                   <div className="border-b p-4 max-sm:pb-0 lg:px-5">
-                    <Lasted runs={ran} of={found.matched.runs}>
+                    <Lasted plot={found.plot} of={found.matched.runs}>
                       <Matched found={found} all={!search.exit} />
                     </Lasted>
                   </div>

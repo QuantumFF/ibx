@@ -10,7 +10,7 @@ import {
   YAxis,
   ZAxis,
 } from "recharts"
-import type { Activity, Band, LoggedRun, PastRun, Share } from "./api.gen"
+import type { Activity, Band, Dot, PastRun, Plot, Share } from "./api.gen"
 import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "./chart"
 import { cn } from "./cn"
 import { clock, count, date, roughly, span, when } from "./format"
@@ -420,7 +420,7 @@ export function ShareBar({
   )
 }
 
-type Dot = { at: number; took: number; run: string; title: string; outcome: string }
+type Placed = Dot & { at: number }
 
 const marks = [
   { outcome: "ok", label: "Succeeded", colour: "var(--data)", mark: "circle" },
@@ -428,11 +428,11 @@ const marks = [
   { outcome: "broke", label: "Lost or ibx error", colour: "var(--warn)", mark: "triangle" },
 ] as const
 
-export function markLegend(runs: LoggedRun[]): LegendItem[] {
-  return marks.filter((m) => runs.some((r) => r.outcome === m.outcome))
+export function markLegend(dots: Dot[]): LegendItem[] {
+  return marks.filter((m) => dots.some((d) => d.outcome === m.outcome))
 }
 
-function DotTip({ payload }: { payload?: readonly { payload?: Dot }[] }) {
+function DotTip({ payload }: { payload?: readonly { payload?: Placed }[] }) {
   const dot = payload?.[0]?.payload
   if (!dot) {
     return null
@@ -441,7 +441,7 @@ function DotTip({ payload }: { payload?: readonly { payload?: Dot }[] }) {
     <div className={cn(tip, "max-w-80")}>
       <code className="line-clamp-2 font-mono">{dot.title}</code>
       <span className="text-muted-foreground">
-        {when(dot.at)}, took {span(dot.took)}
+        {when(dot.at)}, took {span(dot.took_ms)}
       </span>
     </div>
   )
@@ -449,17 +449,17 @@ function DotTip({ payload }: { payload?: readonly { payload?: Dot }[] }) {
 
 const ticks = [1000, 10_000, minute, 10 * minute, hour, 10 * hour]
 
-const hourSteps = [1, 2, 3, 6, 12]
+const clockSteps = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720]
 
 function timeTicks(from: number, to: number, oneDay: boolean) {
   const most = 5
   const length = to - from
   const step = oneDay
-    ? (hourSteps.find((h) => length / (h * hour) <= most) ?? 12)
+    ? (clockSteps.find((m) => length / (m * minute) <= most) ?? 720)
     : Math.ceil(length / (24 * hour) / most)
   const at = (i: number) => {
     const t = new Date(from)
-    t.setHours(oneDay ? i * step : 0, 0, 0, 0)
+    t.setHours(0, oneDay ? i * step : 0, 0, 0)
     if (!oneDay) {
       t.setDate(t.getDate() + 1 + i * step)
     }
@@ -474,28 +474,27 @@ function timeTicks(from: number, to: number, oneDay: boolean) {
   return found
 }
 
-export function RunDots({ runs, open }: { runs: LoggedRun[]; open: (run: string) => void }) {
-  const dots = runs
-    .filter((r) => r.took_ms > 0)
-    .map((r) => ({
-      at: Date.parse(r.start),
-      took: r.took_ms,
-      run: r.run,
-      title: r.title,
-      outcome: r.outcome,
-    }))
-  const starts = dots.map((d) => d.at)
-  const first = Math.min(...starts)
-  const last = Math.max(...starts)
+export function RunDots({
+  plot,
+  of,
+  open,
+}: {
+  plot: Plot
+  of: number
+  open: (run: string) => void
+}) {
+  const dots = plot.dots.map((d) => ({ ...d, at: Date.parse(d.start) }))
+  const first = Date.parse(plot.from)
+  const last = Date.parse(plot.to)
   const oneDay = last - first < 36 * hour
-  const longest = Math.max(...dots.map((d) => d.took))
-  const shortest = Math.min(...dots.map((d) => d.took))
+  const longest = Math.max(...dots.map((d) => d.took_ms))
+  const shortest = Math.min(...dots.map((d) => d.took_ms))
   const above = ticks.find((t) => t >= longest) ?? longest
   const below = ticks.findLast((t) => t <= shortest) ?? 100
   return (
     <div
       role="img"
-      aria-label={`${dots.length} Runs by when they started and how long they took, from ${span(shortest)} to ${span(longest)}. The list below has each of them.`}
+      aria-label={`${count(of, "Run", "Runs")} from ${when(first)} to ${when(last)}, by when they started and how long they took: ${span(shortest)} to ${span(longest)}. The list below begins with the newest.`}
     >
       <ChartContainer config={{}} className="aspect-auto h-28 w-full max-sm:h-40">
         <ScatterChart margin={{ left: 0, right: 16, top: 8, bottom: 0 }} accessibilityLayer={false}>
@@ -514,7 +513,7 @@ export function RunDots({ runs, open }: { runs: LoggedRun[]; open: (run: string)
           />
           <YAxis
             type="number"
-            dataKey="took"
+            dataKey="took_ms"
             scale="log"
             domain={[below, above]}
             ticks={ticks.filter((t) => t >= below && t <= above)}
@@ -535,7 +534,7 @@ export function RunDots({ runs, open }: { runs: LoggedRun[]; open: (run: string)
               isAnimationActive={false}
               className="cursor-pointer"
               onClick={(dot) => {
-                const { run } = dot.payload as Dot
+                const { run } = dot.payload as Placed
                 if (run) {
                   open(run)
                 }
