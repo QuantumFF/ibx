@@ -3,6 +3,7 @@ package claudecode
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 
 	"github.com/QuantumFF/ibx/internal/routing"
 	"github.com/QuantumFF/ibx/internal/session"
@@ -38,7 +39,7 @@ func Reply(raw []byte, route func(routing.Request) (routing.Decision, error)) ([
 	if m.ToolName != "Bash" || json.Unmarshal(m.ToolInput["command"], &command) != nil || command == "" {
 		return nil, nil
 	}
-	decision, err := route(routing.Request{Command: command, Dir: m.Cwd, Agent: Agent, Session: session.ID(session.ClaudeCode, m.SessionID)})
+	decision, err := route(routing.Request{Command: command, Dir: m.Cwd, Agent: Agent, Session: session.ID(session.ClaudeCode, m.SessionID), OnlyWholeCalls: sandboxIsOn(m.Cwd, os.Getenv)})
 	if err != nil {
 		return nil, err
 	}

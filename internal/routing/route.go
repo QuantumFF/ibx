@@ -21,12 +21,16 @@ const offFile = "routing-off"
 
 const sentMessage = "ibx ran this command on a Machine, in a Mirror of %[1]s at the same paths, and brought the files it changed back here. The Mirror held %[1]s's files as they are now, uncommitted changes included, so the output is %[1]s's result; don't run the command again to check it. Paths outside the Checkout, such as /tmp, and any port it opened were on the Machine: write files you want to read inside the Checkout, and start a server with `ibx serve PORT COMMAND`. To keep one command on this computer, start it with " + KeepLocalVariable + "='<why it has to run here>'."
 
+const splitMessage = "ibx split this command, because git changes only work on this computer. Only `%s` went to a Machine, and the rest ran here, in the same order. About that piece: "
+
 type Request struct {
 	Command   string `json:"command"`
 	Dir       string `json:"cwd"`
 	Agent     string `json:"agent"`
 	Session   string `json:"session"`
 	Sandboxed bool   `json:"sandboxed"`
+
+	OnlyWholeCalls bool `json:"only_whole_calls"`
 }
 
 func Route(req Request, d dirs.Dirs) (Decision, error) {
@@ -60,16 +64,22 @@ func (w work) decide(req Request, c project.Checkout, d dirs.Dirs) (Decision, er
 			names = append(names, m.Name)
 		}
 	}
-	decision := Decide(req.Command, loaded.Settings, Place{Dir: req.Dir, Folders: w.folders, Machines: names, Read: readScript, Copied: copiedFrom(c), Outside: outsideCheckouts})
+	decision := Decide(req.Command, loaded.Settings, Place{Dir: req.Dir, Folders: w.folders, Machines: names, Read: readScript, Copied: copiedFrom(c), Outside: outsideCheckouts, OnlyWholeCalls: req.OnlyWholeCalls || req.Sandboxed})
 	switch decision.Action {
 	case Send:
-		call := Invocation{Command: req.Command, Agent: req.Agent, Sandboxed: req.Sandboxed}
+		call := Invocation{Command: decision.Pieces.Sent, Agent: req.Agent, Sandboxed: req.Sandboxed}
 		decision.Message = fmt.Sprintf(sentMessage, "this Checkout")
 		if c.Root != w.start {
-			call.Checkout = c.Root
 			decision.Message = fmt.Sprintf(sentMessage, "the Checkout "+c.Root)
 		}
-		decision.Call = call.Line()
+		if decision.Pieces.whole() {
+			if c.Root != w.start {
+				call.Checkout = c.Root
+			}
+		} else {
+			decision.Message = fmt.Sprintf(splitMessage, decision.Pieces.Sent) + decision.Message
+		}
+		decision.Call = decision.Pieces.Before + call.Line() + decision.Pieces.After
 	case KeepLocal, KeepLocalWithAdvice:
 		if decision.Reason != "" {
 			err = logKeptLocal(req, c, decision, d.State)

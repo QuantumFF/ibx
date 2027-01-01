@@ -82,7 +82,7 @@ func TestMeaninglessKeepLocalValueIsExplained(t *testing.T) {
 }
 
 func TestAdviceNamesBothParts(t *testing.T) {
-	d := routing.Decide("git add -A && git commit -m wip && pnpm test", exampleSettings(t), routing.Place{})
+	d := routing.Decide("git add -A && git commit -m wip && pnpm test", exampleSettings(t), routing.Place{OnlyWholeCalls: true})
 	for _, want := range []string{"`git add`", "`pnpm test`"} {
 		if !strings.Contains(d.Message, want) {
 			t.Errorf("advice %q lacks %s", d.Message, want)

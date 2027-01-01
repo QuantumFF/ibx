@@ -123,10 +123,28 @@ func TestClaudeCodeHookAdvisesSplittingAMixedCommand(t *testing.T) {
 	t.Parallel()
 
 	p := routedProject(t)
-	_, reply := p.claudeCodeHook(claudeCodeMessage(t, p.checkout, map[string]any{"command": "git commit -am wip && pnpm test"}))
+	_, reply := p.claudeCodeHook(claudeCodeMessage(t, p.checkout, map[string]any{"command": "pnpm test && gh pr create"}))
 	out := reply.HookSpecificOutput
-	if out.UpdatedInput != nil || out.PermissionDecision != "" || !strings.Contains(out.AdditionalContext, "`git commit`") || !strings.Contains(out.AdditionalContext, "`pnpm test`") {
+	if out.UpdatedInput != nil || out.PermissionDecision != "" || !strings.Contains(out.AdditionalContext, "`gh`") || !strings.Contains(out.AdditionalContext, "`pnpm test`") {
 		t.Errorf("got %+v", out)
+	}
+}
+
+func TestClaudeCodeHookSplitsAGitCommandOnlyWithoutASandbox(t *testing.T) {
+	t.Parallel()
+
+	p := routedProject(t)
+	message := claudeCodeMessage(t, p.checkout, map[string]any{"command": "git commit -am wip && pnpm test"})
+	_, reply := p.claudeCodeHook(message)
+	out := reply.HookSpecificOutput
+	if want := "git commit -am wip && ibx run --agent claude-code 'pnpm test'"; out.UpdatedInput["command"] != want || out.PermissionDecision != "" {
+		t.Errorf("got %+v, want the command %s", out, want)
+	}
+	p.write(filepath.Join(p.checkout, ".claude", "settings.local.json"), `{"sandbox": {"enabled": true, "excludedCommands": ["ibx run *"]}}`)
+	_, reply = p.claudeCodeHook(message)
+	out = reply.HookSpecificOutput
+	if out.UpdatedInput != nil || !strings.Contains(out.AdditionalContext, "`git commit`") {
+		t.Errorf("with the sandbox on, got %+v, want advice", out)
 	}
 }
 
