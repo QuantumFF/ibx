@@ -1,7 +1,8 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip"
 import { Info } from "lucide-react"
+import type { ReactNode } from "react"
 
-export function InfoTip({ id, name, children }: { id: string; name: string; children: string }) {
+export function InfoTip({ id, name, children }: { id: string; name: string; children: ReactNode }) {
   return (
     <Tooltip toggleable>
       <TooltipTrigger
@@ -13,7 +14,7 @@ export function InfoTip({ id, name, children }: { id: string; name: string; chil
       </TooltipTrigger>
       <TooltipContent
         side="bottom"
-        className="z-40 max-w-72 rounded-md border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-xl"
+        className="z-40 max-w-80 rounded-md border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-xl"
       >
         {children}
       </TooltipContent>

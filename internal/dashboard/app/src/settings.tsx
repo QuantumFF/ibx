@@ -14,9 +14,10 @@ import type { ChangeSettings, MachineSettings, Setting } from "./api.gen"
 import { cn } from "./cn"
 import { button, Choice, control, footer, primary, Segments, Toggle } from "./controls"
 import { count, sentence } from "./format"
-import { groups } from "./known-settings"
+import { InfoTip } from "./info"
+import { type About, groups } from "./known-settings"
 import { groupBox, SettingRow } from "./rows"
-import { bar, card, Reason } from "./ui"
+import { bar, card, Prose, Reason } from "./ui"
 
 type Sent = { value: string; was: string }
 
@@ -206,6 +207,29 @@ function Control({ s, ...props }: ControlProps & { s: Setting }) {
   )
 }
 
+function Explanation({ about }: { about: About }) {
+  return (
+    <div className="grid gap-2">
+      {about.text.map((text) => (
+        <p key={text}>
+          <Prose text={text} />
+        </p>
+      ))}
+      {about.options && (
+        <dl className="grid gap-2 border-t pt-2">
+          {about.options.map((option) => (
+            <div key={option.label}>
+              <dt className="font-medium">{option.label}</dt>
+              <dd className="text-muted-foreground">{option.does}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {about.after && <p className="border-t pt-2">{about.after}</p>}
+    </div>
+  )
+}
+
 export function SettingsForm({ machine }: { machine: MachineSettings }) {
   const act = useFormAct()
   const [form, setForm] = useState<Form>({ edited: {}, saved: {} })
@@ -260,11 +284,18 @@ export function SettingsForm({ machine }: { machine: MachineSettings }) {
     )
   }
   const unsaved = Object.keys(form.edited).length
-  const row = (s: Setting, label: string, help: string) => (
+  const row = (s: Setting, label: string, help: string, about?: About) => (
     <SettingRow
       key={s.name}
       label={label}
       help={help}
+      about={
+        about && (
+          <InfoTip id={`about-${machine.name}-${s.name}`} name={label}>
+            <Explanation about={about} />
+          </InfoTip>
+        )
+      }
       changed={s.name in form.edited}
       small={onOff(s)}
       problem={
@@ -303,7 +334,7 @@ export function SettingsForm({ machine }: { machine: MachineSettings }) {
               {group.title}
             </legend>
             <div className="clear-both divide-y">
-              {shownHere.map(({ s, k }) => row(s, k.label, k.help))}
+              {shownHere.map(({ s, k }) => row(s, k.label, k.help(shown(s)), k.about))}
             </div>
           </fieldset>
         )

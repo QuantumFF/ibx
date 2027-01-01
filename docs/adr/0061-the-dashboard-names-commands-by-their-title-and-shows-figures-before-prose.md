@@ -49,6 +49,7 @@ Each page had grown its own card headings, form layouts and button sizes, so the
 
 - A Machine, a Project, a Run and the installed build open with `Head`: the name, its state, the main button on the right, and the figures below.
 - Something a person sets is a `SettingRow`: the label and its help on the left, the control on the right, whether it is a setting, a Permission, a password or an SSH name.
+- A Machine setting's help says what the value shown does, and changes with it before it is saved, because one fixed sentence under "Never", "While in use" and "Always" left a person guessing what each does. The information button beside the label explains every option, when to choose it, and what "in use" means.
 - Lines between rows stop at the card's padding. A line from edge to edge divides groups, a block of code or the row of buttons at the end.
 - Text that ibx shows as it is, such as output, a command or a file, sits in a black `code` block.
 - Buttons and fields have one height, and a disabled button is grey whatever its colour was.
