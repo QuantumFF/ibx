@@ -42,7 +42,7 @@ func (s *Server) runs(q url.Values) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := api.Runs{Found: []api.LoggedRun{}, Machines: []string{}, Checkouts: []string{}}
+	v := api.Runs{Found: []api.LoggedRun{}, Plot: api.Plot{Dots: []api.Dot{}}, Machines: []string{}, Checkouts: []string{}}
 	for _, e := range all {
 		if e.Machine != "" {
 			v.Machines = append(v.Machines, e.Machine)
@@ -54,12 +54,14 @@ func (s *Server) runs(q url.Values) (any, error) {
 	slices.Sort(v.Machines)
 	slices.Sort(v.Checkouts)
 	v.Machines, v.Checkouts = slices.Compact(v.Machines), slices.Compact(v.Checkouts)
-	f, err := logFilter(q, time.Now())
+	now := time.Now()
+	f, err := logFilter(q, now)
 	if err != nil {
 		v.Problem = err.Error()
 		return v, nil
 	}
-	v.Matched = matched(all, f)
+	runs, keptHere := matching(all, f)
+	v.Matched, v.Plot = matched(runs, keptHere), plotOf(runs, f, now)
 	found, err := s.ops.Log(f)
 	if err != nil {
 		return nil, err
@@ -70,21 +72,22 @@ func (s *Server) runs(q url.Values) (any, error) {
 	return v, nil
 }
 
-func matched(all []runlog.Entry, f runlog.Filter) api.Matched {
-	var runs []runlog.Entry
-	var m api.Matched
+func matching(all []runlog.Entry, f runlog.Filter) (runs []runlog.Entry, keptHere int) {
 	for _, e := range all {
 		switch {
 		case !f.Matches(e):
 		case e.Kind == runlog.KindLocal:
-			m.KeptHere++
+			keptHere++
 		default:
 			runs = append(runs, e)
 		}
 	}
+	return runs, keptHere
+}
+
+func matched(runs []runlog.Entry, keptHere int) api.Matched {
 	t := summarize(runs, totals{})
-	m.Entries, m.Runs, m.Failed, m.MedianMs, m.SpentMs = len(runs)+m.KeptHere, t.Runs, t.Failed+t.Broke, ms(t.Median), ms(t.Spent)
-	return m
+	return api.Matched{Entries: len(runs) + keptHere, Runs: t.Runs, KeptHere: keptHere, Failed: t.Failed + t.Broke, MedianMs: ms(t.Median), SpentMs: ms(t.Spent)}
 }
 
 func loggedOf(e runlog.Entry) api.LoggedRun {

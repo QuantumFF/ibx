@@ -300,6 +300,7 @@ export interface Queued {
 export interface Runs {
   found: LoggedRun[];
   matched: Matched;
+  plot: Plot;
   problem: string;
   machines: string[];
   checkouts: string[];
@@ -311,6 +312,18 @@ export interface Matched {
   failed: number /* int */;
   median_ms: number /* float64 */;
   spent_ms: number /* float64 */;
+}
+export interface Plot {
+  from: string;
+  to: string;
+  dots: Dot[];
+}
+export interface Dot {
+  run: string;
+  title: string;
+  start: string;
+  took_ms: number /* float64 */;
+  outcome: string;
 }
 export interface Chunk {
   stderr: boolean;

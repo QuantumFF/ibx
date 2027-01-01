@@ -5,6 +5,7 @@ import "time"
 type Runs struct {
 	Found     []LoggedRun `json:"found"`
 	Matched   Matched     `json:"matched"`
+	Plot      Plot        `json:"plot"`
 	Problem   string      `json:"problem"`
 	Machines  []string    `json:"machines"`
 	Checkouts []string    `json:"checkouts"`
@@ -17,6 +18,20 @@ type Matched struct {
 	Failed   int     `json:"failed"`
 	MedianMs float64 `json:"median_ms"`
 	SpentMs  float64 `json:"spent_ms"`
+}
+
+type Plot struct {
+	From time.Time `json:"from"`
+	To   time.Time `json:"to"`
+	Dots []Dot     `json:"dots"`
+}
+
+type Dot struct {
+	Run     string    `json:"run"`
+	Title   string    `json:"title"`
+	Start   time.Time `json:"start"`
+	TookMs  float64   `json:"took_ms"`
+	Outcome string    `json:"outcome"`
 }
 
 type Chunk struct {
