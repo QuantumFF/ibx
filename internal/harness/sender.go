@@ -151,9 +151,7 @@ func (s *Sender) writeSSH(t testing.TB) {
 		wrapper = "#!/bin/sh\n" + s.silence + ssh
 	}
 	wrapper = strings.Replace(wrapper, "#!/bin/sh\n", "#!/bin/sh\n"+s.broken, 1)
-	if err := os.WriteFile(filepath.Join(s.bin, "ssh"), []byte(wrapper), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	WriteProgram(t, filepath.Join(s.bin, "ssh"), []byte(wrapper))
 }
 
 func (s *Sender) Command(name string, args ...string) *exec.Cmd {
@@ -230,9 +228,7 @@ func (s *Sender) AddMachine(t testing.TB, ibx string, m *Machine) {
 
 func (s *Sender) InstallProgram(t testing.TB, name, script string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(s.bin, name), []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	WriteProgram(t, filepath.Join(s.bin, name), []byte(script))
 }
 
 func (s *Sender) Pause(t testing.TB, ibx string) {
