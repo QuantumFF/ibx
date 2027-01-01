@@ -147,12 +147,26 @@ func TestMixedCommandGetsAdviceAndALogEntry(t *testing.T) {
 	t.Parallel()
 
 	p := routedProject(t)
-	got := p.route(p.checkout, "git commit -am wip && pnpm test", "claude")
-	if got.Action != "advice" || got.Call != "" || !strings.Contains(got.Message, "`git commit`") || !strings.Contains(got.Message, "`pnpm test`") {
+	got := p.route(p.checkout, "pnpm test && gh pr create", "claude")
+	if got.Action != "advice" || got.Call != "" || !strings.Contains(got.Message, "`gh`") || !strings.Contains(got.Message, "`pnpm test`") {
 		t.Errorf("got %+v", got)
 	}
 	entries := p.logEntries()
-	if len(entries) != 1 || entries[0].Kind != "local" || !strings.Contains(entries[0].Reason, "git commit") {
+	if len(entries) != 1 || entries[0].Kind != "local" || !strings.Contains(entries[0].Reason, "`gh`") {
+		t.Errorf("got log %+v", entries)
+	}
+}
+
+func TestGitCommandWithAHeavyPieceIsSplit(t *testing.T) {
+	t.Parallel()
+
+	p := routedProject(t)
+	got := p.route(p.sender.Home, "cd "+p.checkout+" && git commit -am wip && pnpm test; git status", "claude")
+	want := "cd " + p.checkout + " && git commit -am wip && ibx run --agent claude 'pnpm test'; git status"
+	if got.Action != "send" || got.Call != want || !strings.Contains(got.Message, "Only `pnpm test` went to a Machine") {
+		t.Errorf("got %+v, want the call %s", got, want)
+	}
+	if entries := p.logEntries(); len(entries) != 0 {
 		t.Errorf("got log %+v", entries)
 	}
 }
@@ -226,7 +240,7 @@ func TestReplayReadsARecordingFromOutsideTheRepository(t *testing.T) {
 	write(t, outside, "replay.toml", heavyPnpmTest)
 	write(t, outside, "recording.jsonl", strings.Join([]string{
 		`{"command": "pnpm test", "expected": "send"}`,
-		`{"command": "git push && pnpm test", "expected": "advice"}`,
+		`{"command": "gh pr create && pnpm test", "expected": "advice"}`,
 		`{"command": "ls", "expected": "send"}`,
 		`not json`,
 	}, "\n")+"\n")
@@ -264,8 +278,8 @@ func TestReplayReadsClaudeCodeTranscriptsJudgedByTheBashVersion(t *testing.T) {
 	write(t, session, "a.jsonl", strings.Join([]string{
 		use("1", "pnpm test"),
 		hook("1", "This command ran on the machine `box` through `ibx`, against a copy of this checkout."),
-		use("2", "git push && pnpm test"),
-		hook("2", "This whole command ran on this machine, not on `box`, because it contains `git push`."),
+		use("2", "gh pr create && pnpm test"),
+		hook("2", "This whole command ran on this machine, not on `box`, because it contains `gh`."),
 		use("3", "ls"),
 	}, "\n")+"\n")
 	write(t, session, "b.jsonl", use("4", "pnpm test")+"\n")

@@ -67,7 +67,27 @@ These stay local whatever the Project says, because they only work with the pers
 - Tools that use the person's logins, such as `gh`, `az`, `aws`, `gcloud`, `kubectl`, `ssh` and `scp`, plus `sudo` and `doas`.
 - A package manager's registry commands, such as `npm publish` or `pnpm login`, and `docker login` or `docker push`.
 
-The list is about where a command can work, not about speed, so it is built in rather than a setting. A command with a heavy part and such a part stays local, with advice that names both and asks for them in separate calls (story 69). A command that already starts with `ibx` stays as it is.
+The list is about where a command can work, not about speed, so it is built in rather than a setting. A command with a heavy part and such a part is split when the other part is git, as the next section describes. Otherwise it stays local, with advice that names both and asks for them in separate calls (story 69). A command that already starts with `ibx` stays as it is.
+
+## Git commands with a heavy part are split
+
+An agent ran `git commit … && git log … && bun run check --near`. The whole line stayed on the Sender for its `git commit`, and the tests took it to a load of 27 on 12 cores while another Machine had 10 cores free. The advice came too late for that command, and agents went on writing such lines.
+
+Routing now puts the call in the middle of the line: `git commit … && git log … && ibx run '…'`. The agent's shell still runs the line, so `&&`, `||`, `;` and `$?` mean what they meant. The Checkout is copied when the shell gets to the call, so the Run sees the commit before it, and the files a Run changed are back before a `git add` after it.
+
+One stretch is sent, from the first heavy command to the last, as one Run. Two Runs could go to two Machines, and the second would miss what the first one built. Inside a list of `&&` and `||`, a stretch of several commands is taken only where grouping them changes nothing.
+
+The line stays whole, with the advice, when a piece could miss something that another one left behind:
+
+- **Files that aren't copied.** A Run's ignored files stay in the Mirror, so `pnpm build && pnpm publish` would publish an old build without an error. After the stretch, only git and programs that print or read copied files may follow. Before it, only those, `cd`, `sed` and Python given in the command may come, since an install or a generator often writes ignored files. A redirect to a file outside the Checkout, or to an ignored one, keeps the line whole too, and so does such a path in the stretch.
+- **The shell's state.** Assignments, `export`, `set`, functions, background commands and `PIPESTATUS` don't cross to another shell. Neither does an `exit` inside the stretch.
+- **A heavy command inside the same `if`, loop or subshell as the git command.**
+
+The lists of programs are short on purpose: a program missing from them costs the advice that the agent got before, while a wrong one costs a false result.
+
+Codex and Antigravity CLI always get whole calls, because their sandbox rules match only a line that is one `ibx run`. Claude Code gets them when its sandbox is on, since `excludedCommands` has to cover every command in the line ([agent hooks](../agent-hooks.md#ssh-inside-each-sandbox)). The hook looks for `sandbox.enabled` in the managed, user and project settings. It can't see one given with `--settings`; a split command then ends with exit code 125.
+
+Replaying the 96 commands that one Project had kept local for git splits 60 of them.
 
 ## Keeping one command local
 
@@ -87,7 +107,7 @@ A command kept local with the agent's reason, or kept local with advice, gets an
 
 ## The rewritten command
 
-A sent command becomes one call, `ibx run --agent <name> '<command>'`. Codex matches its rules only against plain words and single-quoted strings, and `FOO=1 ibx …` doesn't match ([agent hooks](../agent-hooks.md#codex-rules-and-quoting)), so the agent travels as an option, not as `IBX_AGENT=…` in front. A command that holds a single quote travels as `--b64 <base64>`, because `'\''` doesn't parse for Codex. Building that line lives beside the decision, in `routing.Call`, and `ibx run` reads it back with `routing.ParseCall`, so the two can't drift apart. A Checkout other than the Session's travels the same way, in `--checkout` after the agent's options, so the sandbox rules that match the start of the call still hold. The call of an agent whose sandbox ibx leaves also carries `--sandboxed` after the agent, for the reason in [ADR 0032](0032-codex-runs-ibx-outside-its-sandbox-and-gets-sender-commands-back.md#commands-for-the-sender-are-handed-back).
+A sent command, or the sent stretch of a split one, becomes one call, `ibx run --agent <name> '<command>'`. Codex matches its rules only against plain words and single-quoted strings, and `FOO=1 ibx …` doesn't match ([agent hooks](../agent-hooks.md#codex-rules-and-quoting)), so the agent travels as an option, not as `IBX_AGENT=…` in front. A command that holds a single quote travels as `--b64 <base64>`, because `'\''` doesn't parse for Codex. Building that line lives beside the decision, in `routing.Call`, and `ibx run` reads it back with `routing.ParseCall`, so the two can't drift apart. A Checkout other than the Session's travels the same way, in `--checkout` after the agent's options, so the sandbox rules that match the start of the call still hold. The call of an agent whose sandbox ibx leaves also carries `--sandboxed` after the agent, for the reason in [ADR 0032](0032-codex-runs-ibx-outside-its-sandbox-and-gets-sender-commands-back.md#commands-for-the-sender-are-handed-back).
 
 ## Turning Routing off
 
@@ -108,6 +128,9 @@ A sent command becomes one call, `ibx run --agent <name> '<command>'`. Codex mat
 - **Sending every script with a heavy command in it.** Rejected for the scripts on disk that need this computer, described above.
 - **Starting `ibx run` after a `cd` in the call, as `cd /src/shop-fix && ibx run …`.** Rejected because the sandbox rules of Codex and Antigravity CLI match only a call that starts with `ibx run`.
 - **Copying every Checkout a command works in.** Rejected because a Run belongs to one Checkout in the log, the Queue, Rejoin and the copy back, and two commands do the same work.
+- **Sending each heavy command of a line as its own Run.** Rejected because the Runs could go to different Machines, described above.
+- **Splitting around logins and `sudo` too.** Rejected because such commands often publish or deploy what the heavy part built.
+- **Refusing a line that mixes git with a heavy command.** Rejected because the agent would have to write the line again, and a line that can't be split still has to run somewhere.
 - **Refusing "the Machines are full" too.** Rejected because a person may want a small command to run here rather than wait in the Queue.
 
 ## Consequences

@@ -29,6 +29,7 @@ type Decision struct {
 	Call    string `json:"call,omitempty"`
 	Reason  string `json:"reason,omitempty"`
 	Message string `json:"message,omitempty"`
+	Pieces  Pieces `json:"-"`
 }
 
 type Place struct {
@@ -38,6 +39,8 @@ type Place struct {
 	Read     func(path string) (string, bool)
 	Copied   func(path string) bool
 	Outside  func(folder string) bool
+
+	OnlyWholeCalls bool
 }
 
 func newScan(s settings.Settings, at Place) scan {
@@ -61,6 +64,16 @@ func Decide(command string, s settings.Settings, at Place) Decision {
 		return Decision{Action: KeepLocal}
 	}
 	unasked := sc.decision()
+	if unasked.Action == Send {
+		unasked.Pieces = Pieces{Sent: command}
+	}
+	if sc.heavy != "" && sc.local != "" {
+		withoutLocal := sc
+		withoutLocal.local = ""
+		if pieces, ok := sc.split(file, command); ok && withoutLocal.decision().Action == Send {
+			unasked = Decision{Action: Send, Pieces: pieces}
+		}
+	}
 	value, given := keepLocalValue(file)
 	if !given {
 		return unasked
